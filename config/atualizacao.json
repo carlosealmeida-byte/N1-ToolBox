@@ -1,0 +1,9 @@
+{
+  "ativo": true,
+  "repositorio": "carlosealmeida-byte/N1-ToolBox",
+  "branch": "main",
+  "preservar": [
+    "config/consultas.json"
+  ],
+  "_comentario": "O N1 Toolbox se atualiza sozinho ao abrir, a partir deste repositório/branch. ativo=false desliga."
+}

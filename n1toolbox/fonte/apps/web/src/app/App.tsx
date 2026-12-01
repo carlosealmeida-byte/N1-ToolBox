@@ -1,0 +1,133 @@
+import { useEffect, useMemo, useState } from "react";
+import { LuMoon, LuSearch, LuSun } from "react-icons/lu";
+import { ALL_ROUTES, MODULES, type RouteId } from "./routes";
+import { ToastProvider } from "../components/ui";
+import { useSetting } from "../data/storage";
+import { Dashboard } from "../modules/dashboard/Dashboard";
+import { QuickTools } from "../modules/quick-tools/QuickTools";
+import { OrderFormatter } from "../modules/quick-tools/OrderFormatter";
+import { TemplateLibrary } from "../modules/quick-tools/TemplateLibrary";
+import { SheetValidator } from "../modules/quick-tools/SheetValidator";
+import { Settings } from "../modules/settings/Settings";
+import { ComingSoon } from "../modules/ComingSoon";
+import { OrderIntegration } from "../modules/order-integration/OrderIntegration";
+import { ApiQueries } from "../modules/api-queries/ApiQueries";
+import { N2Validation } from "../modules/n2/N2Validation";
+import { Knowledge } from "../modules/knowledge/Knowledge";
+import { Analysis } from "../modules/analysis/Analysis";
+import { manterMotorAtivo } from "../data/synchub";
+import { useTheme } from "../data/theme";
+
+function useHashRoute(): [RouteId, (r: RouteId) => void] {
+  const get = () => (window.location.hash.replace(/^#\/?/, "") || "dashboard") as RouteId;
+  const [route, setRoute] = useState<RouteId>(get);
+  useEffect(() => {
+    const on = () => setRoute(get());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  const go = (r: RouteId) => {
+    window.location.hash = `/${r}`;
+    window.scrollTo(0, 0);
+  };
+  return [ALL_ROUTES.some((m) => m.id === route) ? route : "dashboard", go];
+}
+
+export function App() {
+  const [route, go] = useHashRoute();
+  const [name] = useSetting("profile.name", "");
+  const [q, setQ] = useState("");
+  const theme = useTheme();
+  useEffect(() => manterMotorAtivo(), []);
+
+  const results = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    if (!s) return [];
+    return ALL_ROUTES.filter((m) => m.id !== "dashboard" && `${m.label} ${m.description}`.toLowerCase().includes(s)).slice(0, 6);
+  }, [q]);
+
+  const initials = name.trim() ? name.trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase() : "N1";
+  const section = route.split("/")[0] as RouteId;
+
+  const page = (() => {
+    switch (route) {
+      case "dashboard": return <Dashboard go={go} name={name} />;
+      case "orders": return <OrderIntegration />;
+      case "queries": return <ApiQueries />;
+      case "analysis": return <Analysis go={go} />;
+      case "n2": return <N2Validation />;
+      case "knowledge": return <Knowledge />;
+      case "tools": return <QuickTools go={go} />;
+      case "tools/orders": return <OrderFormatter onBack={() => go("tools")} />;
+      case "tools/templates": return <TemplateLibrary onBack={() => go("tools")} />;
+      case "tools/sheets": return <SheetValidator onBack={() => go("tools")} />;
+      case "settings": return <Settings theme={theme} />;
+      default: return <ComingSoon id={route} />;
+    }
+  })();
+
+  return (
+    <ToastProvider>
+      <div className="app">
+        <header className="topbar">
+          <button className="brand" style={{ background: "none", border: 0, borderRight: "1px solid rgba(255,255,255,.18)", color: "inherit", cursor: "pointer", textAlign: "left" }} onClick={() => go("dashboard")}>
+            <div className="brand-mark">N1</div>
+            <div>
+              <div className="brand-name">N1 Toolbox</div>
+            </div>
+          </button>
+          <div className="top-search">
+            <LuSearch />
+            <input
+              aria-label="Buscar ferramenta"
+              placeholder="Buscar ferramenta… (ex: pedidos, planilha, template)"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && results[0]) { go(results[0].id); setQ(""); }
+                if (e.key === "Escape") setQ("");
+              }}
+            />
+            {results.length > 0 && (
+              <div className="search-results">
+                {results.map((r) => (
+                  <button key={r.id} onClick={() => { go(r.id); setQ(""); }}>
+                    <span>{r.label}</span>
+                    <small>{r.id.startsWith("tools/") ? "Ferramenta rápida" : "Módulo"}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="top-actions">
+            <button className="icon-btn" title={theme.resolved === "dark" ? "Usar tema claro" : "Usar tema escuro"}
+              onClick={() => theme.setMode(theme.resolved === "dark" ? "light" : "dark")}>
+              {theme.resolved === "dark" ? <LuSun /> : <LuMoon />}
+            </button>
+            <span className="top-sep" />
+            <button className="avatar" title="Perfil e configurações" onClick={() => go("settings")}>{initials}</button>
+          </div>
+        </header>
+
+        <div className="shell">
+          <aside className="sidebar">
+            <nav className="nav">
+              {MODULES.map((m) => (
+                <button key={m.id} className={`nav-item ${section === m.id ? "active" : ""}`} onClick={() => go(m.id)}>
+                  <m.icon /> {m.label}
+                </button>
+              ))}
+            </nav>
+            <div className="sidebar-foot">
+              <strong><span className="dot green" /> Modo local</strong>
+              Dados salvos neste navegador. Salesforce e Jira ainda não configurados.
+            </div>
+          </aside>
+          <div className="main">
+            <main className="content">{page}</main>
+          </div>
+        </div>
+      </div>
+    </ToastProvider>
+  );
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <div class="mark">N1</div>
+    <strong>N1 Toolbox</strong>
+    <span id="motor" class="pill">verificando…</span>
+  </header>
+
+  <section>
+    <button id="abrir" class="primary">Abrir N1 Toolbox</button>
+    <div class="links">
+      <button data-rota="orders">Integração de Pedidos</button>
+      <button data-rota="queries">Consultas de API</button>
+      <button data-rota="tools/sheets">Validador de Planilhas</button>
+      <button data-rota="tools/templates">Templates</button>
+    </div>
+  </section>
+
+  <section id="chamado-box">
+    <h2>Chamado aberto</h2>
+    <p id="chamado" class="muted">Abra um chamado (Case) no Salesforce para reconhecê-lo aqui.</p>
+    <div id="chamado-acoes" class="links" hidden>
+      <button id="enviar-analise" class="primary" style="grid-column: span 2">Analisar no N1 Toolbox</button>
+      <button id="enviar-n2">Preparar para N2</button>
+      <button id="copiar-num">Copiar número</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Formatador de pedidos</h2>
+    <textarea id="pedidos" placeholder="Cole os pedidos (linhas, espaços, vírgulas…)"></textarea>
+    <label class="check"><input type="checkbox" id="dedupe" checked /> Remover duplicados</label>
+    <div class="out" id="saida"></div>
+    <button id="copiar" disabled>Copiar</button>
+  </section>
+
+  <p id="aviso" class="muted small"></p>
+  <script src="popup.js"></script>
+</body>
+</html>

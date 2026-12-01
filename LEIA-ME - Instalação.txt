@@ -1,0 +1,89 @@
+﻿N1 TOOLBOX - INSTALAÇÃO E ATUALIZAÇÃO
+=====================================
+
+O N1 Toolbox é a central de ferramentas do suporte N1 da Plugg.to: integração de
+pedidos, consultas de API dos canais, templates de mensagens, validador de
+planilhas e mais. Tudo num aplicativo só. O motor de pedidos e consultas é o
+SyncHub, que agora roda dentro do N1 Toolbox (não é preciso abri-lo à parte).
+
+
+ANTES DE COMEÇAR
+----------------
+- Windows 10 ou 11.
+- Internet na primeira abertura (o N1 Toolbox baixa o Python e as bibliotecas
+  necessárias; leva de 1 a 5 minutos, só uma vez).
+- Não é necessário ser administrador do computador.
+
+
+INSTALAÇÃO (primeira vez)
+-------------------------
+1. Salve o arquivo N1Toolbox-AAAAMMDD.zip recebido (por exemplo, em Downloads).
+
+2. Se o arquivo veio por e-mail, Teams ou navegador: clique com o botão direito
+   no .zip > Propriedades > marque "Desbloquear" (canto inferior) > OK.
+   Isso evita avisos de segurança do Windows ao abrir o N1 Toolbox.
+
+3. Clique com o botão direito no .zip > "Extrair tudo..." e escolha uma pasta
+   fixa, por exemplo:  C:\Users\<seu usuário>\N1Toolbox
+   Quem já usa o SyncHub pode extrair na mesma pasta dele, substituindo os arquivos.
+   Importante: não abra de dentro do .zip, sempre da pasta extraída.
+
+4. Abra a pasta extraída e dê duplo clique em "Abrir N1 Toolbox.bat".
+   - Na primeira vez abre uma janela preta escrita "Preparando o N1 Toolbox...".
+     Aguarde, sem fechá-la, até o N1 Toolbox abrir.
+   - Se aparecer "O Windows protegeu o computador", clique em
+     "Mais informações" > "Executar assim mesmo".
+
+5. Pronto. Um atalho "N1 Toolbox" é criado na Área de Trabalho (o atalho antigo
+   "SyncHub", se existir, é removido). Daqui em diante, abra pelo atalho.
+   O N1 Toolbox abre numa janela própria. Ao fechar a janela, o motor se
+   encerra sozinho em alguns minutos.
+
+
+EXTENSÃO DO NAVEGADOR (opcional, atalhos no Chrome/Edge)
+--------------------------------------------------------
+1. Abra chrome://extensions (no Edge: edge://extensions).
+2. Ative o "Modo do desenvolvedor".
+3. Clique em "Carregar sem compactação" e escolha a pasta "extensao"
+   dentro da pasta do N1 Toolbox.
+4. Fixe o ícone N1 na barra do navegador.
+Ao atualizar o N1 Toolbox, clique em "Recarregar" no cartão da extensão.
+
+
+ATUALIZAÇÃO
+-----------
+O N1 Toolbox se atualiza sozinho: toda vez que é aberto pelo atalho (com
+internet), ele confere se há versão nova no GitHub e baixa só o que mudou.
+Basta fechar a janela e abrir de novo. Seus templates, base de conhecimento
+e configurações são mantidos. A extensão do navegador também é atualizada na
+pasta "extensao": clique em "Recarregar" no cartão dela em chrome://extensions.
+
+Atualização manual (só se a automática estiver bloqueada pela rede):
+1. Feche a janela do N1 Toolbox.
+2. Desbloqueie o novo .zip (passo 2 da instalação).
+3. Extraia o novo .zip na MESMA pasta da instalação, substituindo os arquivos.
+   (O ambiente já instalado é mantido. Templates e preferências ficam salvos
+   no navegador e também são mantidos.)
+4. Abra o N1 Toolbox pelo atalho da Área de Trabalho. Se a versão nova precisar
+   de alguma biblioteca, ela é instalada automaticamente nessa abertura.
+
+
+PROBLEMAS COMUNS
+----------------
+- "Não foi possível instalar o uv" ou "Não consegui preparar o N1 Toolbox":
+  verifique a internet. Em rede corporativa ou VPN, os endereços
+  https://astral.sh, https://github.com e https://pypi.org precisam estar liberados
+  (se não estiverem, peça ao TI). Depois, abra o "Abrir N1 Toolbox.bat" de novo.
+- O antivírus bloqueou ou apagou arquivos: peça ao TI para liberar a pasta do
+  N1 Toolbox e extraia o .zip novamente.
+- O atalho sumiu: dê duplo clique em "Abrir N1 Toolbox.bat" na pasta do
+  N1 Toolbox (ele recria o atalho).
+- A tela mostra "Motor do SyncHub não encontrado": feche a janela e abra de
+  novo pelo atalho.
+- Consultas do Mercado Livre retornam 403 ("PolicyAgent"): conecte a VPN.
+
+
+
+DESINSTALAR
+-----------
+Apague a pasta do N1 Toolbox e o atalho da Área de Trabalho.
