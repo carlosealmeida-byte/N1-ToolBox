@@ -228,7 +228,7 @@ function Campo({ id, titulo, ajuda, min, valor, onChange }: { id: string; titulo
   return (
     <div>
       <div className="row" style={{ marginBottom: 4 }}>
-        <label className="label" htmlFor={`n2-${id}`} style={{ margin: 0, fontSize: 14 }}>{titulo} <span style={{ color: "var(--danger)" }}>*</span></label>
+        <label className="label q-label" htmlFor={`n2-${id}`} style={{ margin: 0 }}>{titulo} <span style={{ color: "var(--danger)" }}>*</span></label>
         <div className="spacer" />
         <span className="small" style={{ color: n >= min ? "var(--success)" : "var(--muted)" }}>{n}/{min}</span>
       </div>

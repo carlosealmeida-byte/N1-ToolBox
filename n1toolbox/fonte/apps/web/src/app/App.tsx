@@ -70,17 +70,18 @@ export function App() {
     <ToastProvider>
       <div className="app">
         <header className="topbar">
-          <button className="brand" style={{ background: "none", border: 0, borderRight: "1px solid rgba(255,255,255,.18)", color: "inherit", cursor: "pointer", textAlign: "left" }} onClick={() => go("dashboard")}>
+          <button className="brand" onClick={() => go("dashboard")}>
             <div className="brand-mark">N1</div>
             <div>
               <div className="brand-name">N1 Toolbox</div>
+              <div className="brand-sub">Suporte Plugg.to</div>
             </div>
           </button>
           <div className="top-search">
             <LuSearch />
             <input
               aria-label="Buscar ferramenta"
-              placeholder="Buscar ferramenta… (ex: pedidos, planilha, template)"
+              placeholder="Buscar ferramenta (pedidos, planilha, template…)"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => {
@@ -124,7 +125,7 @@ export function App() {
             </div>
           </aside>
           <div className="main">
-            <main className="content">{page}</main>
+            <main className="content" key={route}>{page}</main>
           </div>
         </div>
       </div>

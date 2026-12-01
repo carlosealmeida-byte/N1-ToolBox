@@ -1,9 +1,13 @@
-import { LuChevronRight, LuZap } from "react-icons/lu";
+import { LuArrowRight, LuArrowUpRight } from "react-icons/lu";
 import { MODULES, TOOLS, type RouteId } from "../../app/routes";
 
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
+}
+
+function today() {
+  return new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" });
 }
 
 export function Dashboard({ go, name }: { go: (r: RouteId) => void; name: string }) {
@@ -12,36 +16,33 @@ export function Dashboard({ go, name }: { go: (r: RouteId) => void; name: string
 
   return (
     <>
-      <div className="hero-art" aria-hidden="true"><i /><i /><i /><i /></div>
       <div className="hero">
-        <h1>{greeting()}{first ? `, ${first}` : ""}!</h1>
-        <p>Sua central de ferramentas para o suporte <b>N1</b>.</p>
+        <div className="eyebrow"><span>{today()}</span><i /><span>Suporte N1</span></div>
+        <h1>{greeting()}{first ? <>, <em>{first}</em></> : null}.</h1>
+        <p>Tudo o que o atendimento N1 usa no dia a dia, em um só lugar. Escolha por onde começar.</p>
       </div>
 
-      <div className="grid-2" style={{ position: "relative" }}>
+      <nav className="index" aria-label="Módulos">
         {modules.map((m) => (
-          <button key={m.id} className={`card module-card tone-${m.tone ?? "accent"}`} onClick={() => go(m.id)}>
-            <div className={`icon-tile tone-${m.tone ?? "accent"}`}><m.icon /></div>
-            <div style={{ position: "relative", zIndex: 1 }}>
-              <h3>{m.label}</h3>
-              <p>{m.description}</p>
-              {m.tag && <span className={`tag ${m.tag === "Planejado" ? "neutral" : `tone-${m.tone}`}`} style={{ marginTop: 12 }}>{m.tag}</span>}
-            </div>
-            <LuChevronRight className="chev" />
+          <button key={m.id} className={`index-row ${m.tag === "Planejado" ? "planned" : ""}`} onClick={() => go(m.id)}>
+            <span className="index-n"><m.icon /></span>
+            <span className="index-title">{m.label}{m.tag && <span className="tag neutral">{m.tag}</span>}</span>
+            <span className="index-desc">{m.description}</span>
+            <span className="index-go" aria-hidden="true"><LuArrowRight /></span>
           </button>
         ))}
-      </div>
+      </nav>
 
-      <div className="section-title"><LuZap /> Acesso rápido</div>
-      <div className="card quick">
+      <div className="section-title">Acesso rápido</div>
+      <div className="quick">
         {TOOLS.map((t) => (
           <button key={t.id} onClick={() => go(t.id)}>
-            <div className={`icon-tile tone-${t.tone ?? "accent"}`}><t.icon /></div>
+            <div className="icon-tile"><t.icon /></div>
             <div>
               <strong>{t.label}</strong>
               <span>{t.description}</span>
             </div>
-            <LuChevronRight className="chev" />
+            <LuArrowUpRight className="chev" />
           </button>
         ))}
       </div>

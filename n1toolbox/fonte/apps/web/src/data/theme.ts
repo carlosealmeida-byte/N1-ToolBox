@@ -3,7 +3,7 @@ import { useSetting } from "./storage";
 
 export type ThemeMode = "light" | "dark" | "system";
 
-export const DEFAULT_ACCENT = "#1a73e8";
+export const DEFAULT_ACCENT = "#3355ff";
 
 export const ACCENT_PRESETS: { name: string; color: string }[] = [
   { name: "Azul (padrão)", color: DEFAULT_ACCENT },

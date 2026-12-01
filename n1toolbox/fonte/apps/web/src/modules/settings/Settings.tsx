@@ -46,13 +46,13 @@ const MODOS: { id: ThemeMode; nome: string; icon: typeof LuSun; claro: boolean |
 
 function Miniatura({ claro, accent }: { claro: boolean | null; accent: string }) {
   const parte = (c: boolean) => (
-    <i style={{ display: "grid", gridTemplateColumns: "26% 1fr", background: c ? "#f2f6fb" : "#08111f" }}>
-      <i style={{ background: c ? "#fff" : "#0f1b2e", borderRight: `1px solid ${c ? "#e2e9f2" : "#1e3150"}`, padding: 5 }}>
+    <i style={{ display: "grid", gridTemplateColumns: "26% 1fr", background: c ? "#f3f4f6" : "#0d0e11" }}>
+      <i style={{ background: c ? "#fcfcfd" : "#14161a", borderRight: `1px solid ${c ? "#e2e4e9" : "#26292f"}`, padding: 5 }}>
         <i style={{ display: "block", height: 6, borderRadius: 3, background: accent, opacity: 0.9 }} />
       </i>
       <i style={{ padding: 6, display: "grid", gap: 4, alignContent: "start" }}>
-        <i style={{ display: "block", height: 7, width: "60%", borderRadius: 3, background: c ? "#0b1a31" : "#e6edf7" }} />
-        <i style={{ display: "block", height: 16, borderRadius: 4, background: c ? "#fff" : "#13223a", boxShadow: `inset 0 0 0 1px ${c ? "#e2e9f2" : "#1e3150"}` }} />
+        <i style={{ display: "block", height: 7, width: "60%", borderRadius: 3, background: c ? "#111318" : "#eceef2" }} />
+        <i style={{ display: "block", height: 16, borderRadius: 4, background: c ? "#fcfcfd" : "#1b1d22", boxShadow: `inset 0 0 0 1px ${c ? "#e2e4e9" : "#26292f"}` }} />
       </i>
     </i>
   );
