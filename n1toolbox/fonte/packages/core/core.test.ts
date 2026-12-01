@@ -1,0 +1,144 @@
+import { describe, expect, test } from "bun:test";
+import { formatOrders } from "./order-formatter";
+import { extractVariables, renderTemplate } from "./templates";
+import { parseCsv, validateSheet, type SheetModel } from "./sheet-validator";
+
+describe("formatador de pedidos", () => {
+  test("exemplo do briefing", () => {
+    expect(formatOrders("290312093\n34021040\nML00289524-F1", { removeDuplicates: false }).output)
+      .toBe("290312093|34021040|ML00289524-F1");
+  });
+  test("separadores mistos e espaços", () => {
+    expect(formatOrders("  a1 , b2;c3\t d4\r\n\ne5  ", { removeDuplicates: false }).output).toBe("a1|b2|c3|d4|e5");
+  });
+  test("remove duplicados mantendo ordem", () => {
+    const r = formatOrders("1\n2\n1\n3\n2", { removeDuplicates: true });
+    expect(r.output).toBe("1|2|3");
+    expect(r.duplicatesRemoved).toBe(2);
+  });
+  test("preserva caixa e hífens", () => {
+    expect(formatOrders("ml-01 ML-01", { removeDuplicates: true }).output).toBe("ml-01|ML-01");
+  });
+});
+
+describe("templates", () => {
+  test("variáveis e renderização", () => {
+    const body = "Olá {{nome_cliente}}, pedido {{ pedido }}. {{nome_cliente}}";
+    expect(extractVariables(body)).toEqual(["nome_cliente", "pedido"]);
+    expect(renderTemplate(body, { nome_cliente: "Ana" })).toBe("Olá Ana, pedido {{ pedido }}. Ana");
+  });
+});
+
+describe("validador de planilhas", () => {
+  // Modelo FICTÍCIO apenas para teste do motor
+  const model: SheetModel = {
+    id: "t", name: "Teste", version: 1, caseSensitiveHeaders: false,
+    columns: [
+      { header: "sku", required: true, allowEmpty: false, type: "text" },
+      { header: "estoque", required: true, allowEmpty: false, type: "integer" },
+      { header: "preco", required: false, allowEmpty: true, type: "decimal" },
+    ],
+  };
+  test("detecta problemas com linha e coluna", () => {
+    const data = parseCsv('SKU;estoque;extra\nA1;10;x\n;abc;y\n"B;2";5;z\n');
+    const r = validateSheet(data, model);
+    expect(r.requiredColumns).toBe(true);
+    expect(r.unknownColumns).toBe(1);
+    expect(r.emptyCells).toBe(1);
+    expect(r.dataFormat).toBe(false);
+    const fmt = r.issues.find((i) => i.kind === "invalid_format")!;
+    expect([fmt.row, fmt.columnLetter, fmt.value]).toEqual([3, "B", "abc"]);
+    expect(data.rows[2][0]).toBe("B;2");
+  });
+  test("coluna obrigatória ausente", () => {
+    const r = validateSheet(parseCsv("sku,preco\nA,1.5"), model);
+    expect(r.requiredColumns).toBe(false);
+  });
+});
+
+import { extrairPedidos, montarUrl, ROTAS_PADRAO, idsDaRota } from "./order-integration";
+describe("integração de pedidos (paridade com SyncHub)", () => {
+  test("extrai pedidos como o SyncHub", () => {
+    expect(extrairPedidos("Pedido\tTotal\n2000001234567890\t10\n702-1234567-1234567, -240115ABCDEF12-\n2000001234567890"))
+      .toEqual(["2000001234567890", "10", "702-1234567-1234567", "240115ABCDEF12"]);
+  });
+  test("monta URL com IDs codificados", () => {
+    const base = ROTAS_PADRAO["Mercado Livre"].pedido!;
+    expect(idsDaRota(base)).toEqual(["{store_id}"]);
+    expect(montarUrl(base, { "{store_id}": "55" }, "A B")).toBe("https://mercadolivre.plugg.to/mercadolivre/getOneOrder/55/A%20B");
+  });
+});
+
+import { headerKey, modelMatchScore } from "./sheet-validator";
+import { OFFICIAL_SHEET_MODELS } from "../../apps/web/src/data/official-sheet-models";
+describe("modelos oficiais", () => {
+  const produtos = OFFICIAL_SHEET_MODELS.find((m) => m.id === "oficial-produtos")!;
+  const precos = OFFICIAL_SHEET_MODELS.find((m) => m.id === "oficial-tabela-precos")!;
+  test("headerKey ignora texto entre parênteses", () => {
+    expect(headerKey("sku (*)")).toBe("sku");
+    expect(headerKey("pricetable_0_action ( decrease, increase ou  overwrite)")).toBe("pricetable_0_action");
+  });
+  test("identifica o modelo pela planilha", () => {
+    const headers = ["sku", "price", "special_price", "pricetable_0_code", "pricetable_0_action"];
+    const melhor = [...OFFICIAL_SHEET_MODELS].sort((a, b) => modelMatchScore(headers, b) - modelMatchScore(headers, a))[0];
+    expect(melhor.id).toBe("oficial-tabela-precos");
+  });
+  test("produtos: obrigatórias (*) e cabeçalho sem (*) é aceito com aviso", () => {
+    const r = validateSheet({ fileName: "x", headers: ["sku", "name (*)", "price (*)", "cor"], rows: [["A1", "", "10", "azul"]] }, produtos);
+    expect(r.requiredColumns).toBe(false); // falta quantity
+    expect(r.issues.find((i) => i.kind === "missing_column")?.column).toBe("quantity (*)");
+    expect(r.headerVariations).toBe(1);   // "sku" sem "(*)"
+    expect(r.unknownColumns).toBe(1);     // "cor"
+    expect(r.emptyCells).toBe(1);         // name vazio
+  });
+  test("tabela de preços: action só aceita decrease, increase ou overwrite", () => {
+    const h = ["sku", "pricetable_0_code", "pricetable_0_action ( decrease, increase ou  overwrite)", "pricetable_2_action"];
+    const r = validateSheet({ fileName: "x", headers: h, rows: [["A1", "T1", "overwrite", "aumentar"]] }, precos);
+    expect(r.issues.filter((i) => i.kind === "invalid_format").map((i) => i.value)).toEqual(["aumentar"]);
+    expect(r.headerVariations).toBe(0);
+  });
+});
+
+import { redactSecrets, splitDocument, extractChannelTemplates, searchKb } from "./knowledge";
+describe("base de conhecimento", () => {
+  test("oculta senhas e tokens", () => {
+    const r = redactSecrets("Host: 10.1.0.1\nUser: root\nPass: Abc@2020#X\nPassword: outra#senha\nSenha: 123456\nLink para reset: token do banco");
+    expect(r.count).toBe(3);
+    expect(r.text).not.toContain("Abc@2020#X");
+    expect(r.text).not.toContain("outra#senha");
+    expect(r.text).toContain("token do banco");
+  });
+  const paras = [
+    { text: "Direcionamento de Chamados", heading: 0, bold: true },
+    { text: "Pedidos e etiquetas vão para a fila N2.", heading: 0, bold: false },
+    { text: "Conexões do Banco", heading: 0, bold: true },
+    { text: "Host: 10.0.0.1 — User: root\nPassword: segredo123", heading: 0, bold: false },
+    { text: "Para continuarmos com a integração de seu canal Carrefour, serão necessárias algumas informações:", heading: 0, bold: false },
+    { text: "Chave da API", heading: 0, bold: false },
+    { text: "Fico no aguardo das informações citadas acima!", heading: 0, bold: false },
+  ];
+  test("divide em artigos e oculta segredos", () => {
+    const arts = splitDocument(paras, "Doc", () => Math.random().toString(36));
+    expect(arts.map((a) => a.title)).toEqual(["Direcionamento de Chamados", "Conexões do Banco", "Dados para integração — Carrefour"]);
+    expect(arts[1].body).not.toContain("segredo123");
+    expect(arts[1].redacted).toBe(1);
+    expect(searchKb(arts, "fila n2")[0].article.title).toBe("Direcionamento de Chamados");
+  });
+  test("passos numerados ficam no mesmo artigo", () => {
+    const arts = splitDocument([
+      { text: "Como trocar os meios logísticos", heading: 1, bold: false },
+      { text: "Para realizar a troca, siga os passos:", heading: 0, bold: false },
+      { text: "1. Acesse as configurações", heading: 3, bold: false },
+      { text: "Clique no seu nome.", heading: 0, bold: false },
+      { text: "2. Acesse as opções de frete", heading: 0, bold: true },
+      { text: "No menu, acesse Opções de Frete.", heading: 0, bold: false },
+    ], "Doc", () => "x");
+    expect(arts).toHaveLength(1);
+    expect(arts[0].body).toContain("2. Acesse as opções de frete");
+  });
+  test("extrai templates de integração por canal", () => {
+    const t = extractChannelTemplates(paras);
+    expect(t[0].title).toBe("Dados para integração — Carrefour");
+    expect(t[0].body).toContain("• Chave da API");
+  });
+});

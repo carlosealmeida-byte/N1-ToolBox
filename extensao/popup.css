@@ -1,0 +1,21 @@
+:root { color-scheme: light dark; --accent: #1a73e8; --bg: #fff; --s2: #f2f6fb; --b: #e2e9f2; --t: #0b1a31; --m: #64748b; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0f1b2e; --s2: #13223a; --b: #1e3150; --t: #e6edf7; --m: #8b9cb6; } }
+* { box-sizing: border-box; }
+body { width: 340px; margin: 0; font: 13px/1.45 "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--t); }
+header { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: linear-gradient(90deg, #0b1930, #13243f); color: #fff; }
+.mark { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-weight: 800; background: linear-gradient(145deg, #5aa0f2, var(--accent)); }
+header strong { font-size: 14px; }
+.pill { margin-left: auto; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.15); }
+.pill.on { background: #15803d; } .pill.off { background: #b45309; }
+section { padding: 12px 14px; border-bottom: 1px solid var(--b); }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--m); margin: 0 0 8px; }
+button { font: inherit; color: var(--t); background: var(--bg); border: 1px solid var(--b); border-radius: 8px; padding: 7px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { width: 100%; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; padding: 9px; }
+.links { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+textarea { width: 100%; min-height: 70px; font: 12px ui-monospace, Consolas, monospace; border: 1px solid var(--b); border-radius: 8px; padding: 8px; background: var(--bg); color: var(--t); resize: vertical; }
+.out { font: 12px ui-monospace, Consolas, monospace; background: var(--s2); border-radius: 8px; padding: 8px; margin: 6px 0; min-height: 30px; word-break: break-all; }
+.check { display: flex; gap: 6px; align-items: center; margin-top: 6px; color: var(--m); }
+.muted { color: var(--m); } .small { font-size: 11.5px; padding: 0 14px 10px; margin: 8px 0 0; }
+.caso b { display: block; font-size: 14px; } .caso .row { display: flex; gap: 6px; margin-top: 8px; }

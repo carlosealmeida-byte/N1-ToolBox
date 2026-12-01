@@ -1,0 +1,31 @@
+{
+  "Shopee": {
+    "pedido": "https://shopee.plugg.to/jobs/check-shopee-orders/{user_id}/{order_id}",
+    "todos": "https://shopee.plugg.to/jobs/check-shopee-orders/{user_id}"
+  },
+  "Magazine Luiza": {
+    "pedido": "https://magalu.plugg.to/debug/orders/{user_id}/{order_id}",
+    "todos": "https://magalu.plugg.to/debug/orders/{user_id}"
+  },
+  "Mercado Livre": {
+    "pedido": "https://mercadolivre.plugg.to/mercadolivre/getOneOrder/{store_id}/{order_id}"
+  },
+  "Amazon": {
+    "pedido": "https://amazonv2.plugg.to/admin/orders/import-one-order/{user_id}/{order_id}"
+  },
+  "Amazon FBA (shipping ID)": {
+    "pedido": "https://amazonv2.plugg.to/admin/orders/fba-import-one-order/{user_id}/{order_id}"
+  },
+  "Netshoes": {
+    "pedido": "https://netshoes.plugg.to/netshoes/getOneOrder/{user_id}/0000000000000000/{order_id}"
+  },
+  "TikTok Shop": {
+    "pedido": "https://tiktok.plugg.to/tiktok/order/{user_id}/{order_id}"
+  },
+  "Dafiti": {
+    "todos": "https://dafitiv2.plugg.to/dafiti/cron/getorder/{user_id}/0"
+  },
+  "Mobly": {
+    "todos": "https://mobly.plugg.to/mobly/cron/getuserorders/{user_id}"
+  }
+}

@@ -1,0 +1,25 @@
+# Dependências do front-end
+node_modules/
+
+# Ambiente e caches do Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Pacotes gerados para a equipe
+*.zip
+
+# Editor e sistema
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# Segredos: nunca versionar
+.env
+*.token
+
+# Instalação local (atualização automática e dados do usuário)
+.versao
+*.bat.novo
+dados/
