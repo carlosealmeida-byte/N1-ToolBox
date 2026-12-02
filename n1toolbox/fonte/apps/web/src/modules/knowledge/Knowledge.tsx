@@ -6,6 +6,7 @@ import { BASE_MOTOR } from "../../data/synchub";
 import type { MessageTemplate } from "../../../../../packages/core/templates";
 import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
 import { uid, useCollection } from "../../data/storage";
+import { useBaseConhecimento } from "../../data/base-conhecimento";
 import { HELP_CENTER } from "../../data/help-center";
 import { seedTemplates } from "../../data/seed-templates";
 
@@ -97,7 +98,7 @@ async function resolverImagens(buf: ArrayBuffer, articles: KbArticle[]): Promise
 interface Pending { fileName: string; sourceName: string; articles: KbArticle[]; templates: { title: string; body: string }[]; redacted: number; falhasImagem?: number }
 
 export function Knowledge() {
-  const { items: docs, upsert, remove } = useCollection<KbArticle>("kb.articles", () => []);
+  const { items: docs, upsert, remove, onde, aviso } = useBaseConhecimento();
   const templates = useCollection<MessageTemplate>("templates", seedTemplates);
   const [q, setQ] = useState("");
   const [fonte, setFonte] = useState<string>("todas");
@@ -187,6 +188,7 @@ export function Knowledge() {
         </div>} />
 
       {erro && <div style={{ marginBottom: 16 }}><Notice tone="amber">{erro}</Notice></div>}
+      {onde === "local" && aviso && <div style={{ marginBottom: 16 }}><Notice tone="amber">{aviso}</Notice></div>}
 
       {pending && (
         <div className="card stack" style={{ marginBottom: 18, borderColor: "var(--accent-border)" }}>

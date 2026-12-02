@@ -5,6 +5,7 @@ import {
 } from "react-icons/lu";
 import { Notice, PageHeader, useToast } from "../../components/ui";
 import { uid } from "../../data/storage";
+import { baseAtual, useBaseConhecimento } from "../../data/base-conhecimento";
 import {
   apagarProcedimento, exportarArquivo, importarProcedimentos, listarInvestigacoes, listarProcedimentos, salvarInvestigacao, salvarProcedimento,
 } from "../../data/investigacoes";
@@ -114,7 +115,7 @@ export function DiagnosticoGuiado() {
 }
 
 function artigosDaBase(): KbArticle[] {
-  try { return (JSON.parse(window.localStorage.getItem("n1toolbox:kb.articles") ?? "[]") as KbArticle[]).filter((a) => a && a.title); } catch { return []; }
+  return baseAtual().artigos.filter((a) => a && a.title);
 }
 
 function Editor({ inicial, onVoltar }: { inicial: Procedimento; onVoltar: () => void }) {
@@ -126,6 +127,7 @@ function Editor({ inicial, onVoltar }: { inicial: Procedimento; onVoltar: () => 
   const [aviso, setAviso] = useState("");
   const toast = useToast();
   const novo = !inicial.atualizadoEm;
+  const { items: artigosBase } = useBaseConhecimento(); // garante a base carregada para puxar passos
   const set = (x: Partial<Procedimento>) => setP((a) => ({ ...a, ...x }));
   const setPasso = (id: string, x: Partial<Procedimento["passos"][number]>) => set({ passos: p.passos.map((s) => (s.id === id ? { ...s, ...x } : s)) });
   const mover = (i: number, d: number) => { const v = [...p.passos]; [v[i], v[i + d]] = [v[i + d], v[i]]; set({ passos: v }); };
@@ -133,7 +135,7 @@ function Editor({ inicial, onVoltar }: { inicial: Procedimento; onVoltar: () => 
   const artigos = useMemo(() => {
     const q = busca.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
     return q ? artigosDaBase().filter((a) => a.title.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(q)).slice(0, 8) : [];
-  }, [busca]);
+  }, [busca, artigosBase]);
 
   const usarArtigo = (a: KbArticle) => {
     const passos = passosDoTexto(a.body);
