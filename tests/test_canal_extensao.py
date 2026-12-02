@@ -58,7 +58,7 @@ class TestCanal(unittest.TestCase):
             p = r["pedido"]
             self.req("/api/extensao/resposta", {"id": p["id"], "ok": True, "data": {"termos": p["payload"]["termos"]}}, origem=EXT)
         self.req("/api/status", origem=EXT)
-        self.servidor.canal.contato("0.3.0")
+        self.servidor.canal.contato(self.servidor.canal.versao_esperada)
         threading.Thread(target=extensao, daemon=True).start()
         _, r = self.req("/api/extensao/pedir", {"acao": "jiraSearch", "payload": {"termos": "estoque"}})
         self.assertEqual(r, {"ok": True, "data": {"termos": "estoque"}})
@@ -113,3 +113,23 @@ def test_busca_salesforce_pode_esperar_mais_que_o_jira():
     from synchub import canal_extensao as ce
     assert "sfBuscar" in ce.ACOES_PARA_EXTENSAO
     assert ce.TEMPO_POR_ACAO["sfBuscar"] > ce.TEMPO_RESPOSTA
+
+
+def test_extensao_desatualizada_avisa_em_vez_de_esperar():
+    from synchub.canal_extensao import CanalExtensao
+    c = CanalExtensao()
+    c.versao_esperada = "0.6.0"
+    c.contato("0.4.0")
+    r = c.pedir("jiraSearch", {"termos": "x"})
+    assert not r["ok"] and "desatualizada" in r["erro"] and "0.4.0" in r["erro"]
+
+
+def test_timeout_diz_se_a_extensao_pegou_o_pedido():
+    import threading
+    from synchub.canal_extensao import CanalExtensao
+    c = CanalExtensao()
+    c.contato("1.0.0")
+    assert "não pegou" in c.pedir("jiraIssue", {"key": "PLUGG-1"}, espera=0.2)["erro"]
+    threading.Thread(target=c.proximo_pedido, daemon=True).start()
+    assert "não terminou" in c.pedir("jiraIssue", {"key": "PLUGG-1"}, espera=0.5)["erro"]
+    assert len(c.status()["historico"]) == 2

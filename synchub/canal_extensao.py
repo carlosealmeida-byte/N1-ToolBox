@@ -33,7 +33,11 @@ class CanalExtensao:
         self._respostas = {}  # id -> resposta
         self.ultimo_contato = 0.0
         self.versao = ""
-        self.ao_abrir = None  # função da janela do app: traz a janela para a frente
+        self.ao_abrir = None
+        self.versao_esperada = ""  # versão da extensão que veio com o app
+        self._entregues = {}  # id -> quando a extensão pegou o pedido
+        self.ultimo_proximo = 0.0
+        self.historico = []  # últimas ações (sem conteúdo) para o diagnóstico  # função da janela do app: traz a janela para a frente
 
     # ----- estado da extensão -----
     def contato(self, versao=""):
@@ -43,8 +47,25 @@ class CanalExtensao:
                 self.versao = str(versao)[:20]
 
     def status(self):
-        conectada = self.ultimo_contato and time.monotonic() - self.ultimo_contato < EXTENSAO_ATIVA_POR
-        return {"conectada": bool(conectada), "versao": self.versao if conectada else ""}
+        agora = time.monotonic()
+        conectada = self.ultimo_contato and agora - self.ultimo_contato < EXTENSAO_ATIVA_POR
+        return {"conectada": bool(conectada), "versao": self.versao if conectada else "",
+                "esperada": self.versao_esperada, "desatualizada": bool(conectada) and self.desatualizada(),
+                "ultimaEsperaHa": round(agora - self.ultimo_proximo) if self.ultimo_proximo else None,
+                "historico": list(self.historico)}
+
+    def desatualizada(self):
+        def num(v):
+            try:
+                return tuple(int(p) for p in str(v).split("."))
+            except ValueError:
+                return ()
+        atual, nova = num(self.versao), num(self.versao_esperada)
+        return bool(atual) and bool(nova) and atual < nova
+
+    def _registrar(self, texto):
+        self.historico.append(f"{time.strftime('%H:%M:%S')} {texto}")
+        self.historico = self.historico[-30:]
 
     # ----- chamado e telas -----
     def receber_caso(self, caso, rota):
@@ -98,7 +119,12 @@ class CanalExtensao:
         if not self.status()["conectada"]:
             return {"ok": False, "erro": "A extensão do N1 Toolbox não está conectada. Confira se ela está instalada "
                                          "e se o navegador está aberto (Configurações > Extensão)."}
-        fim = time.monotonic() + espera
+        if self.desatualizada():
+            return {"ok": False, "erro": f"A extensão do navegador está desatualizada ({self.versao}; o app traz a "
+                                         f"{self.versao_esperada}). Em Configurações > Extensão clique em Instalar extensão "
+                                         "e, na página de extensões, clique em Recarregar (↻) no N1 Toolbox."}
+        inicio = time.monotonic()
+        fim = inicio + espera
         with self._trava:
             pid = f"p{next(self._seq)}"
             self._pendentes.append({"id": pid, "acao": acao, "payload": payload if isinstance(payload, dict) else {}})
@@ -107,19 +133,35 @@ class CanalExtensao:
                 restante = fim - time.monotonic()
                 if restante <= 0:
                     self._pendentes = [p for p in self._pendentes if p["id"] != pid]
-                    return {"ok": False, "erro": "A extensão não respondeu a tempo. Confira se o navegador está aberto."}
+                    pegou = self._entregues.pop(pid, None)
+                    if pegou is None:
+                        self._registrar(f"{acao}: a extensão não pegou o pedido em {espera}s (versão {self.versao or '?'})")
+                        erro = ("A extensão não pegou o pedido. Recarregue a extensão N1 Toolbox na página de extensões "
+                                "do navegador (↻) e tente de novo.")
+                    else:
+                        self._registrar(f"{acao}: a extensão pegou após {round(pegou - inicio)}s e não terminou em {espera}s")
+                        erro = ("A extensão começou a busca mas não terminou a tempo. Confira se o Jira/Salesforce "
+                                "abrem normalmente neste navegador.")
+                    return {"ok": False, "erro": erro}
                 self._trava.wait(restante)
-            return self._respostas.pop(pid)
+            self._entregues.pop(pid, None)
+            resposta = self._respostas.pop(pid)
+            self._registrar(f"{acao}: {'ok' if resposta.get('ok') else 'erro: ' + resposta.get('erro', '')[:120]} "
+                            f"em {round(time.monotonic() - inicio)}s")
+            return resposta
 
     def proximo_pedido(self, espera=ESPERA_EXTENSAO):
         fim = time.monotonic() + espera
         with self._trava:
+            self.ultimo_proximo = time.monotonic()
             while not self._pendentes:
                 restante = fim - time.monotonic()
                 if restante <= 0:
                     return None
                 self._trava.wait(restante)
-            return self._pendentes.pop(0)
+            pedido = self._pendentes.pop(0)
+            self._entregues[pedido["id"]] = time.monotonic()
+            return pedido
 
     def responder(self, dados):
         if not isinstance(dados, dict) or not isinstance(dados.get("id"), str):

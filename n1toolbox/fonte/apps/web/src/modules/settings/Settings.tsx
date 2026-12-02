@@ -4,7 +4,7 @@ import { ACCENT_PRESETS, DEFAULT_ACCENT, isValidHex, type ThemeMode, type useThe
 import { Notice, PageHeader, useToast } from "../../components/ui";
 import { useSetting } from "../../data/storage";
 import { instalarAtualizacao, statusSyncHub, verificarAtualizacao, type Atualizacao } from "../../data/synchub";
-import { prepararInstalacaoExtensao, statusExtensao } from "../../data/extension";
+import { configurarTokenJira, prepararInstalacaoExtensao, statusExtensao, statusTokenJira } from "../../data/extension";
 import { SF_PADRAO } from "../analysis/Analysis";
 
 type ExtState = "checking" | "found" | "absent";
@@ -20,6 +20,46 @@ function useExtensionHandshake(): ExtState {
     return () => { ativo = false; window.clearInterval(id); };
   }, []);
   return state;
+}
+
+/** Token de acesso pessoal do Jira: o motor fala direto com o Jira, sem depender da extensão. */
+function TokenJira() {
+  const [tem, setTem] = useState<boolean | null>(null);
+  const [token, setToken] = useState("");
+  const [msg, setMsg] = useState<{ tom: "ok" | "erro"; texto: string } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  useEffect(() => { void statusTokenJira().then(setTem); }, []);
+  const rodar = async (dados: Parameters<typeof configurarTokenJira>[0]) => {
+    setOcupado(true); setMsg(null);
+    try {
+      const r = await configurarTokenJira(dados);
+      setTem(r.token); setToken("");
+      setMsg({ tom: "ok", texto: r.token ? `Jira conectado${r.usuario ? ` como ${r.usuario}` : ""}. As buscas no Jira não dependem mais da extensão.` : "Token apagado deste computador." });
+    } catch (e) { setMsg({ tom: "erro", texto: (e as Error).message }); }
+    setOcupado(false);
+  };
+  return (
+    <div style={{ marginTop: 14, maxWidth: 560 }}>
+      <label className="label" htmlFor="jira-token">Token de acesso pessoal do Jira (opcional, recomendado)</label>
+      {tem ? (
+        <div className="row">
+          <span className="badge green"><LuCircleCheck /> Token configurado neste computador</span>
+          <button className="btn sm" disabled={ocupado} onClick={() => rodar({ acao: "testar" })}>Testar</button>
+          <button className="btn ghost sm" disabled={ocupado} onClick={() => rodar({ acao: "apagar" })}>Apagar</button>
+        </div>
+      ) : (
+        <div className="input-wrap">
+          <input id="jira-token" className="input mono" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Cole aqui o token gerado no Jira" />
+          <button className="btn primary" disabled={ocupado || token.trim().length < 20} onClick={() => rodar({ token })}>{ocupado ? <LuLoader className="spin" /> : null} Salvar e testar</button>
+        </div>
+      )}
+      <p className="muted small" style={{ marginTop: 6 }}>
+        No Jira: sua foto (canto superior direito) → <strong>Perfil</strong> → <strong>Tokens de acesso pessoal</strong> → <strong>Criar token</strong>.
+        O token fica só neste computador, protegido pelo Windows; não aparece na tela de novo e é usado só para ler issues do PLUGG.
+      </p>
+      {msg && <div style={{ marginTop: 8 }}><Notice tone={msg.tom === "ok" ? undefined : "amber"}>{msg.texto}</Notice></div>}
+    </div>
+  );
 }
 
 /** Abre a página de extensões e a pasta da extensão; o Chrome não deixa programas instalarem extensões sozinhos. */
@@ -236,8 +276,9 @@ export function Settings({ theme }: { theme: Theme }) {
             <Status ok={syncHub} offLabel="Não encontrado" label="SyncHub — motor de integração de pedidos" detail={syncHub ? "Ponte local ativa em 127.0.0.1:47615." : "Abra o N1 Toolbox pelo atalho “N1 Toolbox” (menu Iniciar ou Área de Trabalho)."} />
             <Status ok={ext === "checking" ? null : ext === "found"} offLabel="Requer extensão" label="Jira — pela sua sessão no navegador" detail="Pesquisa de issues do projeto PLUGG em jira.linx.com.br com o seu login, via extensão." />
             <Status ok={ext === "checking" ? null : ext === "found"} offLabel="Requer extensão" label="Salesforce — chamado aberto" detail="A extensão lê o caso que está na tela (campos e comentários visíveis) quando você pede." />
-            <Status ok={false} label="Salesforce e Jira — APIs oficiais" detail="Para buscas em volume (casos semelhantes direto no programa). Requer liberação do administrador." />
+            <Status ok={false} label="Salesforce — API oficial" detail="Para buscas em volume (casos semelhantes direto no programa). Requer liberação do administrador." />
           </div>
+          <TokenJira />
         </div>
 
         <div className="card">

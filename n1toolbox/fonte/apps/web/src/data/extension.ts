@@ -54,7 +54,17 @@ async function pedir<T>(acao: string, payload?: unknown, timeoutMs = 30_000): Pr
   return r.data as T;
 }
 
-export async function statusExtensao(): Promise<{ conectada: boolean; versao: string } | null> {
+export interface StatusExtensao {
+  conectada: boolean; versao: string; esperada?: string; desatualizada?: boolean; ultimaEsperaHa?: number | null; historico?: string[];
+}
+/** Token pessoal do Jira guardado no computador (o motor nunca devolve o token, só se existe). */
+export async function statusTokenJira(): Promise<boolean> {
+  try { return (await motorJson<{ token: boolean }>("/api/jira/status", undefined, 2500)).token; } catch { return false; }
+}
+export const configurarTokenJira = (dados: { acao?: "testar" | "apagar"; token?: string }) =>
+  motorJson<{ token: boolean; usuario?: string }>("/api/jira/token", dados, 25_000);
+
+export async function statusExtensao(): Promise<StatusExtensao | null> {
   try { return await motorJson("/api/extensao/status", undefined, 2500); } catch { return null; }
 }
 /** Botão "Instalar extensão": o motor abre a página de extensões do navegador e a pasta da extensão. */
