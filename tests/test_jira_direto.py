@@ -15,7 +15,13 @@ class FalsoJira(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    chamadas = 0
+
     def do_GET(self):
+        FalsoJira.chamadas += 1
+        if self.headers.get("Authorization") == "Bearer TokenLimitado1234567890abcdef":
+            self.send_response(429); self.send_header("Retry-After", "30"); self.send_header("X-RateLimit-Limit", "5")
+            self.end_headers(); self.wfile.write(b"<html>Too many requests</html>"); return
         if self.headers.get("Authorization") != f"Bearer {TOKEN}":
             self.send_response(401); self.end_headers(); return
         if self.path.startswith("/rest/api/2/myself"):
@@ -47,6 +53,7 @@ class TestJiraDireto(unittest.TestCase):
         for p in self.p:
             p.start()
         jira_direto.apagar_token()
+        jira_direto._CACHE.clear()
 
     def tearDown(self):
         for p in self.p:
@@ -77,3 +84,21 @@ class TestJiraDireto(unittest.TestCase):
         with self.assertRaises(RuntimeError) as e:
             jira_direto.testar("TokenErrado1234567890abcdefgh")
         self.assertIn("recusou o token", str(e.exception))
+
+    def test_429_explica_e_nao_insiste(self):
+        FalsoJira.chamadas = 0
+        with self.assertRaises(RuntimeError) as e:
+            jira_direto.testar("TokenLimitado1234567890abcdef")
+        msg = str(e.exception)
+        self.assertIn("limite de requisições (429)", msg)
+        self.assertIn("esperar 30 s", msg)
+        self.assertIn("X-RateLimit-Limit=5", msg)
+        self.assertIn("Too many requests", msg)
+        self.assertEqual(FalsoJira.chamadas, 1)
+
+    def test_busca_repetida_usa_cache(self):
+        jira_direto.salvar_token(TOKEN)
+        FalsoJira.chamadas = 0
+        jira_direto.buscar("notas shopee")
+        jira_direto.buscar("notas shopee")
+        self.assertEqual(FalsoJira.chamadas, 2)  # estrita + ampla, uma vez só

@@ -11,8 +11,8 @@ import json
 import os
 import re
 import sys
+import time
 import unicodedata
-from concurrent.futures import ThreadPoolExecutor
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -90,7 +90,51 @@ def tem_token():
 
 
 # ----- chamadas ao Jira (somente leitura) -----
+_CACHE = {}  # caminho -> (quando, resposta): evita repetir a mesma consulta e cair no limite do Jira
+CACHE_SEGUNDOS = 120
+
+
+def _detalhes_limite(e):
+    """O que o Jira disse ao recusar por limite (429): espera pedida e limites, sem conteúdo sensível."""
+    h = e.headers or {}
+    partes = [f"{k}={h.get(k)}" for k in ("Retry-After", "X-RateLimit-Limit", "X-RateLimit-Remaining",
+                                           "X-RateLimit-Interval-Seconds", "X-RateLimit-FillRate", "Server") if h.get(k)]
+    try:
+        corpo = e.read(200).decode("utf-8", "replace")
+    except Exception:
+        corpo = ""
+    corpo = re.sub(r"<[^>]+>", " ", corpo)
+    corpo = re.sub(r"\s+", " ", corpo).strip()[:120]
+    return ", ".join(partes + ([f"resposta: {corpo}"] if corpo else []))
+
+
 def _get(caminho, token=None):
+    usar_cache = token is None
+    if usar_cache and caminho in _CACHE and time.monotonic() - _CACHE[caminho][0] < CACHE_SEGUNDOS:
+        return _CACHE[caminho][1]
+    for tentativa in (1, 2):
+        try:
+            dados = _get_uma_vez(caminho, token)
+            break
+        except _Limite as limite:
+            # Uma nova tentativa só se o Jira pedir pouca espera; nada de rajadas.
+            if tentativa == 2 or limite.espera is None or limite.espera > 5:
+                raise RuntimeError(limite.mensagem) from None
+            time.sleep(max(1, limite.espera))
+    if usar_cache:
+        _CACHE[caminho] = (time.monotonic(), dados)
+        if len(_CACHE) > 100:
+            _CACHE.pop(next(iter(_CACHE)))
+    return dados
+
+
+class _Limite(Exception):
+    def __init__(self, espera, mensagem):
+        super().__init__(mensagem)
+        self.espera, self.mensagem = espera, mensagem
+
+
+def _get_uma_vez(caminho, token=None):
     token = token or ler_token()
     if not token:
         raise RuntimeError("Token do Jira não configurado.")
@@ -103,6 +147,17 @@ def _get(caminho, token=None):
     except HTTPError as e:
         if e.code in (401, 403):
             raise RuntimeError("O Jira recusou o token (expirado ou sem permissão). Gere outro em Configurações.") from None
+        if e.code == 429:
+            try:
+                espera = int(e.headers.get("Retry-After"))
+            except (TypeError, ValueError):
+                espera = None
+            detalhes = _detalhes_limite(e)
+            raise _Limite(espera, "O Jira recusou por limite de requisições (429)"
+                          + (f" e pediu para esperar {espera} s" if espera else "")
+                          + ". Se acontece já no primeiro teste, o Jira da Linx provavelmente limita ou bloqueia o uso de "
+                            "tokens pessoais pela API: confirme com o administrador do Jira. Enquanto isso, apague o token "
+                            "e use a extensão. Detalhes: " + (detalhes or "nenhum")) from None
         raise RuntimeError(f"O Jira respondeu {e.code}.") from None
     except URLError as e:
         raise RuntimeError(f"Sem conexão com o jira.linx.com.br ({e.reason}). Confira a internet/VPN.") from None
@@ -151,9 +206,9 @@ def buscar(termos, maximo=15):
     def consulta(jql, n):
         return _get(f"/rest/api/2/search?jql={quote(jql)}&maxResults={n}&fields={CAMPOS_BUSCA}")
 
-    with ThreadPoolExecutor(2) as ex:
-        a, b = ex.submit(consulta, estrita, maximo), ex.submit(consulta, ampla, 40)
-        a, b = a.result(), b.result()
+    # Uma consulta de cada vez (o Jira limita requisições por usuário); a ampla só se a estrita trouxe pouco.
+    a = consulta(estrita, maximo)
+    b = consulta(ampla, 40) if len(a.get("issues") or []) < maximo else {"issues": []}
     vistos = {}
     for i in (a.get("issues") or []) + (b.get("issues") or []):
         vistos.setdefault(i["key"], i)
