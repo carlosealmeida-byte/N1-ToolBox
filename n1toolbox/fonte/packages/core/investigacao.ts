@@ -22,6 +22,9 @@ export interface Investigacao {
   resposta: string; identificadores: string; evidencias: Evidencia[]; versoesResposta: { texto: string; em: string }[];
 }
 
+export const CATEGORIAS = ["Pedido não integrado", "Status do pedido", "Nota fiscal", "Estoque", "Preço", "Anúncios e produtos", "Envio e etiqueta", "Cancelamento e devolução", "Conexão e token", "Outro"];
+export const CANAIS = ["Mercado Livre", "Shopee", "Amazon", "Magazine Luiza", "Netshoes", "Dafiti", "TikTok Shop", "Shein", "Carrefour", "Casas Bahia", "Americanas (B2W)", "ERP / Plataforma", "Painel Plugg.to", "Outro"];
+
 export const SITUACOES: Record<Situacao, string> = { aberta: "Em análise", encaminhada: "Encaminhada ao N2", concluida: "Concluída" };
 
 export const CLASSES: Record<ClasseEvidencia, { nome: string; explica: string }> = {

@@ -9,9 +9,12 @@ import {
   apagarInvestigacao, exportarRelatorio, guardarPrint, listarInvestigacoes, salvarInvestigacao, urlPrint,
 } from "../../data/investigacoes";
 import {
-  buscar, CLASSES, faltando, nomeArquivo, novaEvidencia, novaInvestigacao, recorrencia, relatorioTecnico, SITUACOES, TIPOS,
+  buscar, CANAIS, CATEGORIAS, CLASSES, faltando, nomeArquivo, novaEvidencia, novaInvestigacao, recorrencia, relatorioTecnico, SITUACOES, TIPOS,
   type ClasseEvidencia, type Evidencia, type Investigacao, type Situacao, type TipoEvidencia,
 } from "../../../../../packages/core/investigacao";
+
+/** Chave usada por outras telas para pedir que uma investigação seja aberta. */
+export const ABRIR = "n1toolbox:investigacoes.abrir";
 
 const quando = (iso?: string) => (iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
 const TOM: Record<Situacao, string> = { aberta: "amber", encaminhada: "", concluida: "green" };
@@ -30,6 +33,14 @@ export function Investigacoes() {
     try { setLista(await listarInvestigacoes()); setErro(""); } catch (e) { setErro((e as Error).message); setLista([]); }
   }, []);
   useEffect(() => { void carregar(); }, [carregar]);
+  // outra tela (Diagnóstico guiado) pode pedir para abrir uma investigação recém-criada
+  useEffect(() => {
+    if (!lista) return;
+    let id = "";
+    try { id = window.sessionStorage.getItem(ABRIR) ?? ""; window.sessionStorage.removeItem(ABRIR); } catch { /* sem sessionStorage */ }
+    const alvo = id && lista.find((i) => i.id === id);
+    if (alvo) setAberta(alvo);
+  }, [lista]);
 
   const filtradas = useMemo(() => buscar(lista ?? [], q, { situacao, marketplace }), [lista, q, situacao, marketplace]);
   const rec = useMemo(() => recorrencia(lista ?? []), [lista]);
@@ -113,8 +124,6 @@ function Contagem({ titulo, itens }: { titulo: string; itens: [string, number][]
   );
 }
 
-const CATEGORIAS = ["Pedido não integrado", "Status do pedido", "Nota fiscal", "Estoque", "Preço", "Anúncios e produtos", "Envio e etiqueta", "Cancelamento e devolução", "Conexão e token", "Outro"];
-const CANAIS = ["Mercado Livre", "Shopee", "Amazon", "Magazine Luiza", "Netshoes", "Dafiti", "TikTok Shop", "Shein", "Carrefour", "Casas Bahia", "Americanas (B2W)", "ERP / Plataforma", "Painel Plugg.to", "Outro"];
 
 function Editor({ inicial, onVoltar, onSalva }: { inicial: Investigacao; onVoltar: () => void; onSalva: (i: Investigacao) => void }) {
   const [inv, setInv] = useState(inicial);

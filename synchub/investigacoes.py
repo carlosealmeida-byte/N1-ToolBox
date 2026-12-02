@@ -108,13 +108,14 @@ def pasta_downloads():
     return pasta
 
 
-def exportar(nome, conteudo):
-    """Grava o relatório em Downloads\\N1 Toolbox. O nome é montado aqui, não aceito como caminho."""
+def exportar(nome, conteudo, extensao="md"):
+    """Grava o arquivo em Downloads\\N1 Toolbox. O nome é montado aqui, não aceito como caminho."""
     base = re.sub(r"[^A-Za-z0-9._ -]+", "", str(nome or "")).strip(" .")[:80] or "relatorio"
     texto = _txt(conteudo, 2_000_000)
     if not texto.strip():
         raise ValueError("Relatório vazio.")
-    caminho = os.path.join(pasta_downloads(), f"{base}.md")
+    extensao = extensao if extensao in ("md", "json") else "md"
+    caminho = os.path.join(pasta_downloads(), f"{base}.{extensao}")
     with open(caminho, "w", encoding="utf-8") as f:
         f.write(texto)
     return caminho

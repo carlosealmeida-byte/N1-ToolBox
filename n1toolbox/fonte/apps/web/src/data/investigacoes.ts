@@ -4,6 +4,7 @@
  */
 import { BASE_MOTOR } from "./synchub";
 import type { Investigacao } from "../../../../packages/core/investigacao";
+import type { Procedimento } from "../../../../packages/core/procedimentos";
 
 async function chamar<T>(caminho: string, corpo?: unknown, timeoutMs = 10_000): Promise<T> {
   const ctrl = new AbortController();
@@ -48,3 +49,14 @@ export function urlPrint(ref: string): string {
   const m = ref.match(/^kb-img:([0-9a-f]{24}\.(?:png|jpg|gif|webp))$/);
   return m ? `${BASE_MOTOR}/kb-img/${m[1]}` : "";
 }
+
+/* ---------- Procedimentos do diagnóstico guiado ---------- */
+
+export const listarProcedimentos = async () => (await chamar<{ procedimentos: Procedimento[] }>("/api/procedimentos")).procedimentos;
+export const salvarProcedimento = async (procedimento: Procedimento) =>
+  (await chamar<{ procedimento: Procedimento }>("/api/procedimentos", { acao: "salvar", procedimento })).procedimento;
+export const apagarProcedimento = (id: string) => chamar<{ ok: boolean }>("/api/procedimentos", { acao: "apagar", id });
+export const importarProcedimentos = (procedimentos: unknown) =>
+  chamar<{ importados: number }>("/api/procedimentos", { acao: "importar", procedimentos }, 30_000);
+export const exportarArquivo = (nome: string, conteudo: string, extensao: "md" | "json") =>
+  chamar<{ caminho: string; abriuPasta: boolean }>("/api/relatorio/exportar", { nome, conteudo, extensao });
