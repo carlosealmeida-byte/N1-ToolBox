@@ -180,7 +180,7 @@ describe("texto livre da validação N2", () => {
   });
 });
 
-import { buscarCasosBase, idDoRelatorio, lerRelatorioCsv } from "./casos-base";
+import { buscarCasosBase, idDoRelatorio, lerRelatorioCsv, lerRelatorioLinhas } from "./casos-base";
 describe("base de casos por relatório do Salesforce", () => {
   const csv = '"Número do caso","Assunto","Descrição","Status","Unidade de Negócio","Solução"\n'
     + '"00123","Notas da Shopee não integram","Notas fiscais emitidas não sobem para a Shopee","Resolvido","PLUGG.TO","Reprocessar a fila de notas"\n'
@@ -197,6 +197,10 @@ describe("base de casos por relatório do Salesforce", () => {
     const { casos } = lerRelatorioCsv(csv);
     expect(buscarCasosBase(casos, "notas shopee integram")[0].caso.numero).toBe("00123");
     expect(buscarCasosBase(casos, "notas shopee integram", "00123").length).toBe(0);
+  });
+  test("planilha com título antes do cabeçalho", () => {
+    const r = lerRelatorioLinhas([["Casos PLUGG.TO"], ["Filtrado por: Unidade"], [], ["Número do caso", "Assunto", "Status"], ["777", "Pedido não integra", "Novo"]]);
+    expect(r.casos.map((c) => c.numero)).toEqual(["777"]);
   });
   test("ID do relatório a partir do link", () => {
     expect(idDoRelatorio("https://x.lightning.force.com/lightning/r/Report/00O5f000004ABCDEAZ/view")).toBe("00O5f000004ABCDEAZ");

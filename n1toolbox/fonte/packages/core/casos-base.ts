@@ -27,8 +27,20 @@ const SOLUCAO = /solu[cç][aã]o|resolu[cç][aã]o|causa|resposta|coment[aá]rio
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, "").toUpperCase();
 
 /** Lê o CSV exportado do relatório. A exportação do Salesforce termina com linhas de rodapé (título, copyright): são ignoradas. */
-export function lerRelatorioCsv(csv: string, unidadeEsperada = "PLUGG.TO"): { casos: CasoBase[]; colunas: string[]; outrasUnidades: number } {
+export function lerRelatorioCsv(csv: string, unidadeEsperada = "PLUGG.TO") {
   const { headers, rows } = parseCsv(csv, "relatorio.csv");
+  return lerRelatorioLinhas([headers, ...rows], unidadeEsperada);
+}
+
+/**
+ * Lê as linhas de um relatório (CSV ou planilha .xlsx exportada à mão). Na exportação "formatada" do
+ * Salesforce o cabeçalho não é a 1ª linha (vem título e filtros antes): procura a linha com as colunas.
+ */
+export function lerRelatorioLinhas(linhas: string[][], unidadeEsperada = "PLUGG.TO"): { casos: CasoBase[]; colunas: string[]; outrasUnidades: number } {
+  const ehCabecalho = (l: string[]) => l.some((c) => COLUNAS.assunto.test(c.trim().toLowerCase())) || l.some((c) => COLUNAS.numero.test(c.trim().toLowerCase()));
+  const inicio = Math.max(0, linhas.slice(0, 30).findIndex(ehCabecalho));
+  const headers = (linhas[inicio] ?? []).map((c) => String(c ?? ""));
+  const rows = linhas.slice(inicio + 1).map((l) => l.map((c) => String(c ?? "")));
   const h = headers.map((x) => x.trim().toLowerCase());
   const idx = Object.fromEntries(Object.entries(COLUNAS).map(([k, re]) => [k, h.findIndex((c) => re.test(c))])) as Record<string, number>;
   const solucoes = h.map((c, i) => (SOLUCAO.test(c) && i !== idx.descricao && i !== idx.assunto ? i : -1)).filter((i) => i >= 0);
