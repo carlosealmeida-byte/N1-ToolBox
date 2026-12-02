@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { LuMoon, LuSearch, LuSun } from "react-icons/lu";
 import { ALL_ROUTES, MODULES, type RouteId } from "./routes";
 import { Clock, ToastProvider } from "../components/ui";
+import { Intro } from "../components/Intro";
 import { useSetting } from "../data/storage";
 import { Dashboard } from "../modules/dashboard/Dashboard";
 import { QuickTools } from "../modules/quick-tools/QuickTools";
@@ -52,6 +53,7 @@ export function App() {
   const [route, go] = useHashRoute();
   const [name] = useSetting("profile.name", "");
   const [recent, setRecent] = useSetting<RouteId[]>("nav.recent", []);
+  const [entrada, setEntrada] = useState(0); // remonta o conteúdo quando a abertura sai, para ele entrar junto
   useEffect(() => {
     // últimas telas abertas (atalhos do Dashboard); o Dashboard em si não conta
     if (route === "dashboard") return;
@@ -120,6 +122,7 @@ export function App() {
 
   return (
     <ToastProvider>
+      <Intro onSai={() => setEntrada(1)} />
       <div className="app">
         <header className="topbar">
           <button className="brand" onClick={() => go("dashboard")}>
@@ -180,7 +183,7 @@ export function App() {
             </div>
           </aside>
           <div className="main">
-            <main className="content" key={route}>
+            <main className="content" key={`${route}-${entrada}`}>
               {route !== "dashboard" && (
                 <div className="crumb">
                   <span>N1 Toolbox</span><i />

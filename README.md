@@ -1,6 +1,33 @@
-# N1 Toolbox
+<div align="center">
 
-Central de ferramentas do suporte N1 da Plugg.to — um aplicativo só, aberto por um atalho no Windows.
+<img src="assets/icone.png" width="112" alt="Ícone do N1 Toolbox">
+
+<h1>N1 Toolbox</h1>
+
+<b>As ferramentas do suporte N1 em um só lugar.</b>
+
+Pedidos, consultas de API, chamados e validação para N2, num app para Windows.
+
+[![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows&logoColor=white)](https://github.com/carlosealmeida-byte/N1-ToolBox/releases/latest)
+![Python 3](https://img.shields.io/badge/Python-3-3776AB?logo=python&logoColor=white)
+![React 19](https://img.shields.io/badge/UI-React%2019-20242c?logo=react&logoColor=61DAFB)
+![Chrome | Edge](https://img.shields.io/badge/extens%C3%A3o-Chrome%20%7C%20Edge-22c463?logo=googlechrome&logoColor=white)
+[![Última versão](https://img.shields.io/github/v/release/carlosealmeida-byte/N1-ToolBox?label=vers%C3%A3o&color=20242c)](https://github.com/carlosealmeida-byte/N1-ToolBox/releases/latest)
+
+<br>
+
+<img src="docs/img/app-claro.jpg" width="49%" alt="Painel no tema claro">
+<img src="docs/img/app-escuro.jpg" width="49%" alt="Validação para N2 no tema escuro">
+
+<br><br>
+
+[**⬇ Baixar a última versão**](https://github.com/carlosealmeida-byte/N1-ToolBox/releases/latest)
+
+</div>
+
+---
+
+## Módulos
 
 | Módulo | O que faz |
 |---|---|
@@ -11,13 +38,13 @@ Central de ferramentas do suporte N1 da Plugg.to — um aplicativo só, aberto p
 | Base de Conhecimento | Importa a documentação do time (.docx) para busca local; senhas são ocultadas |
 | Ferramentas Rápidas | Formatador de pedidos, templates de mensagens, validador de planilhas (5 modelos oficiais) |
 
-Tema claro/escuro e cor de destaque configuráveis. Extensão para Chrome/Edge com atalhos.
+Tema claro e escuro, cor de destaque configurável e uma extensão para Chrome e Edge que leva o caso do Salesforce para o app.
 
 ## Instalação (equipe)
 
 Baixe o **`N1Toolbox-Setup.exe`** da [última Release](https://github.com/carlosealmeida-byte/N1-ToolBox/releases/latest) e dê dois cliques (não precisa de administrador). O app abre em janela própria, cria os atalhos no menu Iniciar e na Área de Trabalho e se atualiza sozinho. Detalhes em **[LEIA-ME - Instalação.txt](LEIA-ME%20-%20Instalação.txt)**.
 
-**Atualização automática:** ao abrir, o app confere o último commit do branch `main` deste repositório e baixa a versão nova, preservando ambiente, dados e configurações locais (`synchub/atualizar.py`, `config/atualizacao.json`).
+**Atualização:** cada merge no `main` gera uma Release nova pelo GitHub Actions. O app confere a última Release ao abrir e também pelo botão **Verificar atualização** em Configurações. A extensão vem junto com o app e se recarrega sozinha quando a versão muda.
 
 ## Este repositório é público
 
