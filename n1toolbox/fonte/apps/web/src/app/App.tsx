@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { LuMoon, LuSearch, LuSun } from "react-icons/lu";
 import { ALL_ROUTES, MODULES, type RouteId } from "./routes";
 import { Clock, ToastProvider } from "../components/ui";
@@ -73,6 +74,24 @@ export function App() {
   }, []);
   useEffect(() => ouvirMotor(), []);
 
+  // tema: troca com um círculo que se abre a partir do botão (View Transitions, quando o navegador tem)
+  const trocarTema = (x: number, y: number) => {
+    const novo = theme.resolved === "dark" ? "light" : "dark";
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+    if (!doc.startViewTransition || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return theme.setMode(novo);
+    document.documentElement.style.setProperty("--vx", `${x}px`);
+    document.documentElement.style.setProperty("--vy", `${y}px`);
+    doc.startViewTransition(() => flushSync(() => theme.setMode(novo)));
+  };
+
+  // menu: um único destaque que desliza até o item ativo
+  const navRef = useRef<HTMLElement>(null);
+  const [ind, setInd] = useState<{ top: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = navRef.current?.querySelector<HTMLElement>(".nav-item.active");
+    setInd(el ? { top: el.offsetTop, height: el.offsetHeight } : null);
+  }, [route]);
+
   const results = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!s) return [];
@@ -136,7 +155,7 @@ export function App() {
           <div className="top-actions">
             <Clock />
             <button className="icon-btn" title={theme.resolved === "dark" ? "Usar tema claro" : "Usar tema escuro"}
-              onClick={() => theme.setMode(theme.resolved === "dark" ? "light" : "dark")}>
+              onClick={(e) => trocarTema(e.clientX, e.clientY)}>
               {theme.resolved === "dark" ? <LuSun /> : <LuMoon />}
             </button>
             <span className="top-sep" />
@@ -146,7 +165,8 @@ export function App() {
 
         <div className="shell">
           <aside className="sidebar">
-            <nav className="nav">
+            <nav className="nav" ref={navRef}>
+              <span className="nav-ind" style={ind ?? { opacity: 0 }} aria-hidden="true" />
               {MODULES.map((m) => (
                 <button key={m.id} className={`nav-item ${section === m.id ? "active" : ""}`} onClick={() => go(m.id)}>
                   <m.icon /> {m.label}
