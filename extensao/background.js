@@ -224,6 +224,22 @@ acoes.sfBuscar = async function ({ termos, base, ignorar, max = 5 }) {
 
 // Um caso parecido (já fechado): abre numa janela minimizada só para ler o que está na tela — campos de
 // solução e o feed (e-mails e comentários), onde fica registrado como foi resolvido. Nada é alterado.
+// Roda na página do caso: mostra o feed (aba Feed/Atividade) e rola para o Lightning carregar os itens.
+function mostrarFeed() {
+  const todos = (root, sel, out = []) => {
+    root.querySelectorAll(sel).forEach((el) => out.push(el));
+    root.querySelectorAll("*").forEach((el) => { if (el.shadowRoot) todos(el.shadowRoot, sel, out); });
+    return out;
+  };
+  const aba = todos(document, "a[role='tab'], button[role='tab'], li[role='presentation'] a")
+    .find((el) => /^(feed|atividade|activity|e-?mails?)$/i.test((el.textContent || "").trim()) && el.getAttribute("aria-selected") !== "true");
+  if (aba && !todos(document, "article.cuf-feedElement, li.slds-feed__item, .forceChatterFeedItem").length) aba.click();
+  for (const el of [document.scrollingElement, ...todos(document, ".slds-scrollable_y, .slds-scrollable, .oneContent, .windowViewMode-normal")]) {
+    if (el && el.scrollHeight > el.clientHeight) el.scrollTop = el.scrollHeight;
+  }
+  todos(document, "button, a").filter((b) => /^(mostrar mais|ver mais|carregar mais|show more|view more)$/i.test((b.textContent || "").trim())).slice(0, 3).forEach((b) => b.click());
+}
+
 // Acha o ID do caso pela busca do Salesforce (número do caso ou, sem número, o assunto), numa janela minimizada.
 async function idPelaBusca(raiz, numero, assunto) {
   const termo = numero || String(assunto || "").replace(/["“”]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
@@ -264,18 +280,25 @@ acoes.sfCaso = async function ({ base, id, numero, assunto }) {
     await carregou(tabId, 25000);
     const c = await lerCaso(tabId, 20000);
     if (!c) throw new Error("O caso não carregou a tempo no Salesforce.");
-    // O feed desenha depois dos campos: espera um pouco até os comentários pararem de mudar.
-    let comentarios = c.comentarios || [];
-    for (let i = 0; i < 6; i++) {
+    // O feed desenha depois dos campos (e às vezes só quando aparece na tela): abre a aba Feed/Atividade se
+    // existir, rola a página para o Lightning carregar e espera os itens pararem de mudar.
+    let atual = c, estavel = 0, anterior = -1;
+    for (let i = 0; i < 12 && estavel < 2; i++) {
+      await chrome.scripting.executeScript({ target: { tabId }, func: mostrarFeed }).catch(() => {});
       await esperar(1200);
       const r = await new Promise((ok) => chrome.tabs.sendMessage(tabId, { type: "N1_CHAMADO" }, (x) => ok(chrome.runtime.lastError ? null : x)));
-      const novos = r?.chamado?.comentarios || [];
-      if (novos.length && novos.length === comentarios.length) break;
-      if (novos.length >= comentarios.length) comentarios = novos;
+      if (r?.chamado) atual = r.chamado;
+      const n = (atual.feed || []).length;
+      estavel = n > 0 && n === anterior ? estavel + 1 : 0;
+      anterior = n;
     }
-    const solucao = Object.entries(c.campos || {}).filter(([k]) => CAMPOS_SOLUCAO.test(k)).map(([k, v]) => `${k}: ${v}`);
-    registrar("sf caso: lido", comentarios.length, "itens do feed", `${Date.now() - inicio}ms`);
-    return { id: c.id, numero: c.numero, url: `${raiz.origin}/lightning/r/Case/${c.id}/view`, assunto: c.assunto, status: c.status, solucao, comentarios: comentarios.slice(0, 12) };
+    const solucao = Object.entries(atual.campos || {}).filter(([k]) => CAMPOS_SOLUCAO.test(k)).map(([k, v]) => `${k}: ${v}`);
+    registrar("sf caso: lido", (atual.feed || []).length, "itens do feed de", atual.feedBlocos, "blocos", `${Date.now() - inicio}ms`);
+    return {
+      id: atual.id, numero: atual.numero, url: `${raiz.origin}/lightning/r/Case/${atual.id}/view`, assunto: atual.assunto, status: atual.status,
+      responsavel: atual.responsavel || "", solucao, feed: (atual.feed || []).slice(0, 20), feedBlocos: atual.feedBlocos || 0,
+      comentarios: (atual.comentarios || []).slice(0, 20),
+    };
   } finally {
     chrome.windows.remove(janela.id).catch(() => {});
   }

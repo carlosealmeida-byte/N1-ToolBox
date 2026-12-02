@@ -5,6 +5,7 @@ import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
 import { uid, useCollection, useSetting } from "../../data/storage";
 import { HELP_CENTER } from "../../data/help-center";
 import { buscarCasosBase, idDoRelatorio } from "../../../../../packages/core/casos-base";
+import { solucaoDoFeed } from "../../../../../packages/core/solucao-feed";
 import {
   atualizarBaseCasos, buscarCasosSalesforce, idCasoSalesforce, lerCasoSalesforce, buscarJira, carregarBaseCasos, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, urlBuscaSalesforce, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
   type BaseCasos, type BuscaCasos, type CasoParecido, type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
@@ -114,7 +115,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const termosLista = useMemo(() => [...new Set(normal(busca).split(/\s+/).filter((t) => t.length > 2))], [busca]);
   const casosSf = useMemo(() => {
     const daBase: CasoParecido[] = temBase && busca ? buscarCasosBase(baseCasos!.casos, busca, caso?.numero).map(({ caso: c }) => ({
-      id: c.id || c.numero, numero: c.numero, assunto: c.assunto, status: c.status, descricao: c.descricao, solucao: c.solucao,
+      id: c.id || c.numero, numero: c.numero, assunto: c.assunto, status: c.status, descricao: c.descricao, solucao: c.solucao, responsavel: c.responsavel,
       comentarios: [], resultado: "",
       url: c.id ? `${sfBase.replace(/\/$/, "")}/lightning/r/Case/${c.id}/view` : urlBuscaSalesforce(sfBase, c.numero || c.assunto.slice(0, 80)),
     })) : [];
@@ -141,17 +142,35 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
 
   // A solução do caso parecido costuma estar no feed (e-mail de resposta), não no relatório: a extensão abre
   // o caso numa janela minimizada e lê o que está registrado nele.
-  const [lida, setLida] = useState<{ chave: string; carregando: boolean; texto?: string; erro?: string }>({ chave: "", carregando: false });
+  const [lida, setLida] = useState<{ chave: string; carregando: boolean; texto?: string; erro?: string; aviso?: string; autor?: string; historico?: string[]; responsavel?: string }>({ chave: "", carregando: false });
+  const [tentativa, setTentativa] = useState(0);
   const ref = sugestao?.melhor;
   const chaveRef = ref ? ref.id || ref.numero : "";
   useEffect(() => {
-    if (!ref || !ext || solucaoDoCaso(ref).trim() || lida.chave === chaveRef) return;
+    if (!ref || !ext || solucaoDoCaso(ref).trim() || (lida.chave === chaveRef && !tentativa)) return;
     setLida({ chave: chaveRef, carregando: true });
     lerCasoSalesforce(sfBase, /^500/.test(ref.id) ? ref.id : "", ref.numero, ref.assunto)
-      .then((c) => setLida({ chave: chaveRef, carregando: false, texto: [...c.solucao, ...c.comentarios].join("\n\n———\n\n") }))
+      .then((c) => {
+        const achada = solucaoDoFeed(c.feed ?? [], c.responsavel || ref.responsavel || "");
+        const campos = c.solucao.join("\n\n");
+        const texto = [campos, achada?.texto ?? ""].filter(Boolean).join("\n\n");
+        setLida({
+          chave: chaveRef, carregando: false, texto, autor: achada ? [achada.item.autor, achada.item.data].filter(Boolean).join(" · ") : "",
+          historico: c.comentarios, responsavel: c.responsavel,
+          aviso: texto ? "" : `Abri o caso, mas não achei uma resposta com texto no feed (${(c.feed ?? []).length} comentários/e-mails lidos de ${c.feedBlocos ?? 0} itens na tela). Abra o caso para conferir; se o feed estiver em outra aba, me avise.`,
+        });
+      })
       .catch((e) => setLida({ chave: chaveRef, carregando: false, erro: (e as Error).message }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chaveRef, ext]);
+  }, [chaveRef, ext, tentativa]);
+  const copiarSolucao = (texto: string) => {
+    const ta = document.getElementById("solucao-txt") as HTMLTextAreaElement | null;
+    if (ta) { ta.focus(); ta.select(); }
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch { /* segue para a API */ }
+    if (!ok) void navigator.clipboard?.writeText(texto).catch(() => {});
+    toast("Solução copiada");
+  };
   const solucaoRef = ref ? solucaoDoCaso(ref).trim() || (lida.chave === chaveRef ? lida.texto ?? "" : "") : "";
 
   // Casos da base sem ID: "Abrir no Salesforce" pede à extensão o ID (pela busca) e vira link para o caso.
@@ -324,12 +343,19 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                       <span className="muted">{sugestao.melhor.assunto}</span>
                       {lida.carregando && lida.chave === chaveRef && <p className="muted"><LuLoader className="spin" /> Abrindo o caso no Salesforce (janela minimizada) para ler a solução registrada…</p>}
                       {lida.erro && lida.chave === chaveRef && <Notice tone="amber">Não consegui ler o caso: {lida.erro}</Notice>}
-                      {solucaoRef && <div className="output" style={{ whiteSpace: "pre-wrap", wordBreak: "normal", maxHeight: 480, overflow: "auto" }}>{solucaoRef}</div>}
+                      {lida.aviso && lida.chave === chaveRef && <Notice tone="amber">{lida.aviso}</Notice>}
+                      {lida.autor && lida.chave === chaveRef && <span className="muted">Resposta de {lida.autor}{lida.responsavel ? ` · responsável: ${lida.responsavel}` : ""}</span>}
+                      {solucaoRef && <textarea id="solucao-txt" className="input" readOnly value={solucaoRef} style={{ minHeight: 180, maxHeight: 480, resize: "vertical", whiteSpace: "pre-wrap", fontFamily: "inherit" }} />}
                       {!solucaoRef && !lida.carregando && !ext && <p className="muted">A solução não está no relatório. Conecte a extensão para o app ler o caso, ou abra o caso.</p>}
                       <div className="row">
-                        {solucaoRef && <button className="btn sm" onClick={() => copy(solucaoRef, "Solução copiada")}><LuCopy /> Copiar</button>}
+                        {solucaoRef && <button className="btn primary sm" onClick={() => copiarSolucao(solucaoRef)}><LuCopy /> Copiar solução</button>}
+                        {ext && !lida.carregando && lida.chave === chaveRef && <button className="btn ghost sm" onClick={() => setTentativa((n) => n + 1)}><LuRefreshCw /> Ler o caso de novo</button>}
                         <a className="btn ghost sm" href={sugestao.melhor.url} target="_blank" rel="noreferrer"><LuExternalLink /> Abrir caso</a>
                       </div>
+                      {lida.chave === chaveRef && (lida.historico?.length ?? 0) > 0 && (
+                        <details><summary className="muted" style={{ cursor: "pointer" }}>Comentários e e-mails do caso ({lida.historico!.length})</summary>
+                          {lida.historico!.map((t, k) => <div key={k} className="output" style={{ marginTop: 6, wordBreak: "normal", whiteSpace: "pre-wrap" }}>{t}</div>)}
+                        </details>)}
                     </div>
                   )}
                   {sugestao.bug && (
@@ -365,7 +391,8 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                     <summary className="list-item" style={{ padding: 8, cursor: "pointer" }}>
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <h4><span className="mono" style={{ color: "var(--accent)" }}>{c.numero || c.id}</span> {c.assunto}</h4>
-                        <div className="row small" style={{ marginTop: 4 }}>{c.status && <span className={`badge ${corStatus(c.status)}`}>{c.status}</span>}</div>
+                        <div className="row small" style={{ marginTop: 4 }}>{c.status && <span className={`badge ${corStatus(c.status)}`}>{c.status}</span>}
+                          {c.responsavel && <span className="muted">Responsável: {c.responsavel}</span>}</div>
                       </div>
                     </summary>
                     <div className="stack small" style={{ gap: 8, padding: "4px 8px 0" }}>
