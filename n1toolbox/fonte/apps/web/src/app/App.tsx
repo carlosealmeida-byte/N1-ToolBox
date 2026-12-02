@@ -17,6 +17,7 @@ import { ApiQueries } from "../modules/api-queries/ApiQueries";
 import { N2Validation } from "../modules/n2/N2Validation";
 import { Knowledge } from "../modules/knowledge/Knowledge";
 import { Analysis } from "../modules/analysis/Analysis";
+import { Diagnostics } from "../modules/diagnostics/Diagnostics";
 import { manterMotorAtivo, statusSyncHub } from "../data/synchub";
 import { ouvirMotor } from "../data/extension";
 import { useTheme } from "../data/theme";
@@ -109,6 +110,7 @@ export function App() {
       case "orders": return <OrderIntegration />;
       case "queries": return <ApiQueries />;
       case "analysis": return <Analysis go={go} />;
+      case "diagnostics": return <Diagnostics go={go} />;
       case "n2": return <N2Validation />;
       case "knowledge": return <Knowledge />;
       case "tools": return <QuickTools go={go} />;

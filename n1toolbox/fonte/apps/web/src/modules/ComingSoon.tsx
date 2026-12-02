@@ -32,14 +32,6 @@ const PLANS: Partial<Record<RouteId, { phase: string; items: string[] }>> = {
       "Versionamento e vínculo com chamados e bugs de origem",
     ],
   },
-  diagnostics: {
-    phase: "Planejado após a Base de Conhecimento — as recorrências usam dados reais importados.",
-    items: [
-      "Procedimentos: pedido não integrado, produto não publicado, estoque, NF, autenticação, integração, anúncios",
-      "Sintomas, verificações, passos, dados e evidências necessários, quando encaminhar ao N2",
-      "Recorrências por marketplace, categoria e bug — somente com dados reais",
-    ],
-  },
 };
 
 export function ComingSoon({ id }: { id: RouteId }) {
