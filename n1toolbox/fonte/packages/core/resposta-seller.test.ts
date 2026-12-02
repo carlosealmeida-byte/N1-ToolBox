@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { miolo, pendenciasDoChamado, respostaAoSeller } from "./resposta-seller";
+import { erroDoAssunto, identificadoresDoChamado, listaCurta, miolo, pendenciasDoChamado, respostaAoSeller } from "./resposta-seller";
 
 describe("resposta ao seller", () => {
   test("pede pedido e print quando faltam", () => {
@@ -47,12 +47,46 @@ describe("resposta ao seller", () => {
 describe("resposta ao seller · pendências", () => {
   test("com solução, pede o que falta só se continuar", () => {
     const r = respostaAoSeller({ texto: "erro ao publicar", assunto: "Anúncios e produtos", canal: "TikTok Shop", solucao: "Faça X." });
-    expect(r.texto).toContain("sobre os anúncios no TikTok Shop");
+    expect(r.texto).toContain("sobre o erro ao publicar no TikTok Shop");
     expect(r.texto).toContain("Se depois disso a situação continuar");
   });
   test("sem solução, pede para seguir a análise", () => {
     const r = respostaAoSeller({ texto: "pedidos parados", assunto: "Pedidos", canal: "Shopee" });
     expect(r.texto).toContain("Para seguirmos com a análise");
     expect(r.texto).toContain("na Shopee");
+  });
+});
+
+describe("resposta ao seller · identificadores do chamado", () => {
+  const chamado = "Erro de duplicidade TikTok\n\nOs produtos dão erro de duplicidade, podem verificar novamente?\nSeguem alguns exemplos:\nAGRU021016\nAGRU021004\nAGRU021003\nAGRU1003";
+  test("acha SKUs listados sem a palavra SKU", () => {
+    expect(identificadoresDoChamado(chamado).skus).toEqual(["AGRU021016", "AGRU021004", "AGRU021003", "AGRU1003"]);
+  });
+  test("ignora horário, medida, link e ID de caso", () => {
+    const ids = identificadoresDoChamado("Às 10h30 o 500AA00000AbCdEFGH falhou, 2kg, https://exemplo.com/a1b2c3 e 4x");
+    expect(ids.skus).toEqual([]);
+  });
+  test("separa pedido de SKU", () => {
+    const ids = identificadoresDoChamado("Pedido 2501019876543 com o SKU: CAM-001");
+    expect(ids.pedidos).toEqual(["2501019876543"]);
+    expect(ids.skus).toEqual(["CAM-001"]);
+  });
+  test("não pede SKU que já veio e cita os exemplos", () => {
+    const r = respostaAoSeller({ texto: chamado, assunto: "Anúncios e produtos", canal: "TikTok Shop" });
+    expect(r.pendencias).not.toContain("o SKU de um produto afetado");
+    expect(r.texto).not.toContain("O SKU de um produto afetado");
+    expect(r.texto).toContain("Já estamos analisando os SKUs que você enviou (AGRU021016, AGRU021004, AGRU021003 e AGRU1003).");
+  });
+  test("lista curta", () => {
+    expect(listaCurta(["a", "b", "c", "d", "e", "f"])).toBe("a, b, c, d e mais 2");
+    expect(listaCurta(["a"])).toBe("a");
+  });
+});
+
+describe("resposta ao seller · assunto", () => {
+  test("usa o erro do assunto, sem o canal", () => {
+    expect(erroDoAssunto("Erro de duplicidade TikTok", "TikTok Shop")).toBe("o erro de duplicidade");
+    expect(erroDoAssunto("Erro ao enviar produtos para tiktokshop", "TikTok Shop")).toBe("o erro ao enviar produtos");
+    expect(erroDoAssunto("Pedidos parados", "Shopee")).toBe("");
   });
 });

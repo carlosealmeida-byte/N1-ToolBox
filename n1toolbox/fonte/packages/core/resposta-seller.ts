@@ -25,7 +25,7 @@ export interface EntradaResposta {
   tom?: Tom;
 }
 
-export interface Resposta { texto: string; fontes: string[]; pendencias: string[] }
+export interface Resposta { texto: string; fontes: string[]; pendencias: string[]; identificadores: Identificadores }
 
 const sem = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
@@ -41,12 +41,38 @@ const ASSUNTO_FRASE: Record<string, string> = {
 const PEDE_PEDIDO = new Set(["Pedidos", "Nota fiscal", "Envio e etiqueta", "Cancelamento e devolução"]);
 const PEDE_SKU = new Set(["Anúncios e produtos", "Estoque", "Preço", "Imagens"]);
 
+export interface Identificadores { pedidos: string[]; skus: string[] }
+
+/**
+ * Pedidos e SKUs citados no chamado (descrição e comentários). SKU: o que vem depois de "SKU" ou um código
+ * que mistura letras e números (ex.: AGRU021016, CAM-001), como nas listas de "seguem alguns exemplos".
+ */
+export function identificadoresDoChamado(texto: string): Identificadores {
+  const limpo = texto.replace(/https?:\/\/\S+/g, " ").replace(/\S+@\S+/g, " ");
+  const pedidos = new Set<string>();
+  const skus = new Set<string>();
+  for (const m of limpo.matchAll(/\b\d{4,}-\d{3,}\b|\b\d{8,}\b/g)) pedidos.add(m[0]);
+  for (const m of limpo.matchAll(/pedido\s*(?:n[ºo°.]?\s*)?#?\s*(\d{4,})/gi)) pedidos.add(m[1]);
+  for (const m of limpo.matchAll(/\bsku\s*[:#-]?\s*([\w.-]{3,})/gi)) if (!/^(s|do|da|de|dos|das|e)$/i.test(m[1])) skus.add(m[1]);
+  for (const m of limpo.matchAll(/[A-Za-z0-9][A-Za-z0-9._-]{3,}/g)) {
+    const t = m[0].replace(/[._-]+$/, "");
+    if (t.length < 4 || !/\d/.test(t) || !/[A-Za-z]/.test(t)) continue;
+    if (/^500[A-Za-z0-9]{12,15}$/.test(t)) continue; // ID de caso do Salesforce
+    if (/^\d+(h\d*|min|gb|mb|kb|kg|cm|mm|ml|g|un|x|º|o|a)$/i.test(t)) continue; // horário, medida, quantidade
+    if (/^(nf-?e|nfs-?e|http|https|www)$/i.test(t)) continue;
+    skus.add(t);
+  }
+  for (const s of skus) if (pedidos.has(s)) skus.delete(s);
+  return { pedidos: [...pedidos], skus: [...skus] };
+}
+
 /** O que falta no chamado para seguir a análise, pelas regras do assunto. */
 export function pendenciasDoChamado(texto: string, assunto?: string, canal?: string): string[] {
   const t = sem(texto);
   const out: string[] = [];
-  const temPedido = /\b\d{8,}\b|\b\d{4,}-\d{3,}\b|pedido\s*(n[ºo°.]?\s*)?#?\s*\d{4,}/.test(t);
-  const temSku = /\bsku\s*[:#-]?\s*[\w-]{3,}/.test(t);
+  const ids = identificadoresDoChamado(texto);
+  const temPedido = ids.pedidos.length > 0;
+  const temSku = ids.skus.length > 0;
   const temPrint = /\b(print|anexo|anexei|anexad|captura|imagem do erro|segue (a )?imagem|em anexo)/.test(t);
   const ondeCanal = canal ? ` ${noCanal(canal)}` : "";
   if (assunto && PEDE_PEDIDO.has(assunto) && !temPedido) out.push(`o número de um pedido afetado${ondeCanal}`);
@@ -54,6 +80,14 @@ export function pendenciasDoChamado(texto: string, assunto?: string, canal?: str
   if (!assunto && !temPedido && !temSku) out.push("o número do pedido ou o SKU do produto afetado");
   if (!temPrint) out.push("um print da tela com a mensagem de erro, se houver");
   return out;
+}
+
+/** "AGRU021016, AGRU021004 e AGRU021003" (até 4; acima disso, "e mais N"). */
+export function listaCurta(itens: string[], max = 4): string {
+  const v = itens.slice(0, max);
+  const resto = itens.length - v.length;
+  if (resto > 0) return `${v.join(", ")} e mais ${resto}`;
+  return v.length > 1 ? `${v.slice(0, -1).join(", ")} e ${v[v.length - 1]}` : v[0] ?? "";
 }
 
 const SAUDACAO = /^(ol[aá]|oi|bom dia|boa tarde|boa noite|prezad[oa]s?|caro|cara)(?![a-zà-ú])/i;
@@ -68,6 +102,18 @@ export function miolo(email: string): string {
   return corpo.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
+/** "Erro de duplicidade TikTok" → "o erro de duplicidade" (sem o nome do canal, que entra depois). */
+export function erroDoAssunto(assunto: string, canal?: string): string {
+  const m = assunto.match(/\berro\s+(de|ao|na|no|em|do|da)\s+([^,.;:!?()"'\n]{3,50})/i);
+  if (!m) return "";
+  const canalJunto = sem(canal ?? "").replace(/\s+/g, "");
+  const palavras = m[2].trim().split(/\s+/).filter((w) => !(canalJunto && canalJunto.includes(sem(w)) && w.length > 2) && !/^(no|na|do|da)$/i.test(w) || false);
+  // corta conectivos soltos no fim ("ao enviar no" → "ao enviar")
+  while (palavras.length && /^(no|na|do|da|de|em|ao|o|a|para|pra|pro|com)$/i.test(palavras[palavras.length - 1])) palavras.pop();
+  if (!palavras.length) return "";
+  return `o erro ${m[1].toLowerCase()} ${palavras.join(" ")}`.replace(/\s+/g, " ").trim();
+}
+
 const FECHADO = /resolv|fechad|conclu|done|closed|corrigid/i;
 const ANDAMENTO = /andamento|progress|desenvolv|analis|review|teste|test|fazer|to do|aberto|open|backlog|triag/i;
 
@@ -75,11 +121,14 @@ export function respostaAoSeller(e: EntradaResposta): Resposta {
   const tom = e.tom ?? "formal";
   const fontes: string[] = [];
   const pendencias = pendenciasDoChamado(e.texto, e.assunto, e.canal);
+  const ids = identificadoresDoChamado(e.texto);
   const nome = (e.contato ?? "").trim().split(/\s+/)[0] ?? "";
   const partes: string[] = [];
 
   partes.push(tom === "formal" ? `Olá${nome ? `, ${nome}` : ""}, tudo bem?` : `Oi${nome ? `, ${nome}` : ""}! Tudo bem?`);
-  const sobre = e.assunto ? ` sobre ${ASSUNTO_FRASE[e.assunto] ?? e.assunto.toLowerCase()}${e.canal ? ` ${noCanal(e.canal)}` : ""}` : e.canal ? ` sobre a integração ${noCanal(e.canal)}` : "";
+  const erro = erroDoAssunto(e.texto.split("\n")[0] ?? "", e.canal);
+  const doQue = erro || (e.assunto ? ASSUNTO_FRASE[e.assunto] ?? e.assunto.toLowerCase() : "");
+  const sobre = doQue ? ` sobre ${doQue}${e.canal ? ` ${noCanal(e.canal)}` : ""}` : e.canal ? ` sobre a integração ${noCanal(e.canal)}` : "";
   partes.push(tom === "formal" ? `Agradecemos o contato${sobre}.` : `Obrigado por falar com a gente${sobre}.`);
 
   const bug = e.bug;
@@ -102,11 +151,17 @@ export function respostaAoSeller(e: EntradaResposta): Resposta {
     partes.push(tom === "formal" ? "Pelo que analisamos, a orientação para esse caso é a seguinte:" : "Pelo que vimos, dá para resolver assim:");
     partes.push(solucao);
   } else if (bug && corrigido) textoCorrecao();
-  else partes.push(tom === "formal" ? "Já estamos analisando a situação." : "Já estamos olhando o que aconteceu.");
+  else {
+    // Sem caso, bug ou artigo: mostra que o chamado foi lido, citando os exemplos que o seller mandou.
+    const ex = ids.skus.length ? `os SKUs que você enviou (${listaCurta(ids.skus)})` : ids.pedidos.length ? `os pedidos que você enviou (${listaCurta(ids.pedidos)})` : "";
+    partes.push(ex
+      ? (tom === "formal" ? `Já estamos analisando ${ex}.` : `Já estamos olhando ${ex}.`)
+      : (tom === "formal" ? "Já estamos analisando a situação." : "Já estamos olhando o que aconteceu."));
+  }
   if (e.artigo) fontes.push(`Documentação: ${e.artigo}`);
 
   // Com um caminho de solução, o que falta só é pedido se o problema continuar.
-  const temCaminho = partes.length > 2 && !/^Já estamos/.test(partes[partes.length - 1]) && !/time responsável/.test(partes[partes.length - 1]);
+  const temCaminho = partes.length > 2 && !/^Já estamos (analisando|olhando)/.test(partes[partes.length - 1]) && !/time responsável/.test(partes[partes.length - 1]);
   if (pendencias.length) {
     const lista = pendencias.map((p) => `- ${p[0].toUpperCase()}${p.slice(1)}`).join("\n");
     const pedido = temCaminho
@@ -116,5 +171,5 @@ export function respostaAoSeller(e: EntradaResposta): Resposta {
   }
   partes.push(tom === "formal" ? "Ficamos à disposição." : "Qualquer coisa, é só chamar!");
   if (!fontes.length) fontes.push("Só o texto do chamado (nenhum caso, bug ou artigo parecido)");
-  return { texto: partes.join("\n\n"), fontes, pendencias };
+  return { texto: partes.join("\n\n"), fontes, pendencias, identificadores: ids };
 }

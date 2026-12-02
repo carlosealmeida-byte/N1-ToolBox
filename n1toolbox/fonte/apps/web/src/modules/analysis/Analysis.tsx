@@ -7,7 +7,7 @@ import { HELP_CENTER } from "../../data/help-center";
 import { buscarCasosBase, idDoRelatorio } from "../../../../../packages/core/casos-base";
 import { solucaoDoFeed } from "../../../../../packages/core/solucao-feed";
 import { afinidadeTema, temaDoChamado } from "../../../../../packages/core/tema-chamado";
-import { respostaAoSeller, type Tom } from "../../../../../packages/core/resposta-seller";
+import { listaCurta, respostaAoSeller, type Tom } from "../../../../../packages/core/resposta-seller";
 import { investigacaoDaAnalise } from "../../../../../packages/core/investigacao-da-analise";
 import { listarInvestigacoes, salvarInvestigacao } from "../../data/investigacoes";
 import { ABRIR, Investigacoes } from "../investigations/Investigacoes";
@@ -215,12 +215,14 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const [geracao, setGeracao] = useState(0);
   const [versoes, setVersoes] = useState<string[]>([]);
   const contato = caso ? Object.entries(caso.campos ?? {}).find(([k]) => /contato|solicitante/i.test(k))?.[1] ?? "" : "";
+  // As regras leem a descrição e os comentários do chamado (o seller costuma mandar os exemplos num deles).
+  const textoComComentarios = [texto, ...(caso?.comentarios ?? [])].join("\n\n");
   const resposta = useMemo(() => texto.trim() ? respostaAoSeller({
-    texto, contato, assunto: tema.assuntos[0]?.nome, canal: tema.canais[0]?.nome,
+    texto: textoComComentarios, contato, assunto: tema.assuntos[0]?.nome, canal: tema.canais[0]?.nome,
     solucao: solucaoRef, casoReferencia: sugestao?.melhor?.numero,
     bug: sugestao?.vinc ? { ...sugestao.vinc, vinculado: true } : sugestao?.bug ? { ...sugestao.bug, vinculado: false } : undefined,
     artigo: sugestao?.artigo?.article.title, tom,
-  }) : null, [texto, contato, tema, solucaoRef, sugestao, tom]);
+  }) : null, [texto, textoComComentarios, contato, tema, solucaoRef, sugestao, tom]);
   const textoResposta = () => (document.getElementById("resposta-txt") as HTMLTextAreaElement | null)?.value ?? resposta?.texto ?? "";
   // Guarda a versão editada antes de gerar de novo ou trocar o tom.
   const guardarVersao = () => {
@@ -474,6 +476,11 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                 <div className="card stack" style={{ gap: 8 }}>
                   <div className="row"><h2><LuMessageSquareText /> Sugestão de resposta ao seller</h2><span className="badge amber">Revisar antes de enviar</span></div>
                   <p className="muted small">Montada por regras a partir da análise acima, sem IA. Não afirma correção sem confirmação do Jira e não promete prazo.</p>
+                  {(resposta.identificadores.skus.length > 0 || resposta.identificadores.pedidos.length > 0) && (
+                    <div className="small"><strong>Encontrado no chamado:</strong>{" "}
+                      {[resposta.identificadores.skus.length ? `SKUs ${listaCurta(resposta.identificadores.skus, 6)}` : "",
+                        resposta.identificadores.pedidos.length ? `pedidos ${listaCurta(resposta.identificadores.pedidos, 6)}` : ""].filter(Boolean).join("; ")}.</div>
+                  )}
                   {resposta.pendencias.length > 0 && (
                     <div className="small"><strong>Informações pendentes no chamado:</strong> {resposta.pendencias.join("; ")}. A resposta já pede isso ao seller.</div>
                   )}
