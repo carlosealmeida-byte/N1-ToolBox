@@ -17,7 +17,7 @@
 │       ├─ status.plugg.to (páginas públicas, cache e nova tentativa)        │
 │       ├─ saúde das integrações (/api/saude)                               │
 │       └─ dados locais em %LOCALAPPDATA%\N1Toolbox                          │
-│            investigacoes.json, procedimentos.json, casos-salesforce.json, │
+│            investigacoes.json, kb.json, casos-salesforce.json,            │
 │            kb-imagens/ (prints e imagens da Base de Conhecimento)         │
 │                                                                          │
 │  Extensão Chrome/Edge (MV3) ── lê o caso aberto no Salesforce quando o    │
@@ -28,7 +28,7 @@
 
 - **Instalação e atualização.** O GitHub Actions gera `N1Toolbox-Setup.exe` (PyInstaller + Inno Setup) a cada merge no `main` e publica uma Release. Ao abrir, o app consulta a última Release, baixa o instalador só do próprio repositório, confere o SHA-256 que o GitHub publica para o arquivo e só então instala. Sem hash, ou com hash diferente, não instala.
 - **Segurança da ponte.** Só escuta em 127.0.0.1. Recusa páginas de outras origens (inclusive `Origin: null`) e pedidos cujo `Host` não seja `127.0.0.1`/`localhost` na porta do motor (bloqueia DNS rebinding). Não aceita URL pronta: monta as rotas a partir de `config/rotas.json`. Corpo de cada rota tem limite de tamanho e o conteúdo é validado antes de gravar.
-- **Dados.** A interface guarda preferências e a Base de Conhecimento no armazenamento da janela (localStorage, ~5 MB; a Central de Saúde mostra o uso). Investigações, procedimentos, base de casos e imagens ficam com o motor, em `%LOCALAPPDATA%\N1Toolbox`. Nada disso vai para o repositório (público) nem para a nuvem.
+- **Dados.** A interface guarda só preferências no armazenamento da janela (localStorage, ~5 MB; a Central de Saúde mostra o uso). Base de Conhecimento, investigações, base de casos e imagens ficam com o motor, em `%LOCALAPPDATA%\N1Toolbox`. Nada disso vai para o repositório (público) nem para a nuvem.
 - **IA externa.** Desligada. Nenhum dado de chamado é enviado para fora sem autorização explícita.
 - **Testes.** Motor: `python -m unittest discover tests` (roda no build do instalador). Interface: `bun test packages/core` e `tsc --noEmit` (workflow `Interface`, que também avisa quando o `index.html` não foi gerado de novo).
 
@@ -41,8 +41,7 @@
 | Validação para N2 | Preenchido pelo analista |
 | Base de Conhecimento | Documentos importados pelo analista (senhas ocultadas) |
 | Diagnóstico e Recorrências | Base de casos (relatório do Salesforce) e chamados analisados |
-| Investigações | Evidências registradas pelo analista; relatório técnico gerado só com elas |
-| Diagnóstico guiado | Procedimentos escritos pelo time (o app não traz procedimentos prontos) |
+| Análise de Chamados > Investigações | Evidências registradas pelo analista; relatório técnico gerado só com elas |
 | Status da Plugg.to | status.plugg.to (`/__data.json`, `/rss.xml`, páginas de incidente) |
 | Configurações > Saúde | Verificação feita agora ou no último uso de cada integração |
 
@@ -183,7 +182,7 @@ A extensão **não** replica o programa. Ela fica com poucas funções de atalho
 - **D9 — Salesforce e Jira pela sessão do navegador.** Jira: o processo em segundo plano da extensão chama a API REST do próprio Jira (`pluggto.atlassian.net`) com a sessão do analista — o Jira aplica as permissões dele; nenhum cookie é lido ou guardado. Salesforce: a extensão lê o caso visível na tela (campos e comentários) só quando o analista clica; "casos semelhantes" abre a busca do próprio Salesforce. A busca em volume dentro do app continua dependendo da API oficial.
 - **D10 — Atualização automática.** O app instalado consulta a última Release do GitHub (`synchub/atualizar_app.py`), baixa o `N1Toolbox-Setup.exe` só do próprio repositório, confere o SHA-256 publicado pelo GitHub e roda o instalador em modo silencioso. Sem internet, abre a versão atual. (O atualizador antigo por zip e .bat, `synchub/atualizar.py`, fica só para quem ainda usa a pasta.)
 - **D11 — Status da Plugg.to sem chave de API.** A API oficial do status pede chave; o motor lê as páginas públicas, guarda o último resultado e tenta de novo com espera crescente. Leitura antiga aparece como "último conhecido", nunca como atual.
-- **D12 — Investigações e procedimentos no motor.** Ficam em arquivos JSON em `%LOCALAPPDATA%\N1Toolbox`, validados campo a campo, e não no localStorage (que já carrega a Base de Conhecimento e tem ~5 MB).
+- **D12 — Investigações e Base de Conhecimento no motor.** Ficam em arquivos JSON em `%LOCALAPPDATA%\N1Toolbox`, validados campo a campo, e não no localStorage (que já carrega a Base de Conhecimento e tem ~5 MB).
 - **D13 — Relatório técnico sem inventar.** Só usa o que foi registrado, separa evidência direta de hipótese e marca o que ficou em branco como "Não informado".
 - **D5 — Prioridade: o programa, não a extensão.** A extensão (Fase 6) é complemento opcional. O núcleo de valor é a aplicação web, que funciona sozinha com dados alimentados manualmente ou por importação.
 - **D4 — Telas de módulos futuros** mostram claramente “em construção” e nunca simulam conexões ou dados reais.

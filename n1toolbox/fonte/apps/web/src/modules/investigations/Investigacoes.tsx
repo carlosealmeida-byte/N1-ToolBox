@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  LuCircleCheck, LuCopy, LuDownload, LuFileText, LuImage, LuInbox, LuLoader, LuPlus, LuSearch, LuTrash2, LuTriangleAlert,
+  LuArrowLeft, LuCircleCheck, LuCopy, LuDownload, LuFileText, LuImage, LuInbox, LuLoader, LuPlus, LuSearch, LuTrash2, LuTriangleAlert,
 } from "react-icons/lu";
 import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
 import { uid } from "../../data/storage";
@@ -18,12 +18,26 @@ import {
 /** Chave usada por outras telas para pedir que uma investigação seja aberta. */
 export const ABRIR = "n1toolbox:investigacoes.abrir";
 
+/** Cabeçalho: de página (tela própria) ou de seção (dentro da Análise de Chamados). */
+function Cabecalho({ embutido, title, subtitle, onBack, actions }: { embutido?: boolean; title: string; subtitle?: string; onBack?: () => void; actions?: ReactNode }) {
+  if (!embutido) return <PageHeader title={title} subtitle={subtitle} onBack={onBack} actions={actions} />;
+  return (
+    <div className="stack" style={{ gap: 4, marginBottom: 16 }}>
+      {onBack && <div><button className="btn ghost sm" onClick={onBack}><LuArrowLeft /> Voltar para a lista</button></div>}
+      <div className="row" style={{ alignItems: "flex-end" }}>
+        <div style={{ minWidth: 0 }}><h2 style={{ fontSize: 20 }}>{title}</h2>{subtitle && <p className="muted small" style={{ marginTop: 2 }}>{subtitle}</p>}</div>
+        <div className="spacer" />{actions}
+      </div>
+    </div>
+  );
+}
+
 const quando = (iso?: string) => (iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
 const TOM: Record<Situacao, string> = { aberta: "amber", encaminhada: "", concluida: "green" };
 const TOM_CLASSE: Record<ClasseEvidencia, string> = { direta: "tone-teal", relacionada: "neutral", hipotese: "tone-purple", teste: "tone-blue", resultado: "tone-green" };
 
 /** Central de Evidências e Histórico de investigações (guardado só neste computador, pelo motor). */
-export function Investigacoes() {
+export function Investigacoes({ embutido = false }: { embutido?: boolean }) {
   const [lista, setLista] = useState<Investigacao[] | null>(null);
   const [erro, setErro] = useState("");
   const [aberta, setAberta] = useState<Investigacao | null>(null);
@@ -49,13 +63,13 @@ export function Investigacoes() {
   const mercados = useMemo(() => [...new Set((lista ?? []).map((i) => i.marketplace).filter(Boolean))].sort(), [lista]);
 
   if (aberta) {
-    return <Editor inicial={aberta} onVoltar={() => { setAberta(null); void carregar(); }}
+    return <Editor embutido={embutido} inicial={aberta} onVoltar={() => { setAberta(null); void carregar(); }}
       onSalva={(i) => setLista((l) => [i, ...(l ?? []).filter((x) => x.id !== i.id)])} />;
   }
 
   return (
     <>
-      <PageHeader title="Investigações" subtitle="Registre evidências com a origem de cada uma e gere o relatório técnico para o N2. Tudo fica só neste computador."
+      <Cabecalho embutido={embutido} title="Investigações" subtitle="Registre evidências com a origem de cada uma e gere o relatório técnico para o N2. Tudo fica só neste computador."
         actions={<button className="btn primary sm" onClick={() => setAberta(novaInvestigacao(uid()))}><LuPlus /> Nova investigação</button>} />
       <div className="stack">
         {erro && <Notice tone="amber">{erro}</Notice>}
@@ -127,7 +141,7 @@ function Contagem({ titulo, itens }: { titulo: string; itens: [string, number][]
 }
 
 
-function Editor({ inicial, onVoltar, onSalva }: { inicial: Investigacao; onVoltar: () => void; onSalva: (i: Investigacao) => void }) {
+function Editor({ embutido, inicial, onVoltar, onSalva }: { embutido: boolean; inicial: Investigacao; onVoltar: () => void; onSalva: (i: Investigacao) => void }) {
   const [inv, setInv] = useState(inicial);
   const [estado, setEstado] = useState<{ t: "salvo" | "salvando" | "erro" | "novo"; msg?: string; em?: string }>({ t: inicial.atualizadaEm ? "salvo" : "novo", em: inicial.atualizadaEm });
   const [confirmar, setConfirmar] = useState(false);
@@ -199,7 +213,7 @@ function Editor({ inicial, onVoltar, onSalva }: { inicial: Investigacao; onVolta
 
   return (
     <>
-      <PageHeader title={inv.chamado ? `Investigação · Chamado ${inv.chamado}` : "Nova investigação"} onBack={onVoltar}
+      <Cabecalho embutido={embutido} title={inv.chamado ? `Investigação · Chamado ${inv.chamado}` : "Nova investigação"} onBack={onVoltar}
         subtitle={estado.t === "salvando" ? "Salvando…" : estado.t === "erro" ? `Não salvou: ${estado.msg}` : estado.t === "salvo" ? `Salvo neste computador ${quando(estado.em)}` : "Ainda não salva: comece a preencher."}
         actions={
           <div className="row">

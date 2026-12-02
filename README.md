@@ -39,7 +39,6 @@ Pedidos, consultas de API, chamados e validação para N2, num app para Windows.
 | Ferramentas Rápidas | Formatador de pedidos, templates de mensagens, validador de planilhas (5 modelos oficiais) |
 | Diagnóstico e Recorrências | Volume de casos e temas que mais se repetem, com os bugs do Jira de cada tema |
 | Investigações | Evidências com a origem de cada uma e relatório técnico para o N2 (copiar ou exportar) |
-| Diagnóstico guiado | Passo a passo do próprio time por canal e tipo de problema; o resultado vira evidência |
 | Status da Plugg.to | Serviços e incidentes da página oficial de status, com alertas |
 | Configurações | Saúde das integrações, extensão, Jira, base de casos, aparência e atualização |
 

@@ -53,6 +53,11 @@ class TestInvestigacoes(unittest.TestCase):
         with self.assertRaises(ValueError):
             inv.exportar("x", "   ")
 
+    def test_exportar_json(self):
+        with mock.patch.object(inv, "pasta_downloads", return_value=self.tmp.name):
+            self.assertTrue(inv.exportar("x", "[]", "json").endswith("x.json"))
+            self.assertTrue(inv.exportar("x", "a", "exe").endswith("x.md"))
+
     def test_rotas(self):
         servidor = ponte.criar_servidor(0)
         threading.Thread(target=servidor.serve_forever, daemon=True).start()
