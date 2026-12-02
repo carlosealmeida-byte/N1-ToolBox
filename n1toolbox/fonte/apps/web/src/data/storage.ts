@@ -3,6 +3,7 @@
  * Ao migrar para Supabase, apenas este arquivo muda: as telas usam useCollection/useSetting.
  */
 import { useCallback, useEffect, useState } from "react";
+import { useBaseConhecimento } from "./base-conhecimento";
 
 const PREFIX = "n1toolbox:";
 
@@ -29,7 +30,14 @@ export function uid(): string {
 
 export interface Entity { id: string }
 
+/** A Base de Conhecimento ("kb.articles") é guardada pelo motor: ver data/base-conhecimento.ts. */
 export function useCollection<T extends Entity>(key: string, seed: () => T[]) {
+  // a chave de cada tela é fixa, então a ordem dos hooks não muda entre renderizações
+  if (key === "kb.articles") return useBaseConhecimento() as unknown as ReturnType<typeof useColecaoLocal<T>>;
+  return useColecaoLocal(key, seed);
+}
+
+function useColecaoLocal<T extends Entity>(key: string, seed: () => T[]) {
   const [items, setItems] = useState<T[]>(() => read<T[] | null>(key, null) ?? seed());
   useEffect(() => write(key, items), [key, items]);
 

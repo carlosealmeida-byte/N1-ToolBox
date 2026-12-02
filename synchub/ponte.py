@@ -26,6 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import procedimentos
+from . import base_conhecimento
 from . import __version__
 from .caminhos import RAIZ
 from . import jira_direto
@@ -44,6 +45,7 @@ VERSAO_API = "2"
 PAGINA_N1 = os.path.join(RAIZ, "n1toolbox", "index.html")
 TAMANHO_MAXIMO_CORPO = 20_000
 TAMANHO_MAXIMO_CASO = 400_000  # chamado com comentários, enviado pela extensão
+TAMANHO_MAXIMO_KB = 70_000_000  # Base de Conhecimento inteira (artigos importados dos documentos do time)
 TAMANHO_MAXIMO_INVESTIGACAO = 3_000_000  # investigação com evidências (logs, payloads) ou relatório exportado
 TAMANHO_MAXIMO_RESPOSTA = 30_000_000  # resposta da extensão (issue do Jira com comentários, relatório do Salesforce)
 TAMANHO_MAXIMO_IMAGEM = 16_000_000  # imagem de documento importado na Base de Conhecimento (base64)
@@ -276,6 +278,8 @@ class Ponte(BaseHTTPRequestHandler):
             return self._json(200, {"investigacoes": investigacoes.ler()})
         if caminho == "/api/procedimentos":
             return self._json(200, {"procedimentos": procedimentos.ler()})
+        if caminho == "/api/kb/artigos":
+            return self._json(200, {"existe": base_conhecimento.existe(), "artigos": base_conhecimento.ler()})
         if caminho == "/api/saude":
             return self._json(200, saude.verificar(self.server, ler_base_casos, versao_app(), forcar=(consulta.get("forcar") or [""])[0] == "1"))
         if caminho == "/api/status-plugg":
@@ -323,14 +327,14 @@ class Ponte(BaseHTTPRequestHandler):
         caminho = urlparse(self.path).path
         if caminho not in ("/api/integrar", "/api/consultar", "/api/extensao/pedir", "/api/extensao/instalar", "/api/janela/abrir",
                            "/api/app/atualizar", "/api/jira/token", "/api/sf/base", "/api/kb/imagem",
-                           "/api/investigacoes", "/api/relatorio/exportar", "/api/procedimentos") \
+                           "/api/investigacoes", "/api/relatorio/exportar", "/api/procedimentos", "/api/kb/artigos") \
                 and ("POST", caminho) not in ROTAS_DA_EXTENSAO:
             return self._json(404, {"erro": "Rota não encontrada."})
         try:
             dados = self._ler_json({"/api/extensao/caso": TAMANHO_MAXIMO_CASO, "/api/extensao/resposta": TAMANHO_MAXIMO_RESPOSTA,
                                     "/api/sf/base": TAMANHO_MAXIMO_BASE, "/api/kb/imagem": TAMANHO_MAXIMO_IMAGEM, "/api/investigacoes": TAMANHO_MAXIMO_INVESTIGACAO,
                                     "/api/relatorio/exportar": TAMANHO_MAXIMO_INVESTIGACAO,
-                                    "/api/procedimentos": TAMANHO_MAXIMO_INVESTIGACAO}.get(caminho, TAMANHO_MAXIMO_CORPO))
+                                    "/api/procedimentos": TAMANHO_MAXIMO_INVESTIGACAO, "/api/kb/artigos": TAMANHO_MAXIMO_KB}.get(caminho, TAMANHO_MAXIMO_CORPO))
         except ValueError as erro:
             return self._json(400, {"erro": str(erro)})
         if caminho == "/api/app/atualizar":
@@ -352,6 +356,8 @@ class Ponte(BaseHTTPRequestHandler):
             return self._json(*exportar_relatorio(dados))
         if caminho == "/api/procedimentos":
             return self._json(*salvar_procedimento(dados))
+        if caminho == "/api/kb/artigos":
+            return self._json(*salvar_base_conhecimento(dados))
         if caminho == "/api/kb/imagem":
             return self._json(*salvar_imagem_kb(dados))
         if caminho.startswith("/api/extensao/") or caminho == "/api/janela/abrir":
@@ -460,6 +466,19 @@ def salvar_investigacao(dados):
         return 400, {"erro": str(erro)}
     except OSError:
         return 500, {"erro": "Não foi possível gravar no computador."}
+
+
+def salvar_base_conhecimento(dados):
+    """{"acao": "substituir" | "migrar", "artigos": [...]}. "migrar" só grava se o motor ainda não tem base."""
+    try:
+        gravados = base_conhecimento.substituir(dados.get("artigos"), so_se_vazio=dados.get("acao") == "migrar")
+        return 200, {"gravados": gravados}
+    except FileExistsError:
+        return 409, {"erro": "A base do motor já existe; a migração não sobrescreve."}
+    except ValueError as erro:
+        return 400, {"erro": str(erro)}
+    except OSError:
+        return 500, {"erro": "Não foi possível gravar a Base de Conhecimento no computador."}
 
 
 def salvar_procedimento(dados):
