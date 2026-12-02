@@ -7,7 +7,7 @@ import { HELP_CENTER } from "../../data/help-center";
 import { buscarCasosBase, idDoRelatorio } from "../../../../../packages/core/casos-base";
 import { solucaoDoFeed } from "../../../../../packages/core/solucao-feed";
 import {
-  atualizarBaseCasos, buscarCasosSalesforce, idCasoSalesforce, lerCasoSalesforce, buscarJira, carregarBaseCasos, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, urlBuscaSalesforce, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
+  atualizarBaseCasos, buscarCasosSalesforce, idCasoSalesforce, inserirEmailSalesforce, lerCasoSalesforce, buscarJira, carregarBaseCasos, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, urlBuscaSalesforce, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
   type BaseCasos, type BuscaCasos, type CasoParecido, type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
 } from "../../data/extension";
 import type { RouteId } from "../../app/routes";
@@ -38,7 +38,9 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const [sfBase] = useSetting("sf.base", SF_PADRAO);
   const [ext, setExt] = useState<boolean | null>(null);
   const [caso, setCaso] = useState<CasoSalesforce | null>(null);
-  const [texto, setTexto] = useState("");
+  const [assunto, setAssunto] = useState("");
+  const [descricao, setDescricao] = useState("");
+  const texto = [assunto, descricao].filter((x) => x.trim()).join("\n\n");
   const [termos, setTermos] = useState("");
   const [busca, setBusca] = useState("");
   const [jira, setJira] = useState<{ carregando: boolean; erro?: string; issues?: JiraIssueResumo[]; urlBusca?: string; tema?: string[] }>({ carregando: false });
@@ -60,7 +62,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
       if (!c) return;
       registrarAnalise(c);
       setCaso(c);
-      setTexto([c.assunto, c.descricao].filter(Boolean).join("\n\n"));
+      setAssunto(c.assunto ?? ""); setDescricao(c.descricao ?? "");
       setJira({ carregando: false }); setAberta(null); setSf({ carregando: false });
       const tt = termosDoChamado(`${c.assunto}\n${c.assunto}\n${c.descricao}`);
       setTermos(tt); setBusca(tt);
@@ -163,6 +165,15 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
       .catch((e) => setLida({ chave: chaveRef, carregando: false, erro: (e as Error).message }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chaveRef, ext, tentativa]);
+  const [inserindo, setInserindo] = useState(false);
+  const inserirNoEmail = (texto: string) => {
+    if (!caso?.id) return;
+    setInserindo(true);
+    inserirEmailSalesforce(caso.id, texto)
+      .then(() => toast("Texto colocado no e-mail do chamado. Revise e envie pelo Salesforce."))
+      .catch((e) => toast(`Não consegui colocar no e-mail: ${(e as Error).message}`))
+      .finally(() => setInserindo(false));
+  };
   const copiarSolucao = (texto: string) => {
     const ta = document.getElementById("solucao-txt") as HTMLTextAreaElement | null;
     if (ta) { ta.focus(); ta.select(); }
@@ -274,8 +285,10 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
               </div>
             )}
             <div>
-              <label className="label" htmlFor="an-txt">Assunto e descrição</label>
-              <textarea id="an-txt" className="textarea" style={{ minHeight: 150 }} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Cole aqui o assunto e a descrição do chamado…" />
+              <label className="label" htmlFor="an-assunto">Assunto</label>
+              <input id="an-assunto" className="input" value={assunto} onChange={(e) => setAssunto(e.target.value)} placeholder="Assunto do chamado" />
+              <label className="label" htmlFor="an-txt" style={{ marginTop: 10 }}>Descrição</label>
+              <textarea id="an-txt" className="textarea" style={{ minHeight: 150 }} value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Cole aqui a descrição do chamado…" />
             </div>
             {caso && caso.comentarios.length > 0 && (
               <details>
@@ -345,10 +358,12 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                       {lida.erro && lida.chave === chaveRef && <Notice tone="amber">Não consegui ler o caso: {lida.erro}</Notice>}
                       {lida.aviso && lida.chave === chaveRef && <Notice tone="amber">{lida.aviso}</Notice>}
                       {lida.autor && lida.chave === chaveRef && <span className="muted">Resposta de {lida.autor}{lida.responsavel ? ` · responsável: ${lida.responsavel}` : ""}</span>}
-                      {solucaoRef && <textarea id="solucao-txt" className="input" readOnly value={solucaoRef} style={{ minHeight: 180, maxHeight: 480, resize: "vertical", whiteSpace: "pre-wrap", fontFamily: "inherit" }} />}
+                      {solucaoRef && <textarea id="solucao-txt" key={solucaoRef} className="input" defaultValue={solucaoRef} style={{ minHeight: 180, maxHeight: 480, resize: "vertical", whiteSpace: "pre-wrap", fontFamily: "inherit" }} />}
                       {!solucaoRef && !lida.carregando && !ext && <p className="muted">A solução não está no relatório. Conecte a extensão para o app ler o caso, ou abra o caso.</p>}
                       <div className="row">
                         {solucaoRef && <button className="btn primary sm" onClick={() => copiarSolucao(solucaoRef)}><LuCopy /> Copiar solução</button>}
+                        {solucaoRef && ext && caso?.id && <button className="btn sm" disabled={inserindo} onClick={() => inserirNoEmail((document.getElementById("solucao-txt") as HTMLTextAreaElement | null)?.value ?? solucaoRef)}
+                          title="Preenche o corpo do e-mail (Feed → Email) do chamado aberto no Salesforce. Não envia.">{inserindo ? <LuLoader className="spin" /> : <LuSend />} Inserir no e-mail do Salesforce</button>}
                         {ext && !lida.carregando && lida.chave === chaveRef && <button className="btn ghost sm" onClick={() => setTentativa((n) => n + 1)}><LuRefreshCw /> Ler o caso de novo</button>}
                         <a className="btn ghost sm" href={sugestao.melhor.url} target="_blank" rel="noreferrer"><LuExternalLink /> Abrir caso</a>
                       </div>

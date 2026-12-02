@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { LuBookOpen, LuCopy, LuExternalLink, LuFileText, LuPencil, LuPlus, LuSearch, LuShieldCheck, LuTrash2, LuUpload } from "react-icons/lu";
-import { readDocx, type DocParagraph } from "../../../../../packages/core/docx-reader";
-import { extractChannelTemplates, redactSecrets, searchKb, splitDocument, type KbArticle, type KbStatus } from "../../../../../packages/core/knowledge";
+import { imagensDoDocx, readDocx, type DocParagraph } from "../../../../../packages/core/docx-reader";
+import { extractChannelTemplates, redactSecrets, searchKb, splitDocument, textoPlano, type KbArticle, type KbStatus } from "../../../../../packages/core/knowledge";
+import { BASE_MOTOR } from "../../data/synchub";
 import type { MessageTemplate } from "../../../../../packages/core/templates";
 import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
 import { uid, useCollection } from "../../data/storage";
@@ -21,7 +22,79 @@ function Linkify({ text }: { text: string }) {
   return <>{parts.map((p, i) => (/^https?:\/\//.test(p) ? <a key={i} href={p} target="_blank" rel="noreferrer" style={{ color: "var(--accent)", wordBreak: "break-all" }}>{p}</a> : p))}</>;
 }
 
-interface Pending { fileName: string; sourceName: string; articles: KbArticle[]; templates: { title: string; body: string }[]; redacted: number }
+/** Trecho com **negrito**, ==destaque== e [links](url) → elementos (sem HTML do documento). */
+function Inline({ text }: { text: string }) {
+  const partes = text.split(/(\*\*[^*]+\*\*|==[^=]+==|\[[^\]]+\]\(https?:[^)\s]+\))/g);
+  return <>{partes.map((p, i) => {
+    if (/^\*\*[^*]+\*\*$/.test(p)) return <strong key={i}><Inline text={p.slice(2, -2)} /></strong>;
+    if (/^==[^=]+==$/.test(p)) return <span key={i} style={{ color: "var(--danger)", fontWeight: 600 }}><Inline text={p.slice(2, -2)} /></span>;
+    const link = p.match(/^\[([^\]]+)\]\((https?:[^)\s]+)\)$/);
+    if (link) return <a key={i} href={link[2]} target="_blank" rel="noreferrer" style={{ color: "var(--accent)", wordBreak: "break-all" }}>{link[1]}</a>;
+    return <Linkify key={i} text={p} />;
+  })}</>;
+}
+
+/** Imagem guardada pelo motor (kb-img:nome) ou embutida (data:image). Nada de endereço externo. */
+function srcImagem(ref: string): string | null {
+  const m = ref.match(/^kb-img:([0-9a-f]{24}\.(?:png|jpg|gif|webp))$/);
+  if (m) return `${BASE_MOTOR}/kb-img/${m[1]}`;
+  return /^data:image\/(png|jpeg|gif|webp);base64,/.test(ref) ? ref : null;
+}
+
+/** Corpo do artigo com a formatação do documento: subtítulos, listas, negrito, avisos em destaque e imagens. */
+function CorpoArtigo({ texto }: { texto: string }) {
+  const blocos = texto.split("\n");
+  return (
+    <div style={{ lineHeight: 1.65, maxHeight: 620, overflow: "auto", display: "grid", gap: 2 }}>
+      {blocos.map((l, i) => {
+        const img = l.trim().match(/^!\[[^\]]*\]\(([^)]+)\)$/);
+        if (img) {
+          const src = srcImagem(img[1]);
+          return src ? <img key={i} src={src} alt="" loading="lazy" style={{ maxWidth: "100%", borderRadius: 8, border: "1px solid var(--border)", margin: "6px 0" }} /> : <span key={i} className="muted small">[imagem]</span>;
+        }
+        if (/^###\s+/.test(l)) return <h4 key={i} style={{ margin: "12px 0 2px" }}><Inline text={l.replace(/^###\s+/, "")} /></h4>;
+        if (!l.trim()) return <div key={i} style={{ height: 6 }} />;
+        if (/^\s*•\s/.test(l)) return <div key={i} style={{ paddingLeft: 16, textIndent: -10 }}><Inline text={l.trim()} /></div>;
+        return <div key={i} style={{ whiteSpace: "pre-wrap" }}><Inline text={l} /></div>;
+      })}
+    </div>
+  );
+}
+
+const paraBase64 = (dados: Uint8Array) => {
+  let s = "";
+  for (let i = 0; i < dados.length; i += 0x8000) s += String.fromCharCode(...dados.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+
+/** Imagens do .docx: o motor guarda no computador (kb-img:nome). Sem motor, imagem pequena vai embutida. */
+async function resolverImagens(buf: ArrayBuffer, articles: KbArticle[]): Promise<{ articles: KbArticle[]; falhas: number }> {
+  const usadas = new Set(articles.flatMap((a) => [...a.body.matchAll(/!\[\]\(docx:([^)]+)\)/g)].map((m) => m[1])));
+  if (!usadas.size) return { articles, falhas: 0 };
+  const imgs = await imagensDoDocx(buf);
+  const mapa = new Map<string, string>();
+  let falhas = 0;
+  for (const id of usadas) {
+    const img = imgs.get(id);
+    if (!img) { falhas++; continue; }
+    const b64 = paraBase64(img.dados);
+    try {
+      const r = await fetch(`${BASE_MOTOR}/api/kb/imagem`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tipo: img.tipo, dados: b64 }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d?.erro);
+      mapa.set(id, `kb-img:${d.nome}`);
+    } catch {
+      if (b64.length < 400_000) mapa.set(id, `data:${img.tipo};base64,${b64}`);
+      else falhas++;
+    }
+  }
+  return {
+    falhas,
+    articles: articles.map((a) => ({ ...a, body: a.body.replace(/!\[\]\(docx:([^)]+)\)/g, (_m, id: string) => (mapa.has(id) ? `![](${mapa.get(id)})` : "")) })),
+  };
+}
+
+interface Pending { fileName: string; sourceName: string; articles: KbArticle[]; templates: { title: string; body: string }[]; redacted: number; falhasImagem?: number }
 
 export function Knowledge() {
   const { items: docs, upsert, remove } = useCollection<KbArticle>("kb.articles", () => []);
@@ -56,7 +129,8 @@ export function Knowledge() {
     try {
       const ext = f.name.split(".").pop()?.toLowerCase();
       let paras: DocParagraph[];
-      if (ext === "docx") paras = await readDocx(await f.arrayBuffer());
+      const buf = ext === "docx" ? await f.arrayBuffer() : null;
+      if (buf) paras = await readDocx(buf);
       else if (ext === "md" || ext === "txt") {
         paras = (await f.text()).split(/\r?\n/).filter((l) => l.trim()).map((l) => {
           const h = l.match(/^(#{1,3})\s+(.*)/);
@@ -64,9 +138,11 @@ export function Knowledge() {
         });
       } else throw new Error("Envie um arquivo .docx (Word), .md ou .txt. Para PDF, salve o documento como .docx.");
       const sourceName = f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
-      const articles = splitDocument(paras, sourceName, uid);
-      const tpls = extractChannelTemplates(paras).map((t) => ({ ...t, body: redactSecrets(t.body).text }));
-      setPending({ fileName: f.name, sourceName, articles, templates: tpls, redacted: articles.reduce((n, a) => n + (a.redacted ?? 0), 0) });
+      let articles = splitDocument(paras, sourceName, uid);
+      let falhasImagem = 0;
+      if (buf) ({ articles, falhas: falhasImagem } = await resolverImagens(buf, articles));
+      const tpls = extractChannelTemplates(paras.filter((p) => p.text)).map((t) => ({ ...t, body: redactSecrets(t.body).text }));
+      setPending({ fileName: f.name, sourceName, articles, templates: tpls, redacted: articles.reduce((n, a) => n + (a.redacted ?? 0), 0), falhasImagem });
     } catch (e) { setErro((e as Error).message); }
   };
 
@@ -120,6 +196,7 @@ export function Knowledge() {
             {pending.templates.length > 0 && <span className="badge">{pending.templates.length} mensagens de integração por canal</span>}
             {pending.redacted > 0 && <span className="badge amber"><LuShieldCheck /> {pending.redacted} senha(s)/token(s) ocultado(s)</span>}
           </div>
+          {(pending.falhasImagem ?? 0) > 0 && <Notice tone="amber">{pending.falhasImagem} imagem(ns) do documento não puderam ser guardadas (o app precisa estar aberto pelo N1 Toolbox). O texto foi importado normalmente.</Notice>}
           {pending.redacted > 0 && <Notice tone="amber">O documento tem credenciais em texto aberto. Elas foram ocultadas e não ficam salvas no N1 Toolbox. Recomendo tirar essas senhas do documento original e guardá-las num cofre de senhas.</Notice>}
           <div style={{ maxHeight: 220, overflow: "auto" }} className="qlist">
             {pending.articles.map((a) => <div key={a.id} className="small" style={{ padding: "5px 10px" }}><strong>{a.title}</strong> <span className="muted">· {a.category}</span></div>)}
@@ -205,11 +282,11 @@ export function Knowledge() {
                 {sel.url ? (
                   <a className="btn primary" href={sel.url} target="_blank" rel="noreferrer" style={{ alignSelf: "flex-start", textDecoration: "none" }}><LuExternalLink /> Abrir artigo na Central de Ajuda</a>
                 ) : (
-                  <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.65, maxHeight: 520, overflow: "auto" }}><Linkify text={sel.body} /></div>
+                  <CorpoArtigo texto={sel.body} />
                 )}
                 {sel.source !== "central-ajuda" && (
                   <div className="row">
-                    <button className="btn sm" onClick={() => copy(sel.body, "Conteúdo copiado")}><LuCopy /> Copiar</button>
+                    <button className="btn sm" onClick={() => copy(textoPlano(sel.body), "Conteúdo copiado")}><LuCopy /> Copiar</button>
                     {sel.status === "revisao" && <button className="btn sm" onClick={() => { upsert({ ...sel, status: "aprovado" }); toast("Artigo aprovado"); }}>Aprovar</button>}
                     {sel.status === "revisao" && <button className="btn sm" onClick={() => upsert({ ...sel, status: "rejeitado" })}>Rejeitar</button>}
                     <button className="btn ghost sm" onClick={() => upsert({ ...sel, status: sel.status === "inativo" ? "aprovado" : "inativo" })}>{sel.status === "inativo" ? "Reativar" : "Desativar"}</button>

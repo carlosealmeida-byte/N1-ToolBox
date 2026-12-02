@@ -69,7 +69,83 @@ const MIN_ARTIGO = 200; // caracteres de conteúdo para uma seção virar artigo
 
 // Título de verdade (estilo Título/Heading do documento) que não é uma frase de conteúdo.
 const tituloDeEstilo = (p: DocParagraph) => p.heading > 0 && !p.table && !PASSO.test(p.text) && p.text.length <= 160 && !/[.;]$/.test(p.text.trim());
-const linha = (p: DocParagraph) => (p.list && !/^\s*([•\-–*]|\d{1,2}[.)])\s/.test(p.text) ? `• ${p.text}` : p.text);
+// Subtítulo dentro do artigo: estilo de título ou linha curta em negrito com fonte maior (ex.: "1. Acesse as configurações").
+const ehSubtitulo = (p: DocParagraph) => !!p.text && !p.table && p.text.length <= 120 && !/[.;]$/.test(p.text.trim())
+  && (p.heading > 0 || (p.bold && (p.size ?? 0) >= 12));
+/** Uma linha do artigo com a formatação do documento (ver textoPlano para a versão sem marcação). */
+const linha = (p: DocParagraph) => {
+  const t = p.md ?? p.text;
+  let l = t;
+  if (t && ehSubtitulo(p)) l = `### ${p.text}`;
+  else if (t && p.list && !/^\s*([•\-–*]|\d{1,2}[.)])\s/.test(p.text)) l = `• ${t}`;
+  const img = (ids?: string[]) => (ids ?? []).map((id) => `![](docx:${id})`);
+  return [...img(p.imagensAntes), l, ...img(p.images)].filter(Boolean).join("\n");
+};
+
+/** Texto sem a marcação (para busca e para copiar). */
+export function textoPlano(md: string): string {
+  return md.split("\n").filter((l) => !/^!\[[^\]]*\]\([^)]*\)\s*$/.test(l.trim()))
+    .map((l) => l.replace(/^###\s+/, "").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/==([^=]+)==/g, "$1").replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, (_m, t, u) => (t === u ? u : `${t} (${u})`)))
+    .join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+const juntarLinhas = (ps: DocParagraph[]) => {
+  let out = "";
+  ps.forEach((p, i) => {
+    const l = linha(p);
+    if (!l) return;
+    const ant = ps[i - 1];
+    out += out ? (p.list && ant?.list ? "\n" : "\n\n") : "";
+    out += l;
+  });
+  return out;
+};
+
+/**
+ * Documento dividido em seções (Google Docs exporta cada página/aba de assunto como uma seção): cada seção é
+ * um assunto. Dentro dela, Título 1/2 começa outro artigo; o resto (passos, avisos, imagens) fica junto.
+ */
+function dividirPorSecoes(paragraphs: DocParagraph[], sourceName: string) {
+  const grupos: DocParagraph[][] = [[]];
+  for (const p of paragraphs) {
+    grupos[grupos.length - 1].push(p);
+    if (p.fimDeSecao) grupos.push([]);
+  }
+  const partes: DocParagraph[][] = [];
+  for (const g of grupos) {
+    let atual: DocParagraph[] = [];
+    for (const p of g) {
+      const quebra = p.heading > 0 && p.heading <= 2 && tituloDeEstilo(p) && atual.some((x) => x.text || x.images);
+      if (quebra) { partes.push(atual); atual = []; }
+      atual.push(p);
+    }
+    partes.push(atual);
+  }
+  const sections: { title: string; lines: string[] }[] = [];
+  const vistos = new Set<string>();
+  for (const parte of partes) {
+    const ps = parte.filter((p) => p.text || p.images || p.imagensAntes);
+    if (!ps.length) continue;
+    const primeira = ps.find((p) => p.text)!;
+    if (!primeira) continue;
+    const canal = primeira.text.match(MSG_CANAL);
+    const linha1 = primeira.text.split("\n")[0].trim();
+    let titulo: string;
+    let corpo = ps;
+    const estilo = ps.find((p) => p.heading > 0 && p.heading <= 2 && tituloDeEstilo(p));
+    if (canal) titulo = `Dados para integração — ${canal[1].replace(/^(seu canal|canal)\s+/i, "").trim()}`;
+    else if (estilo) { titulo = estilo.text; corpo = ps.filter((p) => p !== estilo); }
+    else if (primeira.text.length <= 120 && !primeira.text.includes("\n") && !/[.;]$/.test(primeira.text.trim()) && !primeira.list && !primeira.table) { titulo = primeira.text.replace(/:$/, ""); corpo = ps.filter((p) => p !== primeira); }
+    else titulo = linha1.length <= 90 ? linha1.replace(/[:.]$/, "") : linha1.slice(0, 90).replace(/\s+\S*$/, "") + "…";
+    const texto = juntarLinhas(corpo);
+    // O Google Docs repete o mesmo texto em abas diferentes: fica um artigo só.
+    const chave = `${titulo}\n${texto}`;
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    if (texto.trim()) sections.push({ title: titulo || sourceName, lines: [texto] });
+  }
+  return sections;
+}
 
 /**
  * Documento com títulos de verdade (ex.: Google Docs com "Título 1/2/3", exportado como .docx):
@@ -78,7 +154,7 @@ const linha = (p: DocParagraph) => (p.list && !/^\s*([•\-–*]|\d{1,2}[.)])\s/
  */
 function dividirPorTitulos(paragraphs: DocParagraph[], sourceName: string) {
   const sections: { title: string; lines: string[] }[] = [];
-  const pilha: { nivel: number; titulo: string }[] = [];
+  const pilha: { nivel: number; titulo: string; secao: { lines: string[] } }[] = [];
   let atual: { title: string; lines: string[] } | null = null;
   const fechar = () => { if (atual && atual.lines.join("").trim()) sections.push(atual); };
   for (const p of paragraphs) {
@@ -86,10 +162,11 @@ function dividirPorTitulos(paragraphs: DocParagraph[], sourceName: string) {
       fechar();
       while (pilha.length && pilha[pilha.length - 1].nivel >= p.heading) pilha.pop();
       // Título sem conteúdo próprio logo acima (ex.: "Magalu" > "Erro na migração") vira prefixo do título.
-      const pai = pilha.length ? pilha[pilha.length - 1].titulo : "";
+      const topo = pilha[pilha.length - 1];
+      const pai = topo && !topo.secao.lines.join("").trim() ? topo.titulo : "";
       const titulo = p.text.replace(/:$/, "").trim();
       atual = { title: pai && titulo.length < 70 && !titulo.toLowerCase().includes(pai.toLowerCase()) ? `${pai} — ${titulo}` : titulo, lines: [] };
-      pilha.push({ nivel: p.heading, titulo });
+      pilha.push({ nivel: p.heading, titulo, secao: atual });
       continue;
     }
     if (!atual) atual = { title: sourceName, lines: [] };
@@ -100,7 +177,11 @@ function dividirPorTitulos(paragraphs: DocParagraph[], sourceName: string) {
 }
 
 export function splitDocument(paragraphs: DocParagraph[], sourceName: string, makeId: () => string): KbArticle[] {
-  // Com 3+ títulos de estilo, eles mandam. Sem estilos, cai na regra antiga (negrito + heurísticas).
+  // Documento com várias seções (uma por assunto): a seção manda. Depois, 3+ títulos de estilo. Sem nada
+  // disso, cai na regra antiga (negrito + heurísticas).
+  const secoes = paragraphs.filter((p) => p.fimDeSecao).length;
+  if (secoes >= 5) return montarArtigos(dividirPorSecoes(paragraphs, sourceName), sourceName, makeId);
+  paragraphs = paragraphs.filter((p) => p.text || p.images);
   if (paragraphs.filter(tituloDeEstilo).length >= 3) return montarArtigos(dividirPorTitulos(paragraphs, sourceName), sourceName, makeId);
   const sections: { title: string; lines: string[] }[] = [];
   let current = { title: sourceName, lines: [] as string[] };
@@ -195,7 +276,8 @@ export function searchKb(articles: KbArticle[], query: string, limit = 30): KbHi
   for (const a of articles) {
     if (a.status === "inativo" || a.status === "rejeitado") continue;
     const title = normalize(a.title);
-    const body = normalize(a.body);
+    const plano = textoPlano(a.body);
+    const body = normalize(plano);
     let score = 0;
     if (title.includes(qn)) score += 12;
     else if (body.includes(qn)) score += 6;
@@ -217,7 +299,7 @@ export function searchKb(articles: KbArticle[], query: string, limit = 30): KbHi
     if (score <= 0.5) continue;
     const idx = Math.max(0, body.indexOf(qt.find((t) => body.includes(t)) ?? qn));
     const start = Math.max(0, idx - 60);
-    const snippet = (start > 0 ? "…" : "") + a.body.slice(start, start + 220).replace(/\s+/g, " ") + (a.body.length > start + 220 ? "…" : "");
+    const snippet = (start > 0 ? "…" : "") + plano.slice(start, start + 220).replace(/\s+/g, " ") + (plano.length > start + 220 ? "…" : "");
     hits.push({ article: a, score, snippet, cobertura: qt.length ? matched / qt.length : 1 });
   }
   hits.sort((x, y) => y.score - x.score);

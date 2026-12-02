@@ -199,3 +199,18 @@ class TestPonte(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TesteImagensKb(unittest.TestCase):
+    def test_salva_e_valida_imagem(self):
+        import base64
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as pasta, mock.patch.dict(os.environ, {"LOCALAPPDATA": pasta}):
+            png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
+            codigo, r = ponte.salvar_imagem_kb({"tipo": "image/png", "dados": base64.b64encode(png).decode()})
+            self.assertEqual(codigo, 200)
+            self.assertTrue(os.path.exists(ponte.arquivo_imagem_kb(r["nome"])))
+            self.assertEqual(ponte.salvar_imagem_kb({"tipo": "image/png", "dados": base64.b64encode(b"<svg>").decode()})[0], 400)
+            self.assertEqual(ponte.salvar_imagem_kb({"tipo": "text/html", "dados": ""})[0], 400)
+            self.assertIsNone(ponte.arquivo_imagem_kb("../segredo.png"))

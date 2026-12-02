@@ -14,6 +14,7 @@ Segurança:
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -40,6 +41,7 @@ PAGINA_N1 = os.path.join(RAIZ, "n1toolbox", "index.html")
 TAMANHO_MAXIMO_CORPO = 20_000
 TAMANHO_MAXIMO_CASO = 400_000  # chamado com comentários, enviado pela extensão
 TAMANHO_MAXIMO_RESPOSTA = 30_000_000  # resposta da extensão (issue do Jira com comentários, relatório do Salesforce)
+TAMANHO_MAXIMO_IMAGEM = 16_000_000  # imagem de documento importado na Base de Conhecimento (base64)
 TAMANHO_MAXIMO_BASE = 30_000_000  # base de casos do Salesforce (relatório já lido pela janela)
 # ID fixo da extensão do N1 Toolbox (vem da "key" do extensao/manifest.json).
 ID_EXTENSAO = os.environ.get("N1_ID_EXTENSAO", "bnofflgpaapkcdklhdbncoaeohalgmld")
@@ -257,6 +259,8 @@ class Ponte(BaseHTTPRequestHandler):
         if caminho == "/api/extensao/proximo":
             pedido = canal.proximo_pedido()
             return self._json(200, {"pedido": pedido})
+        if caminho.startswith("/kb-img/"):
+            return self._imagem_kb(caminho[len("/kb-img/"):])
         if caminho in ("/", "/index.html"):
             if not os.path.exists(PAGINA_N1):
                 return self._json(404, {"erro": "Arquivo n1toolbox/index.html não encontrado."})
@@ -276,12 +280,12 @@ class Ponte(BaseHTTPRequestHandler):
             return
         caminho = urlparse(self.path).path
         if caminho not in ("/api/integrar", "/api/consultar", "/api/extensao/pedir", "/api/extensao/instalar", "/api/janela/abrir",
-                           "/api/app/atualizar", "/api/jira/token", "/api/sf/base") \
+                           "/api/app/atualizar", "/api/jira/token", "/api/sf/base", "/api/kb/imagem") \
                 and ("POST", caminho) not in ROTAS_DA_EXTENSAO:
             return self._json(404, {"erro": "Rota não encontrada."})
         try:
             dados = self._ler_json({"/api/extensao/caso": TAMANHO_MAXIMO_CASO, "/api/extensao/resposta": TAMANHO_MAXIMO_RESPOSTA,
-                                    "/api/sf/base": TAMANHO_MAXIMO_BASE}.get(caminho, TAMANHO_MAXIMO_CORPO))
+                                    "/api/sf/base": TAMANHO_MAXIMO_BASE, "/api/kb/imagem": TAMANHO_MAXIMO_IMAGEM}.get(caminho, TAMANHO_MAXIMO_CORPO))
         except ValueError as erro:
             return self._json(400, {"erro": str(erro)})
         if caminho == "/api/app/atualizar":
@@ -297,6 +301,8 @@ class Ponte(BaseHTTPRequestHandler):
             return self._json(*jira_token(dados))
         if caminho == "/api/sf/base":
             return self._json(*salvar_base_casos(dados))
+        if caminho == "/api/kb/imagem":
+            return self._json(*salvar_imagem_kb(dados))
         if caminho.startswith("/api/extensao/") or caminho == "/api/janela/abrir":
             return self._json(*self._canal_post(caminho, dados))
         if caminho == "/api/consultar":
@@ -309,6 +315,20 @@ class Ponte(BaseHTTPRequestHandler):
             return self._json(500, {"erro": f"Falha ao preparar a integração: {erro}"})
         codigo, ok, mensagem = chamar_rota(url, timeout)
         self._json(200, {"codigo": codigo, "ok": ok, "mensagem": mensagem, "url": url})
+
+    def _imagem_kb(self, nome):
+        caminho = arquivo_imagem_kb(nome)
+        if not caminho or not os.path.exists(caminho):
+            return self._json(404, {"erro": "Imagem não encontrada."})
+        with open(caminho, "rb") as f:
+            corpo = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", TIPOS_IMAGEM[nome.rsplit(".", 1)[1]])
+        self.send_header("Content-Length", str(len(corpo)))
+        self.send_header("Cache-Control", "max-age=31536000, immutable")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(corpo)
 
     def _canal_post(self, caminho, dados):
         canal = self.server.canal
@@ -340,6 +360,41 @@ def arquivo_base_casos():
     pasta = os.path.join(base, "N1Toolbox")
     os.makedirs(pasta, exist_ok=True)
     return os.path.join(pasta, "casos-salesforce.json")
+
+
+TIPOS_IMAGEM = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp"}
+
+
+def arquivo_imagem_kb(nome):
+    """Imagens dos documentos importados na Base de Conhecimento: só neste computador, nunca no repositório."""
+    if not re.fullmatch(r"[0-9a-f]{24}\.(png|jpg|gif|webp)", nome or ""):
+        return None
+    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    pasta = os.path.join(base, "N1Toolbox", "kb-imagens")
+    os.makedirs(pasta, exist_ok=True)
+    return os.path.join(pasta, nome)
+
+
+def salvar_imagem_kb(dados):
+    import base64
+    import hashlib
+    tipo = str(dados.get("tipo") or "")
+    ext = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}.get(tipo)
+    if not ext:
+        return 400, {"erro": "Tipo de imagem não aceito."}
+    try:
+        conteudo = base64.b64decode(str(dados.get("dados") or ""), validate=True)
+    except ValueError:
+        return 400, {"erro": "Imagem inválida."}
+    assinaturas = {"png": b"\x89PNG", "jpg": b"\xff\xd8", "gif": b"GIF8", "webp": b"RIFF"}
+    if not conteudo.startswith(assinaturas[ext]):
+        return 400, {"erro": "Imagem inválida."}
+    nome = f"{hashlib.sha256(conteudo).hexdigest()[:24]}.{ext}"
+    caminho = arquivo_imagem_kb(nome)
+    if not os.path.exists(caminho):
+        with open(caminho, "wb") as f:
+            f.write(conteudo)
+    return 200, {"nome": nome}
 
 
 def ler_base_casos():

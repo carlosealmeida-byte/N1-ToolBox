@@ -304,6 +304,72 @@ acoes.sfCaso = async function ({ base, id, numero, assunto }) {
   }
 };
 
+// Coloca um texto no corpo do e-mail do chamado aberto (Feed → Email). Só preenche: NUNCA clica em Enviar.
+// O analista revisa, ajusta e envia ele mesmo.
+function abrirAbaEmail() {
+  const todos = (root, sel, out = []) => {
+    root.querySelectorAll(sel).forEach((el) => out.push(el));
+    root.querySelectorAll("*").forEach((el) => { if (el.shadowRoot) todos(el.shadowRoot, sel, out); });
+    return out;
+  };
+  const aba = todos(document, "a[role='tab'], button[role='tab'], a.tabHeader, li.slds-tabs_default__item a, button")
+    .find((el) => /^e-?mail$/i.test((el.textContent || "").trim()) && el.offsetParent !== null);
+  if (aba && aba.getAttribute("aria-selected") !== "true") aba.click();
+  return Boolean(aba);
+}
+
+function colocarNoEditor(texto, soEsteQuadro) {
+  const html = texto.split("\n").map((l) => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
+  const inserir = (alvo) => {
+    alvo.focus();
+    const doc = alvo.ownerDocument;
+    const sel = doc.getSelection();
+    const r = doc.createRange();
+    r.setStart(alvo, 0); r.collapse(true);
+    sel.removeAllRanges(); sel.addRange(r);
+    // Insere no começo (a assinatura, se houver, continua embaixo).
+    const ok = doc.execCommand && doc.execCommand("insertHTML", false, `${html}<br><br>`);
+    if (!ok) alvo.insertAdjacentHTML("afterbegin", `${html}<br><br>`);
+    alvo.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    return true;
+  };
+  if (soEsteQuadro) {
+    // Dentro do quadro do editor (CKEditor): o corpo editável é o próprio body.
+    const b = document.body;
+    return b && b.isContentEditable && /cke_editable|editable/.test(b.className) ? inserir(b) : false;
+  }
+  const todos = (root, sel, out = []) => {
+    root.querySelectorAll(sel).forEach((el) => out.push(el));
+    root.querySelectorAll("*").forEach((el) => { if (el.shadowRoot) todos(el.shadowRoot, sel, out); });
+    return out;
+  };
+  for (const f of todos(document, "iframe.cke_wysiwyg_frame, iframe[title*='editor' i], iframe[title*='Email' i]")) {
+    try { const b = f.contentDocument && f.contentDocument.body; if (b && b.isContentEditable && f.offsetParent !== null) return inserir(b); } catch { /* outro domínio */ }
+  }
+  const ed = todos(document, ".ql-editor[contenteditable='true'], .slds-rich-text-area__content [contenteditable='true'], div[contenteditable='true'][role='textbox']")
+    .find((el) => el.offsetParent !== null);
+  return ed ? inserir(ed) : false;
+}
+
+acoes.sfInserirEmail = async function ({ caso, texto }) {
+  if (!/^500[a-zA-Z0-9]{12}([a-zA-Z0-9]{3})?$/.test(caso || "")) throw new Error("Chamado sem ID: abra o chamado pelo N1 (ícone na barra) e tente de novo.");
+  if (!String(texto || "").trim()) throw new Error("Nada para inserir.");
+  const id15 = caso.slice(0, 15);
+  const abas = (await chrome.tabs.query({ url: ["https://*.lightning.force.com/*", "https://*.my.salesforce.com/*"] }))
+    .filter((t) => (t.url || "").includes(id15));
+  if (!abas.length) throw new Error("Abra o chamado no Salesforce (na aba do navegador) e tente de novo.");
+  const aba = abas.find((t) => t.active) || abas[0];
+  await chrome.scripting.executeScript({ target: { tabId: aba.id }, func: abrirAbaEmail });
+  for (let i = 0; i < 8; i++) {
+    await esperar(800);
+    const [{ result: noTopo }] = await chrome.scripting.executeScript({ target: { tabId: aba.id }, func: colocarNoEditor, args: [String(texto), false] });
+    if (noTopo) { registrar("sf e-mail: texto inserido"); return { ok: true }; }
+    const quadros = await chrome.scripting.executeScript({ target: { tabId: aba.id, allFrames: true }, func: colocarNoEditor, args: [String(texto), true] }).catch(() => []);
+    if (quadros.some((q) => q.result)) { registrar("sf e-mail: texto inserido (quadro)"); return { ok: true }; }
+  }
+  throw new Error("Não achei o campo do e-mail. No chamado, abra Feed → Email e tente de novo.");
+};
+
 // Base de casos: baixa a exportação (CSV) de um relatório que o próprio analista criou no Salesforce.
 // Requisição de fundo com a sessão do navegador: não abre aba nem janela e não altera nada no Salesforce.
 acoes.sfRelatorio = async function ({ base, relatorio }) {

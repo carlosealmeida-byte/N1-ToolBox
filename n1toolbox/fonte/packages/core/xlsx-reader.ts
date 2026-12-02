@@ -12,6 +12,13 @@ async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
 
 /** Lê as entradas do ZIP pelo diretório central. */
 export async function unzip(buf: ArrayBuffer): Promise<Map<string, () => Promise<string>>> {
+  const bin = await unzipBytes(buf);
+  const dec = new TextDecoder();
+  return new Map([...bin].map(([k, f]) => [k, async () => dec.decode(await f())]));
+}
+
+/** Mesmo que unzip, mas devolve os bytes (imagens de um .docx, por exemplo). */
+export async function unzipBytes(buf: ArrayBuffer): Promise<Map<string, () => Promise<Uint8Array>>> {
   const v = new DataView(buf);
   const u8 = new Uint8Array(buf);
   let eocd = -1;
@@ -21,7 +28,7 @@ export async function unzip(buf: ArrayBuffer): Promise<Map<string, () => Promise
   if (eocd < 0) throw new Error("Arquivo XLSX inválido ou corrompido.");
   const count = v.getUint16(eocd + 10, true);
   let p = v.getUint32(eocd + 16, true);
-  const files = new Map<string, () => Promise<string>>();
+  const files = new Map<string, () => Promise<Uint8Array>>();
   const dec = new TextDecoder();
   for (let n = 0; n < count; n++) {
     const method = v.getUint16(p + 10, true);
@@ -34,8 +41,8 @@ export async function unzip(buf: ArrayBuffer): Promise<Map<string, () => Promise
     files.set(name, async () => {
       const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
       const raw = u8.subarray(start, start + csize);
-      if (method === 0) return dec.decode(raw);
-      if (method === 8) return dec.decode(await inflateRaw(raw));
+      if (method === 0) return raw;
+      if (method === 8) return inflateRaw(raw);
       throw new Error("Compressão do XLSX não suportada.");
     });
     p += 46 + nameLen + extraLen + commentLen;
