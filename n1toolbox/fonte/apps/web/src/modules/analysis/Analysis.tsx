@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuBookOpen, LuCircleAlert, LuClipboardList, LuCopy, LuExternalLink, LuLightbulb, LuLoader, LuRefreshCw, LuSearch, LuSend, LuShieldCheck } from "react-icons/lu";
+import { LuBookOpen, LuCircleAlert, LuClipboardList, LuCopy, LuExternalLink, LuLightbulb, LuLoader, LuMessageSquareText, LuRefreshCw, LuSearch, LuSend, LuShieldCheck } from "react-icons/lu";
 import { searchKb, type KbArticle } from "../../../../../packages/core/knowledge";
 import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
 import { uid, useCollection, useSetting } from "../../data/storage";
@@ -7,6 +7,7 @@ import { HELP_CENTER } from "../../data/help-center";
 import { buscarCasosBase, idDoRelatorio } from "../../../../../packages/core/casos-base";
 import { solucaoDoFeed } from "../../../../../packages/core/solucao-feed";
 import { afinidadeTema, temaDoChamado } from "../../../../../packages/core/tema-chamado";
+import { respostaAoSeller, type Tom } from "../../../../../packages/core/resposta-seller";
 import {
   atualizarBaseCasos, buscarCasosSalesforce, idCasoSalesforce, inserirEmailSalesforce, lerCasoSalesforce, buscarJira, carregarBaseCasos, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, urlBuscaSalesforce, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
   type BaseCasos, type BuscaCasos, type CasoParecido, type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
@@ -193,6 +194,32 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
     toast("Solução copiada");
   };
   const solucaoRef = ref ? solucaoDoCaso(ref).trim() || (lida.chave === chaveRef ? lida.texto ?? "" : "") : "";
+
+  // Sugestão de resposta ao seller (regras, sem IA): depois da análise acima, com as fontes e o que falta pedir.
+  const [tom, setTom] = useState<Tom>("formal");
+  const [geracao, setGeracao] = useState(0);
+  const [versoes, setVersoes] = useState<string[]>([]);
+  const contato = caso ? Object.entries(caso.campos ?? {}).find(([k]) => /contato|solicitante/i.test(k))?.[1] ?? "" : "";
+  const resposta = useMemo(() => texto.trim() ? respostaAoSeller({
+    texto, contato, assunto: tema.assuntos[0]?.nome, canal: tema.canais[0]?.nome,
+    solucao: solucaoRef, casoReferencia: sugestao?.melhor?.numero,
+    bug: sugestao?.vinc ? { ...sugestao.vinc, vinculado: true } : sugestao?.bug ? { ...sugestao.bug, vinculado: false } : undefined,
+    artigo: sugestao?.artigo?.article.title, tom,
+  }) : null, [texto, contato, tema, solucaoRef, sugestao, tom]);
+  const textoResposta = () => (document.getElementById("resposta-txt") as HTMLTextAreaElement | null)?.value ?? resposta?.texto ?? "";
+  // Guarda a versão editada antes de gerar de novo ou trocar o tom.
+  const guardarVersao = () => {
+    const atual = textoResposta().trim();
+    if (atual && atual !== resposta?.texto.trim()) setVersoes((v) => [atual, ...v.filter((x) => x !== atual)].slice(0, 5));
+  };
+  const copiarResposta = () => {
+    const ta = document.getElementById("resposta-txt") as HTMLTextAreaElement | null;
+    if (ta) { ta.focus(); ta.select(); }
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch { /* segue para a API */ }
+    if (!ok) void navigator.clipboard?.writeText(textoResposta()).catch(() => {});
+    toast("Resposta copiada. Revise antes de enviar.");
+  };
 
   // Casos da base sem ID: "Abrir no Salesforce" pede à extensão o ID (pela busca) e vira link para o caso.
   const [links, setLinks] = useState<Record<string, { carregando?: boolean; url?: string; erro?: string }>>({});
@@ -392,6 +419,31 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                       ? <a href={sugestao.artigo.article.url} target="_blank" rel="noreferrer" style={{ color: "var(--accent)" }}>{sugestao.artigo.article.title}</a>
                       : sugestao.artigo.article.title}</div>
                   )}
+                </div>
+              )}
+
+              {resposta && (
+                <div className="card stack" style={{ gap: 8 }}>
+                  <div className="row"><h2><LuMessageSquareText /> Sugestão de resposta ao seller</h2><span className="badge amber">Revisar antes de enviar</span></div>
+                  <p className="muted small">Montada por regras a partir da análise acima, sem IA. Não afirma correção sem confirmação do Jira e não promete prazo.</p>
+                  {resposta.pendencias.length > 0 && (
+                    <div className="small"><strong>Informações pendentes no chamado:</strong> {resposta.pendencias.join("; ")}. A resposta já pede isso ao seller.</div>
+                  )}
+                  <textarea id="resposta-txt" key={`${geracao}|${resposta.texto}`} className="input" defaultValue={resposta.texto}
+                    style={{ minHeight: 280, maxHeight: 560, resize: "vertical", whiteSpace: "pre-wrap", fontFamily: "inherit" }} />
+                  <div className="small"><span className="muted">Fontes:</span> {resposta.fontes.join(" · ")}</div>
+                  <div className="row">
+                    <button className="btn primary sm" onClick={copiarResposta}><LuCopy /> Copiar</button>
+                    {ext && caso?.id && <button className="btn sm" disabled={inserindo} onClick={() => inserirNoEmail(textoResposta())}
+                      title="Preenche o corpo do e-mail (Feed → Email) do chamado aberto no Salesforce. Não envia.">{inserindo ? <LuLoader className="spin" /> : <LuSend />} Inserir no e-mail do Salesforce</button>}
+                    <button className="btn ghost sm" onClick={() => { guardarVersao(); setTom((t) => (t === "formal" ? "proximo" : "formal")); }}>
+                      Tom: {tom === "formal" ? "formal" : "próximo"} → {tom === "formal" ? "próximo" : "formal"}</button>
+                    <button className="btn ghost sm" onClick={() => { guardarVersao(); setGeracao((n) => n + 1); }}><LuRefreshCw /> Gerar novamente</button>
+                  </div>
+                  {versoes.length > 0 && (
+                    <details><summary className="muted small" style={{ cursor: "pointer" }}>Versões editadas anteriores ({versoes.length})</summary>
+                      {versoes.map((v, k) => <div key={k} className="output" style={{ marginTop: 6, wordBreak: "normal", whiteSpace: "pre-wrap" }}>{v}</div>)}
+                    </details>)}
                 </div>
               )}
 
