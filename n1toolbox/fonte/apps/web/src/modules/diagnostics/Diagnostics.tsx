@@ -4,7 +4,7 @@
  * PLUGG.TO (relatório do Salesforce), os chamados analisados neste computador e o Jira PLUGG.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { LuArrowDownRight, LuArrowUpRight, LuExternalLink, LuFlame, LuLoader, LuRefreshCw, LuUpload } from "react-icons/lu";
+import { LuArrowDownRight, LuArrowUpRight, LuChevronLeft, LuChevronRight, LuExternalLink, LuFlame, LuLoader, LuRefreshCw, LuUpload } from "react-icons/lu";
 import { Notice, PageHeader, useToast } from "../../components/ui";
 import { useSetting } from "../../data/storage";
 import { idDoRelatorio } from "../../../../../packages/core/casos-base";
@@ -53,8 +53,8 @@ function Variacao({ atual, antes, sufixo }: { atual: number; antes: number; sufi
   return <span className={`dg-delta ${p > 0 ? "up" : "down"}`}>{p > 0 ? <LuArrowUpRight /> : <LuArrowDownRight />}{fmt(Math.abs(p))}% {sufixo}</span>;
 }
 
-/** Colunas por dia (volume dos últimos 30 dias). Hoje fica na cor de destaque. */
-function Colunas({ dias, valores, altura = 168 }: { dias: string[]; valores: number[]; altura?: number }) {
+/** Colunas por dia (volume dos últimos 30 dias). Hoje fica na cor de destaque; clicar num dia abre o painel daquele dia. */
+function Colunas({ dias, valores, altura = 168, sel, onSel }: { dias: string[]; valores: number[]; altura?: number; sel?: string; onSel?: (dia: string) => void }) {
   const dica = useDica();
   const max = Math.max(1, ...valores);
   const passo = max <= 4 ? 1 : Math.ceil(max / 4 / 5) * 5 || 1;
@@ -65,9 +65,10 @@ function Colunas({ dias, valores, altura = 168 }: { dias: string[]; valores: num
       <div className="dg-cols" style={{ height: altura }}>
         {linhas.map((v) => <div key={v} className="dg-grid" style={{ bottom: `${(v / topo) * 100}%` }}><span>{v}</span></div>)}
         {valores.map((v, i) => (
-          <button key={dias[i]} className={`dg-col${i === valores.length - 1 ? " hoje" : ""}`} style={{ "--h": `${(v / topo) * 100}%`, "--i": i } as React.CSSProperties}
-            aria-label={`${diaSemana(dias[i])}: ${v} casos`}
-            onPointerMove={(e) => dica.mostrar(e, <><b>{fmt(v)} casos</b><span>{i === valores.length - 1 ? "hoje" : diaSemana(dias[i])}</span></>)}
+          <button key={dias[i]} className={`dg-col${i === valores.length - 1 ? " hoje" : ""}${sel === dias[i] ? " sel" : ""}`} style={{ "--h": `${(v / topo) * 100}%`, "--i": i } as React.CSSProperties}
+            aria-label={`${diaSemana(dias[i])}: ${v} casos. Ver o painel deste dia`} aria-pressed={sel === dias[i]}
+            onClick={() => onSel?.(dias[i])}
+            onPointerMove={(e) => dica.mostrar(e, <><b>{fmt(v)} casos</b><span>{i === valores.length - 1 ? "hoje" : diaSemana(dias[i])}{sel === dias[i] ? " · aberto" : " · clique para ver"}</span></>)}
             onFocus={(e) => dica.mostrar(e, <><b>{fmt(v)} casos</b><span>{diaSemana(dias[i])}</span></>)} onBlur={dica.esconder}>
             <i />
           </button>
@@ -121,7 +122,7 @@ function Barras({ itens, ativo, onClick, vazio }: {
 }
 
 /** Mapa de calor: temas × últimos 14 dias. Mais escuro = mais casos. */
-function MapaCalor({ temas, dias }: { temas: LinhaTema[]; dias: string[] }) {
+function MapaCalor({ temas, dias, ultimo = "hoje" }: { temas: LinhaTema[]; dias: string[]; ultimo?: string }) {
   const dica = useDica();
   const n = dias.length;
   const linhas = temas.filter((t) => t.porDia.slice(-n).some(Boolean)).slice(0, 8);
@@ -136,12 +137,12 @@ function MapaCalor({ temas, dias }: { temas: LinhaTema[]; dias: string[] }) {
             {t.porDia.slice(-n).map((v, i) => (
               <span key={dias[i]} className={`dg-cell${v ? "" : " zero"}`} tabIndex={-1}
                 style={{ "--a": v ? 0.14 + 0.86 * (v / max) : 0, "--i": li * 2 + i } as React.CSSProperties}
-                onPointerMove={(e) => dica.mostrar(e, <><b>{t.nome}</b><span>{fmt(v)} {v === 1 ? "caso" : "casos"} · {i === n - 1 ? "hoje" : diaSemana(dias[i])}</span></>)} />
+                onPointerMove={(e) => dica.mostrar(e, <><b>{t.nome}</b><span>{fmt(v)} {v === 1 ? "caso" : "casos"} · {i === n - 1 ? ultimo : diaSemana(dias[i])}</span></>)} />
             ))}
           </div>
         ))}
         <span />
-        {dias.map((d, i) => <span key={d} className="dg-heat-dia">{i === n - 1 ? "hoje" : i % 2 === (n - 1) % 2 ? diaCurto(d).slice(0, 2) : ""}</span>)}
+        {dias.map((d, i) => <span key={d} className="dg-heat-dia">{i === n - 1 ? ultimo : i % 2 === (n - 1) % 2 ? diaCurto(d).slice(0, 2) : ""}</span>)}
       </div>
       <div className="dg-heat-legenda"><span>menos</span>{[0.14, 0.35, 0.57, 0.78, 1].map((a) => <i key={a} style={{ "--a": a } as React.CSSProperties} />)}<span>mais</span></div>
       {dica.el}
@@ -160,6 +161,7 @@ export function Diagnostics({ go }: { go: (r: RouteId) => void }) {
   const [atualizando, setAtualizando] = useState<string | null>(null);
   const [tema, setTema] = useState<string | null>(null);
   const [hoje, setHoje] = useState(() => diaLocal(new Date()));
+  const [diaSel, setDiaSel] = useState<string | null>(null); // dia clicado no gráfico; null = hoje
   const [jira, setJira] = useState<Record<string, { carregando: boolean; erro?: string; issues?: JiraIssueResumo[]; urlBusca?: string }>>({});
 
   useEffect(() => {
@@ -213,7 +215,15 @@ export function Diagnostics({ go }: { go: (r: RouteId) => void }) {
     }));
     return classificar(juntarCasos(daBase, analisados));
   }, [base, analisados]);
-  const p = useMemo(() => painelRecorrencias(casos, hoje, 30), [casos, hoje]);
+  // O gráfico de colunas fica sempre nos 30 dias até hoje; o resto do painel mostra o dia escolhido como se fosse hoje.
+  const dia = diaSel && diaSel < hoje ? diaSel : hoje;
+  const ehHoje = dia === hoje;
+  const noDia = ehHoje ? "hoje" : `em ${diaCurto(dia)}`;
+  const pHoje = useMemo(() => painelRecorrencias(casos, hoje, 30), [casos, hoje]);
+  const p = useMemo(() => (ehHoje ? pHoje : painelRecorrencias(casos, dia, 30)), [casos, dia, ehHoje, pHoje]);
+  const ate7 = ehHoje ? "7 dias" : `até ${diaCurto(dia)}`;
+  const mudarDia = (d: string | null) => setDiaSel(d && d < hoje ? d : null);
+  const andar = (n: number) => { const i = pHoje.janela.indexOf(dia) + n; if (i >= 0 && i < pHoje.janela.length) mudarDia(pHoje.janela[i]); };
 
   const temasHoje = p.temas.filter((t) => t.hoje > 0);
   const lider = temasHoje[0];
@@ -232,10 +242,10 @@ export function Diagnostics({ go }: { go: (r: RouteId) => void }) {
     if (!temaAtivo) return "";
     const def = TEMAS.find((t) => t.id === temaAtivo.id);
     const canais = new Map<string, number>();
-    casos.filter((c) => c.tema === temaAtivo.id && c.dia === hoje && c.canal).forEach((c) => canais.set(c.canal, (canais.get(c.canal) ?? 0) + 1));
+    casos.filter((c) => c.tema === temaAtivo.id && c.dia === dia && c.canal).forEach((c) => canais.set(c.canal, (canais.get(c.canal) ?? 0) + 1));
     const canal = [...canais.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
     return [def?.termos ?? temaAtivo.nome, canal].filter(Boolean).join(" ");
-  }, [temaAtivo, casos, hoje]);
+  }, [temaAtivo, casos, dia]);
   useEffect(() => {
     if (!jiraOk || !termosTema || jira[termosTema]) return;
     setJira((j) => ({ ...j, [termosTema]: { carregando: true } }));
@@ -289,24 +299,34 @@ export function Diagnostics({ go }: { go: (r: RouteId) => void }) {
         )}
       </div>
 
+      {!ehHoje && (
+        <div className="dg-dia" role="status">
+          <span>Mostrando <b>{diaSemana(dia)}</b> como se fosse hoje.</span>
+          <span className="spacer" />
+          <button className="btn sm ghost" onClick={() => andar(-1)} disabled={pHoje.janela.indexOf(dia) <= 0}><LuChevronLeft />Dia anterior</button>
+          <button className="btn sm ghost" onClick={() => andar(1)}>Próximo dia<LuChevronRight /></button>
+          <button className="btn sm" onClick={() => mudarDia(null)}>Voltar para hoje</button>
+        </div>
+      )}
+
       {/* Números do dia */}
-      <div className="dg-kpis">
+      <div className="dg-kpis" key={dia}>
         <div className="dg-kpi">
-          <span className="label">Casos hoje</span>
+          <span className="label">Casos {noDia}</span>
           <strong className="dg-num">{fmt(p.hoje)}</strong>
           <Variacao atual={p.hoje} antes={media7} sufixo="vs média 7 dias" />
         </div>
         <div className="dg-kpi">
-          <span className="label">Tema que mais chegou hoje</span>
+          <span className="label">Tema que mais chegou {noDia}</span>
           {lider ? (
             <>
               <strong className="dg-num dg-num-txt">{lider.nome}</strong>
-              <span className="small"><b>{fmt(lider.hoje)}</b> {lider.hoje === 1 ? "caso" : "casos"} hoje · média {fmt(lider.mediaDia, 1)}/dia</span>
+              <span className="small"><b>{fmt(lider.hoje)}</b> {lider.hoje === 1 ? "caso" : "casos"} {noDia} · média {fmt(lider.mediaDia, 1)}/dia</span>
             </>
-          ) : <><strong className="dg-num dg-num-txt muted">—</strong><span className="muted small">nenhum caso hoje ainda</span></>}
+          ) : <><strong className="dg-num dg-num-txt muted">—</strong><span className="muted small">{ehHoje ? "nenhum caso hoje ainda" : "nenhum caso neste dia"}</span></>}
         </div>
         <div className="dg-kpi">
-          <span className="label">Últimos 7 dias</span>
+          <span className="label">{ehHoje ? "Últimos 7 dias" : `7 dias até ${diaCurto(dia)}`}</span>
           <div className="row" style={{ alignItems: "flex-end", flexWrap: "nowrap" }}>
             <strong className="dg-num">{fmt(p.semana)}</strong>
             <Faisca valores={p.porDia.slice(-14)} />
@@ -314,7 +334,7 @@ export function Diagnostics({ go }: { go: (r: RouteId) => void }) {
           <Variacao atual={p.semana} antes={p.semanaAnterior} sufixo="vs 7 dias antes" />
         </div>
         <div className={`dg-kpi${picos.length ? " alerta" : ""}`}>
-          <span className="label">Temas em alta hoje</span>
+          <span className="label">Temas em alta {noDia}</span>
           <strong className="dg-num">{fmt(picos.length)}</strong>
           <span className="small">{picos.length ? picos.slice(0, 2).map((t) => t.nome).join(" · ") : <span className="muted">nada fora do normal</span>}</span>
         </div>
@@ -322,10 +342,10 @@ export function Diagnostics({ go }: { go: (r: RouteId) => void }) {
 
       <div className="dg-grid-main">
         <section className="card">
-          <div className="row"><h2>Hoje, por tema</h2><span className="spacer" /><span className="muted small">clique para ver os casos e o Jira</span></div>
-          <p className="card-sub">Casos do mesmo tema que chegaram hoje. “Em alta” = pelo menos 3 e o dobro da média diária.</p>
+          <div className="row"><h2>{ehHoje ? "Hoje" : diaSemana(dia)}, por tema</h2><span className="spacer" /><span className="muted small">clique para ver os casos e o Jira</span></div>
+          <p className="card-sub">Casos do mesmo tema que chegaram {noDia}. “Em alta” = pelo menos 3 e o dobro da média diária.</p>
           <div style={{ marginTop: 18 }}>
-            <Barras ativo={temaAtivo?.id} onClick={setTema} vazio="Nenhum caso aberto hoje até agora."
+            <Barras ativo={temaAtivo?.id} onClick={setTema} vazio={ehHoje ? "Nenhum caso aberto hoje até agora." : "Nenhum caso aberto neste dia."}
               itens={temasHoje.map((t) => ({
                 id: t.id, nome: t.nome, n: t.hoje,
                 marca: t.pico ? <span className="badge amber"><LuFlame />em alta</span> : undefined,
@@ -335,8 +355,8 @@ export function Diagnostics({ go }: { go: (r: RouteId) => void }) {
         </section>
         <section className="card">
           <div className="row"><h2>Casos por dia</h2><span className="spacer" /><span className="muted small mono">30 dias</span></div>
-          <p className="card-sub">Média de {fmt(p.mediaDia, 1)} por dia antes de hoje{p.semData ? ` · ${fmt(p.semData)} casos sem data de abertura ficaram de fora` : ""}.</p>
-          <div style={{ marginTop: 18 }}><Colunas dias={p.janela} valores={p.porDia} altura={300} /></div>
+          <p className="card-sub">Média de {fmt(pHoje.mediaDia, 1)} por dia antes de hoje. Clique num dia para ver o painel dele{pHoje.semData ? ` · ${fmt(pHoje.semData)} casos sem data de abertura ficaram de fora` : ""}.</p>
+          <div style={{ marginTop: 18 }}><Colunas dias={pHoje.janela} valores={pHoje.porDia} altura={300} sel={ehHoje ? undefined : dia} onSel={(d) => mudarDia(d === dia ? null : d)} /></div>
         </section>
       </div>
 
@@ -348,7 +368,7 @@ export function Diagnostics({ go }: { go: (r: RouteId) => void }) {
               <h2 className="dg-detalhe-titulo">{temaAtivo.nome}</h2>
             </div>
             <span className="spacer" />
-            <div className="dg-mini"><b>{fmt(temaAtivo.hoje)}</b><span>hoje</span></div>
+            <div className="dg-mini"><b>{fmt(temaAtivo.hoje)}</b><span>{ehHoje ? "hoje" : diaCurto(dia)}</span></div>
             <div className="dg-mini"><b>{fmt(temaAtivo.porDia.slice(-7).reduce((s, n) => s + n, 0))}</b><span>7 dias</span></div>
             <div className="dg-mini"><b>{fmt(temaAtivo.periodo)}</b><span>30 dias</span></div>
           </div>
@@ -388,21 +408,37 @@ export function Diagnostics({ go }: { go: (r: RouteId) => void }) {
         </section>
       )}
 
+      {p.casosHoje.length > 0 && (
+        <section className="card dg-dia-casos" key={`casos-${dia}`}>
+          <div className="row"><h2>Todos os casos {ehHoje ? "de hoje" : `de ${diaSemana(dia)}`}</h2><span className="spacer" /><span className="muted small mono">{fmt(p.casosHoje.length)}</span></div>
+          <div className="dg-casos dg-casos-rolagem">
+            {[...p.casosHoje].sort((a, b) => a.temaNome.localeCompare(b.temaNome) || a.numero.localeCompare(b.numero)).map((c) => (
+              <a key={`${c.origem}-${c.numero || c.assunto}`} className="dg-caso" href={linkCaso(c)} target="_blank" rel="noreferrer">
+                <span className="mono dg-caso-num">{c.numero || "—"}</span>
+                <span className="dg-caso-txt"><b>{c.assunto || "(sem assunto)"}</b><small>{[c.temaNome, c.conta, c.canal].filter(Boolean).join(" · ")}</small></span>
+                {c.origem === "analise" && <span className="badge blue">analisado</span>}
+                {c.status && <span className={`badge ${corStatus(c.status)}`}>{c.status}</span>}
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+
       <div className="dg-grid-3">
         <section className="card">
-          <div className="row"><h2>Recorrência por tema</h2><span className="spacer" /><span className="muted small mono">14 dias</span></div>
+          <div className="row"><h2>Recorrência por tema</h2><span className="spacer" /><span className="muted small mono">{ehHoje ? "14 dias" : `14 dias até ${diaCurto(dia)}`}</span></div>
           <p className="card-sub">Cada quadrado é um dia. Passe o mouse para ver quantos casos.</p>
-          <div style={{ marginTop: 18 }}><MapaCalor temas={p.temas} dias={p.janela.slice(-14)} /></div>
+          <div style={{ marginTop: 18 }}><MapaCalor temas={p.temas} dias={p.janela.slice(-14)} ultimo={ehHoje ? "hoje" : diaCurto(dia)} /></div>
         </section>
         <section className="card">
-          <div className="row"><h2>Canais</h2><span className="spacer" /><span className="muted small mono">7 dias</span></div>
+          <div className="row"><h2>Canais</h2><span className="spacer" /><span className="muted small mono">{ate7}</span></div>
           <p className="card-sub">Marketplace citado no assunto ou na descrição.</p>
           <div style={{ marginTop: 18 }}>
             <Barras vazio="Nenhum canal citado nos casos da semana." itens={p.canaisSemana.slice(0, 6).map((c) => ({ id: c.nome, nome: c.nome, n: c.n }))} />
           </div>
         </section>
         <section className="card">
-          <div className="row"><h2>Sellers que voltaram</h2><span className="spacer" /><span className="muted small mono">7 dias</span></div>
+          <div className="row"><h2>Sellers que voltaram</h2><span className="spacer" /><span className="muted small mono">{ate7}</span></div>
           <p className="card-sub">Contas com 2 ou mais casos na semana.</p>
           <div style={{ marginTop: 18 }}>
             <Barras vazio="Nenhuma conta abriu mais de um caso na semana." itens={p.contasSemana.slice(0, 6).map((c) => ({ id: c.nome, nome: c.nome, n: c.n }))} />

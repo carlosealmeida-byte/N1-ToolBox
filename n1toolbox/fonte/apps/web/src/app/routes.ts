@@ -1,11 +1,11 @@
 import type { IconType } from "react-icons";
 import {
   LuHouse, LuMessagesSquare, LuShieldCheck, LuBookOpen, LuZap, LuChartColumn, LuSettings,
-  LuListOrdered, LuFileSpreadsheet, LuMessageSquareText, LuRefreshCw, LuDatabase,
+  LuListOrdered, LuFileSpreadsheet, LuMessageSquareText, LuRefreshCw, LuDatabase, LuActivity,
 } from "react-icons/lu";
 
 export type RouteId =
-  | "dashboard" | "orders" | "queries" | "analysis" | "n2" | "knowledge" | "tools" | "diagnostics" | "settings"
+  | "dashboard" | "orders" | "queries" | "analysis" | "n2" | "knowledge" | "tools" | "diagnostics" | "status" | "settings"
   | "tools/orders" | "tools/sheets" | "tools/templates";
 
 export interface ModuleDef {
@@ -26,6 +26,7 @@ export const MODULES: ModuleDef[] = [
   { id: "knowledge", tone: "purple", label: "Base de Conhecimento", description: "Pesquise soluções, procedimentos e artigos validados pelo time.", icon: LuBookOpen },
   { id: "tools", tone: "cyan", label: "Ferramentas Rápidas", description: "Formatador de pedidos, validador de planilhas e templates de mensagens.", icon: LuZap },
   { id: "diagnostics", tone: "blue", label: "Diagnóstico e Recorrências", description: "Painel com os casos do dia e os temas que mais se repetem, com os bugs do Jira de cada tema.", icon: LuChartColumn },
+  { id: "status", tone: "green", label: "Status da Plugg.to", description: "Estado dos serviços e incidentes da página oficial de status, sem abrir o navegador.", icon: LuActivity },
   { id: "settings", label: "Configurações", description: "Integrações, extensão e preferências.", icon: LuSettings },
 ];
 
