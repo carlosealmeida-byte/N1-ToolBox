@@ -64,7 +64,10 @@ html, body, #root { height: 100%; margin: 0; }
 body { font-family: var(--font); color: var(--text); background: var(--bg); font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-feature-settings: "ss01", "cv11"; }
 button, input, textarea, select { font: inherit; color: inherit; }
 h1, h2, h3, h4, p { margin: 0; }
-a { color: var(--accent-strong); text-underline-offset: 3px; }
+a { color: var(--accent-strong); text-decoration: none; background: linear-gradient(currentColor, currentColor) 0 100% / 100% 1px no-repeat; transition: background-size 0.4s var(--ease); }
+a:hover { background-size: 0 1px; background-position: 100% 100%; }
+a.btn { background: var(--surface); }
+.gallery a, a:has(> img) { background: none; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 ::placeholder { color: var(--placeholder); }
 ::selection { background: var(--text); color: var(--bg); }
@@ -80,7 +83,8 @@ a { color: var(--accent-strong); text-underline-offset: 3px; }
 .brand-mark { width: 32px; height: 32px; flex: none; display: block; border-radius: 8px; box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(0, 0, 0, 0.12); }
 .brand-name { font-weight: 600; font-size: 15px; letter-spacing: -0.02em; line-height: 1.1; }
 .brand-sub { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-top: 3px; }
-.top-search { position: relative; flex: 1; max-width: 560px; }
+.top-search { position: relative; flex: 1; max-width: 520px; transition: max-width 0.5s var(--ease); }
+.top-search:focus-within { max-width: 640px; }
 .top-search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--muted); }
 .top-search input { width: 100%; height: 38px; padding: 0 16px 0 40px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); outline: none; font-size: 13.5px; transition: border-color 0.2s, box-shadow 0.2s; }
 .top-search input::placeholder { color: var(--placeholder); }
@@ -99,12 +103,14 @@ a { color: var(--accent-strong); text-underline-offset: 3px; }
 .shell { flex: 1; display: grid; grid-template-columns: 248px minmax(0, 1fr); }
 .sidebar { border-right: 1px solid var(--border); padding: 24px 14px 18px; display: flex; flex-direction: column; gap: 20px; position: sticky; top: 64px; height: calc(100vh - 64px); overflow: auto; }
 .sidebar::before { content: "Menu"; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 0 12px; margin-bottom: -10px; }
-.nav { display: flex; flex-direction: column; gap: 1px; }
-.nav-item { position: relative; display: flex; align-items: center; gap: 11px; padding: 9px 12px; border-radius: 10px; border: 0; background: none; cursor: pointer; text-align: left; color: var(--text-2); font-size: 13.5px; letter-spacing: -0.005em; transition: background 0.15s, color 0.15s; }
+.nav { position: relative; display: flex; flex-direction: column; gap: 1px; }
+.nav-ind { position: absolute; left: 0; right: 0; top: 0; border-radius: 10px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border), 0 1px 2px rgba(0, 0, 0, 0.04); transition: top 0.45s var(--ease), height 0.45s var(--ease), opacity 0.2s; pointer-events: none; }
+.nav-item { position: relative; z-index: 1; display: flex; align-items: center; gap: 11px; padding: 9px 12px; border-radius: 10px; border: 0; background: none; cursor: pointer; text-align: left; color: var(--text-2); font-size: 13.5px; letter-spacing: -0.005em; transition: background 0.15s, color 0.15s; }
 .nav-item svg { width: 16px; height: 16px; flex: none; color: var(--muted); stroke-width: 1.75; transition: color 0.15s; }
 .nav-item:hover { color: var(--text); background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
 .nav-item:hover svg { color: var(--text); }
-.nav-item.active { background: var(--surface); color: var(--text); font-weight: 500; box-shadow: inset 0 0 0 1px var(--border); }
+.nav-item.active { color: var(--text); font-weight: 500; }
+.nav-item.active:hover { background: none; }
 .nav-item.active svg { color: var(--text); }
 .nav-item.active::after { content: ""; margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
 .sidebar-foot { margin-top: auto; padding: 14px 12px 0; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); line-height: 1.5; }
@@ -114,7 +120,7 @@ a { color: var(--accent-strong); text-underline-offset: 3px; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--success) 0%, transparent); } }
 
 .main { position: relative; min-width: 0; }
-.content { position: relative; z-index: 1; padding: 48px 56px 72px; max-width: 1280px; width: 100%; animation: rise 0.6s var(--ease) both; }
+.content { position: relative; z-index: 1; padding: 48px 56px 72px; max-width: 1280px; width: 100%; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
 /* Página ---------------------------------------------------------------- */
@@ -162,7 +168,9 @@ a { color: var(--accent-strong); text-underline-offset: 3px; }
 .btn svg { width: 15px; height: 15px; }
 .btn:hover { background: var(--surface-2); border-color: var(--text-2); }
 .btn:active:not(:disabled) { transform: scale(0.98); }
-.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.btn.primary { position: relative; overflow: hidden; background: var(--accent); color: #fff; border-color: var(--accent); }
+.btn.primary::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.28) 50%, transparent 65%); transform: translateX(-120%); transition: transform 0.7s var(--ease); pointer-events: none; }
+.btn.primary:hover:not(:disabled)::after { transform: translateX(120%); }
 .btn.primary:hover { background: var(--accent-strong); border-color: var(--accent-strong); }
 .btn.ghost { border-color: transparent; background: none; }
 .btn.ghost:hover { background: var(--surface-2); }
@@ -401,6 +409,24 @@ body::after { content: ""; position: fixed; inset: 0; z-index: 100; pointer-even
 .soon:hover { border-color: var(--text-2); color: var(--text-2); }
 .soon svg { width: 17px; height: 17px; flex: none; }
 .soon strong { color: var(--text); font-weight: 500; }
+
+/* Motion: entrada em cascata, letras, relógio e troca de tema ----------------------- */
+.content > * { animation: rise 0.7s var(--ease) both; }
+.content > :nth-child(2) { animation-delay: 70ms; } .content > :nth-child(3) { animation-delay: 140ms; }
+.content > :nth-child(4) { animation-delay: 210ms; } .content > :nth-child(n+5) { animation-delay: 280ms; }
+.mods > .mod { animation: rise 0.8s var(--ease) both; }
+.mods > .mod:nth-child(2) { animation-delay: 80ms; } .mods > .mod:nth-child(3) { animation-delay: 160ms; }
+.mods > .mod:nth-child(4) { animation-delay: 240ms; } .mods > .mod:nth-child(5) { animation-delay: 320ms; } .mods > .mod:nth-child(6) { animation-delay: 400ms; }
+.mod .pv { transition: transform 0.6s var(--ease); }
+.mod:hover .pv { transform: scale(1.015); }
+.ltr { display: inline-block; animation: ltr 0.8s var(--ease) both; animation-delay: calc(var(--i, 0) * 28ms + 120ms); }
+@keyframes ltr { from { opacity: 0; filter: blur(10px); transform: translateY(0.25em); } }
+.top-clock .clk { display: inline-flex; overflow: hidden; }
+.top-clock b { display: inline-block; font-weight: 400; animation: roll 0.5s var(--ease) both; }
+@keyframes roll { from { opacity: 0; transform: translateY(70%); filter: blur(2px); } }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { animation: revela 0.7s var(--ease); }
+@keyframes revela { from { clip-path: circle(0 at var(--vx, 100%) var(--vy, 0)); } to { clip-path: circle(150vmax at var(--vx, 100%) var(--vy, 0)); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

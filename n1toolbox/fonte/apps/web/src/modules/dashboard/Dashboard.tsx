@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { LuArrowUpRight, LuClock } from "react-icons/lu";
+import { Letters } from "../../components/ui";
 import { ALL_ROUTES, MODULES, TOOLS, type RouteId } from "../../app/routes";
 
 function greeting() {
@@ -64,7 +65,9 @@ export function Dashboard({ go, name, recent }: { go: (r: RouteId) => void; name
       <div className="dash-head">
         <div>
           <div className="dash-meta">{today()}</div>
-          <h1>{greeting()}{first ? <>, <em>{first}</em></> : null}.</h1>
+          <h1 aria-label={`${greeting()}${first ? `, ${first}` : ""}.`}>
+            <span aria-hidden="true"><Letters text={greeting() + (first ? ", " : "")} />{first && <em><Letters text={first} start={greeting().length + 2} /></em>}<Letters text="." start={greeting().length + (first ? first.length + 2 : 0)} /></span>
+          </h1>
           <div className="recent">
             <span className="recent-label">{vistos.length ? "Abertos por último" : "Atalhos"}</span>
             {atalhos.map((t) => (

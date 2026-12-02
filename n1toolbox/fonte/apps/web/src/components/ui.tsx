@@ -83,7 +83,14 @@ export function useNow(intervalMs = 15000) {
 
 export function Clock() {
   const now = useNow();
-  return <span className="top-clock" title="Horário local"><i />{now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>;
+  const hora = now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  // cada dígito que muda entra rolando de baixo (a key muda junto com o dígito)
+  return <span className="top-clock" title="Horário local"><i /><span className="clk">{[...hora].map((c, i) => <b key={`${i}-${c}`}>{c}</b>)}</span></span>;
+}
+
+/** Texto que aparece letra por letra, saindo do desfoque. */
+export function Letters({ text, start = 0 }: { text: string; start?: number }) {
+  return <>{[...text].map((c, i) => <span key={i} className="ltr" style={{ ["--i" as string]: start + i }}>{c === " " ? "\u00a0" : c}</span>)}</>;
 }
 
 /** Título que sobe palavra por palavra. */
