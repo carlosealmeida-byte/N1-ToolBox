@@ -221,6 +221,36 @@ acoes.sfBuscar = async function ({ termos, base, ignorar, max = 5 }) {
   }
 };
 
+// Base de casos: baixa a exportação (CSV) de um relatório que o próprio analista criou no Salesforce.
+// Requisição de fundo com a sessão do navegador: não abre aba nem janela e não altera nada no Salesforce.
+acoes.sfRelatorio = async function ({ base, relatorio }) {
+  let raiz;
+  try { raiz = new URL(base); } catch { throw new Error("Endereço do Salesforce inválido (Configurações > Integrações)."); }
+  const classico = raiz.hostname.replace(/\.lightning\.force\.com$/, ".my.salesforce.com");
+  if (!/\.my\.salesforce\.com$/.test(classico)) throw new Error("Endereço do Salesforce inválido (Configurações > Integrações).");
+  if (!/^00O[a-zA-Z0-9]{12}([a-zA-Z0-9]{3})?$/.test(relatorio || "")) throw new Error("Link do relatório inválido (Configurações > Base de casos).");
+  const urls = [`https://${classico}/${relatorio}?isdtp=p1&export=1&enc=UTF-8&xf=csv`, `https://${classico}/${relatorio}?export=1&enc=UTF-8&xf=csv`];
+  for (const url of urls) {
+    const inicio = Date.now();
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 60000);
+    let r;
+    try {
+      r = await fetch(url, { credentials: "include", signal: ctrl.signal, cache: "no-store" });
+    } catch (e) {
+      registrar("sf relatório: falha de rede", e.name);
+      throw new Error(e.name === "AbortError" ? "O Salesforce demorou mais de 60 s para exportar o relatório." : "Sem conexão com o Salesforce.");
+    } finally {
+      clearTimeout(t);
+    }
+    const tipo = (r.headers.get("content-type") || "").split(";")[0];
+    const texto = await r.text();
+    registrar("sf relatório:", r.status, tipo, `${Math.round(texto.length / 1024)}KB`, r.redirected ? `redirecionado p/ ${new URL(r.url).pathname}` : "", `${Date.now() - inicio}ms`);
+    if (r.ok && !/html/.test(tipo) && !/^\s*</.test(texto)) return { csv: texto, bytes: texto.length };
+  }
+  throw new Error("O Salesforce não entregou o CSV do relatório. Abra o Salesforce neste navegador (logado) e confira se você pode exportar esse relatório.");
+};
+
 acoes.diagnostico = async function () {
   const perm = await chrome.permissions.getAll().catch(() => ({}));
   return { versao: VERSAO, navegador: navigator.userAgent, hosts: perm.origins || [], log: [...LOG] };

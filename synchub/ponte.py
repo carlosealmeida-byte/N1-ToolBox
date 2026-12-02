@@ -39,6 +39,8 @@ VERSAO_API = "2"
 PAGINA_N1 = os.path.join(RAIZ, "n1toolbox", "index.html")
 TAMANHO_MAXIMO_CORPO = 20_000
 TAMANHO_MAXIMO_CASO = 400_000  # chamado com comentários, enviado pela extensão
+TAMANHO_MAXIMO_RESPOSTA = 30_000_000  # resposta da extensão (issue do Jira com comentários, relatório do Salesforce)
+TAMANHO_MAXIMO_BASE = 30_000_000  # base de casos do Salesforce (relatório já lido pela janela)
 # ID fixo da extensão do N1 Toolbox (vem da "key" do extensao/manifest.json).
 ID_EXTENSAO = os.environ.get("N1_ID_EXTENSAO", "bnofflgpaapkcdklhdbncoaeohalgmld")
 ORIGEM_EXTENSAO = f"chrome-extension://{ID_EXTENSAO}"
@@ -232,6 +234,8 @@ class Ponte(BaseHTTPRequestHandler):
         consulta = parse_qs(urlparse(self.path).query)
         if caminho == "/api/extensao/status":
             return self._json(200, canal.status())
+        if caminho == "/api/sf/base":
+            return self._json(200, ler_base_casos())
         if caminho == "/api/jira/status":
             return self._json(200, {"token": jira_direto.tem_token()})
         if caminho == "/api/caso":
@@ -264,11 +268,12 @@ class Ponte(BaseHTTPRequestHandler):
             return
         caminho = urlparse(self.path).path
         if caminho not in ("/api/integrar", "/api/consultar", "/api/extensao/pedir", "/api/extensao/instalar", "/api/janela/abrir",
-                           "/api/app/atualizar", "/api/jira/token") \
+                           "/api/app/atualizar", "/api/jira/token", "/api/sf/base") \
                 and ("POST", caminho) not in ROTAS_DA_EXTENSAO:
             return self._json(404, {"erro": "Rota não encontrada."})
         try:
-            dados = self._ler_json(TAMANHO_MAXIMO_CASO if caminho == "/api/extensao/caso" else TAMANHO_MAXIMO_CORPO)
+            dados = self._ler_json({"/api/extensao/caso": TAMANHO_MAXIMO_CASO, "/api/extensao/resposta": TAMANHO_MAXIMO_RESPOSTA,
+                                    "/api/sf/base": TAMANHO_MAXIMO_BASE}.get(caminho, TAMANHO_MAXIMO_CORPO))
         except ValueError as erro:
             return self._json(400, {"erro": str(erro)})
         if caminho == "/api/app/atualizar":
@@ -282,6 +287,8 @@ class Ponte(BaseHTTPRequestHandler):
             return self._json(200, {"ok": True})
         if caminho == "/api/jira/token":
             return self._json(*jira_token(dados))
+        if caminho == "/api/sf/base":
+            return self._json(*salvar_base_casos(dados))
         if caminho.startswith("/api/extensao/") or caminho == "/api/janela/abrir":
             return self._json(*self._canal_post(caminho, dados))
         if caminho == "/api/consultar":
@@ -317,6 +324,36 @@ class Ponte(BaseHTTPRequestHandler):
             return 200, {"ok": True}
         except ValueError as erro:
             return 400, {"erro": str(erro)}
+
+
+def arquivo_base_casos():
+    """Base de casos do Salesforce: fica só neste computador (perfil do usuário), nunca no repositório."""
+    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    pasta = os.path.join(base, "N1Toolbox")
+    os.makedirs(pasta, exist_ok=True)
+    return os.path.join(pasta, "casos-salesforce.json")
+
+
+def ler_base_casos():
+    try:
+        with open(arquivo_base_casos(), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {"casos": [], "atualizadoEm": None}
+
+
+def salvar_base_casos(dados):
+    casos = dados.get("casos")
+    if not isinstance(casos, list) or not all(isinstance(c, dict) for c in casos):
+        return 400, {"erro": "Base de casos inválida."}
+    conteudo = {"casos": casos, "atualizadoEm": str(dados.get("atualizadoEm") or "")[:40],
+                "relatorio": str(dados.get("relatorio") or "")[:20], "colunas": [str(c)[:80] for c in dados.get("colunas") or []][:60]}
+    caminho = arquivo_base_casos()
+    temporario = caminho + ".tmp"
+    with open(temporario, "w", encoding="utf-8") as f:
+        json.dump(conteudo, f, ensure_ascii=False)
+    os.replace(temporario, caminho)
+    return 200, {"ok": True, "total": len(casos)}
 
 
 def jira_token(dados):
