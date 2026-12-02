@@ -212,7 +212,8 @@ class Ponte(BaseHTTPRequestHandler):
             except OSError:
                 pass
             return self._json(200, {"app": "synchub", "versao": __version__, "api": VERSAO_API, "maxPedidos": MAX_PEDIDOS,
-                                    "versaoInstalada": instalada, "extensao": versao_extensao()})
+                                    "versaoInstalada": instalada, "extensao": versao_extensao(),
+                                    "versaoApp": versao_app()})
         if caminho == "/api/rotas":
             try:
                 return self._json(200, {"rotas": carregar_rotas(), "campos": CAMPOS_ID})
@@ -321,6 +322,15 @@ def criar_servidor(porta=PORTA):
 # ---------- Extensão do navegador ----------
 
 PASTA_EXTENSAO = os.path.join(RAIZ, "extensao")
+
+
+def versao_app():
+    """Número da versão do aplicativo instalado (gerado no build); "dev" fora do .exe."""
+    try:
+        from ._versao_app import VERSAO_APP
+        return VERSAO_APP
+    except ImportError:
+        return "dev"
 
 
 def versao_extensao():
