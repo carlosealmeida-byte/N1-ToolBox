@@ -94,7 +94,7 @@ export const detalheJira = (key: string) => pedir<JiraIssueDetalhe>("jiraIssue",
 
 export interface CasoParecido {
   id: string; numero: string; url: string; assunto: string; status: string; descricao: string;
-  solucao: string[]; comentarios: string[]; resultado: string;
+  solucao: string[]; comentarios: string[]; resultado: string; responsavel?: string;
 }
 export interface BuscaCasos { casos: CasoParecido[]; lidos: number; outrasUnidades: number; encontrados?: number }
 /** Casos parecidos no Salesforce (só Unidade de Negócio PLUGG.TO), lidos pela extensão com a sessão do analista. */
@@ -103,7 +103,10 @@ export const buscarCasosSalesforce = (termos: string, base: string, ignorar?: st
 
 /** Abre um caso parecido (minimizado) e lê campos de solução e o feed (e-mails/comentários). Só leitura. */
 export const lerCasoSalesforce = (base: string, id: string, numero: string, assunto = "") =>
-  pedir<{ id: string; numero: string; url: string; assunto: string; status: string; solucao: string[]; comentarios: string[] }>("sfCaso", { base, id, numero, assunto }, 100_000);
+  pedir<{ id: string; numero: string; url: string; assunto: string; status: string; solucao: string[]; comentarios: string[]; responsavel?: string; feed?: { autor: string; data: string; corpo: string }[]; feedBlocos?: number }>("sfCaso", { base, id, numero, assunto }, 100_000);
+
+/** Coloca o texto no corpo do e-mail (Feed → Email) do chamado aberto no navegador. Não envia nada. */
+export const inserirEmailSalesforce = (caso: string, texto: string) => pedir<{ ok: boolean }>("sfInserirEmail", { caso, texto }, 25_000);
 
 /** Relatório sem a coluna ID do caso: a extensão acha o ID pela busca (número ou assunto) para abrir o caso certo. */
 export const idCasoSalesforce = (base: string, numero: string, assunto: string) =>

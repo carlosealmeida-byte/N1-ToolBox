@@ -8,7 +8,7 @@ import { searchKb, type KbArticle } from "./knowledge";
 
 export interface CasoBase {
   id: string; numero: string; assunto: string; descricao: string; status: string; unidade: string;
-  conta: string; abertura: string; fechamento: string; solucao: string[];
+  conta: string; abertura: string; fechamento: string; responsavel: string; solucao: string[];
 }
 
 const COLUNAS: Record<Exclude<keyof CasoBase, "solucao">, RegExp> = {
@@ -21,6 +21,7 @@ const COLUNAS: Record<Exclude<keyof CasoBase, "solucao">, RegExp> = {
   conta: /nome da conta|^conta|account name/,
   abertura: /abert|cria[cç][aã]o|criad|opened|created/,
   fechamento: /fecha|encerr|closed/,
+  responsavel: /propriet[aá]rio|owner|respons[aá]vel|^analista/,
 };
 const SOLUCAO = /solu[cç][aã]o|resolu[cç][aã]o|causa|resposta|coment[aá]rio|parecer|conclus/;
 
@@ -64,7 +65,7 @@ export function lerRelatorioLinhas(linhas: string[][], unidadeEsperada = "PLUGG.
     const id = pegar(r, "id") || (r.find((c) => /^500[a-zA-Z0-9]{12}([a-zA-Z0-9]{3})?$/.test(c.trim())) ?? "").trim();
     casos.push({
       id, numero, assunto, descricao: pegar(r, "descricao").slice(0, 4000), status: pegar(r, "status"), unidade,
-      conta: pegar(r, "conta"), abertura: pegar(r, "abertura"), fechamento: pegar(r, "fechamento"),
+      conta: pegar(r, "conta"), abertura: pegar(r, "abertura"), fechamento: pegar(r, "fechamento"), responsavel: pegar(r, "responsavel"),
       solucao: solucoes.map((i) => [headers[i].trim(), (r[i] ?? "").trim()] as const).filter(([, v]) => v).map(([k, v]) => `${k}: ${v.slice(0, 3000)}`),
     });
   }

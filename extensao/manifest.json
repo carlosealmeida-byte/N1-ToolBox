@@ -24,6 +24,7 @@
   ],
   "host_permissions": [
     "http://127.0.0.1:47615/*",
+    "https://*.force.com/*",
     "https://*.lightning.force.com/*",
     "https://*.my.salesforce.com/*",
     "https://jira.linx.com.br/*"

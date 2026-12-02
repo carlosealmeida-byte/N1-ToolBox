@@ -60,17 +60,20 @@ function itemDoFeed(texto) {
   if (!corpo || SISTEMA.test(autor) || (corpo.length < 200 && EVENTO.test(corpo.replace(/\n/g, " ")))) return null;
   return { autor, data, corpo };
 }
-function comentarios() {
+let blocosDoFeed = 0;
+function feed() {
   const sel = "article.cuf-feedElement, li.slds-feed__item, .forceChatterFeedItem, .forceChatterEmailMessage";
   let blocos = deepAll(document, sel);
   if (!blocos.length) blocos = deepAll(document, ".cuf-feedItem, .cuf-feedBodyText, .feeditemtext, .forceChatterFeedItemBody, .emailMessageBody");
+  blocosDoFeed = blocos.length;
   const itens = blocos.map((el) => itemDoFeed(el.innerText || el.textContent)).filter(Boolean)
-    .map((x) => `${[x.autor, x.data].filter(Boolean).join(" · ")}${x.autor || x.data ? "\n" : ""}${x.corpo}`.slice(0, 6000));
-  // Itens aninhados aparecem mais de uma vez: fica só o texto mais completo, na ordem do feed.
+    .map((x) => ({ ...x, corpo: x.corpo.slice(0, 8000) }));
+  // Itens aninhados aparecem mais de uma vez: fica só o mais completo, na ordem do feed.
   const unicos = [];
-  for (const t of [...itens].sort((a, b) => b.length - a.length)) if (!unicos.some((u) => u.includes(t))) unicos.push(t);
+  for (const x of [...itens].sort((a, b) => b.corpo.length - a.corpo.length)) if (!unicos.some((u) => u.corpo.includes(x.corpo))) unicos.push(x);
   return unicos.sort((a, b) => itens.indexOf(a) - itens.indexOf(b)).slice(0, 30);
 }
+const comoTexto = (x) => `${[x.autor, x.data].filter(Boolean).join(" · ")}${x.autor || x.data ? "\n" : ""}${x.corpo}`;
 
 function pegar(mapa, nomes) {
   for (const n of nomes) { const k = Object.keys(mapa).find((x) => x.toLowerCase() === n.toLowerCase()); if (k) return mapa[k]; }
@@ -91,6 +94,7 @@ function chamadoAtual() {
   const id = idDoChamado();
   if (!id) return null;
   const mapa = campos();
+  const itensFeed = feed();
   const titulo = document.title || "";
   const numero = pegar(mapa, ["Número do caso", "Número do Caso", "Case Number"]) || (titulo.match(/\b\d{5,10}\b/) || [])[0] || "";
   return {
@@ -101,8 +105,11 @@ function chamadoAtual() {
     prioridade: pegar(mapa, ["Prioridade", "Priority"]),
     conta: pegar(mapa, ["Nome da conta", "Conta", "Account Name"]),
     unidadeNegocio: pegar(mapa, ["Unidade de Negócio", "Unidade de negócio", "Unidade de Negocio", "Business Unit"]),
+    responsavel: pegar(mapa, ["Proprietário do caso", "Proprietário do Caso", "Proprietário", "Case Owner", "Owner"]),
     campos: mapa,
-    comentarios: comentarios(),
+    feed: itensFeed,
+    feedBlocos: blocosDoFeed,
+    comentarios: itensFeed.map(comoTexto),
   };
 }
 

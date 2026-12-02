@@ -300,3 +300,14 @@ test("relatório sem coluna de ID: pega o ID do caso de qualquer célula", () =>
   const r = lerLinhasRel([["Assunto", "Link", "Status"], ["Erro X", "500AB00000Cdefg", "Fechado"]]);
   expect(r.casos[0].id).toBe("500AB00000Cdefg");
 });
+
+import { solucaoDoFeed } from "./solucao-feed";
+test("solução do feed: resposta mais recente do responsável, sem cabeçalho e sem citação", () => {
+  const r = solucaoDoFeed([
+    { autor: "Cliente Exemplo", data: "10/11", corpo: "Obrigado, mas ainda não funcionou no nosso painel de produtos." },
+    { autor: "Analista Um", data: "09/11", corpo: "Para: cliente@exemplo.com\nOlá! Crie o atributo size_chart no produto com o link da imagem e reenvie.\nEm 08/11/2026 Cliente escreveu:\ntexto antigo" },
+    { autor: "Sistema", data: "11/11", corpo: "Resolução do caso concluída com sucesso no sistema." },
+  ], "Analista Um");
+  expect(r?.item.autor).toBe("Analista Um");
+  expect(r?.texto).toBe("Olá! Crie o atributo size_chart no produto com o link da imagem e reenvie.");
+});

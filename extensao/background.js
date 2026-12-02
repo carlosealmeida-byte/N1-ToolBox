@@ -224,6 +224,22 @@ acoes.sfBuscar = async function ({ termos, base, ignorar, max = 5 }) {
 
 // Um caso parecido (já fechado): abre numa janela minimizada só para ler o que está na tela — campos de
 // solução e o feed (e-mails e comentários), onde fica registrado como foi resolvido. Nada é alterado.
+// Roda na página do caso: mostra o feed (aba Feed/Atividade) e rola para o Lightning carregar os itens.
+function mostrarFeed() {
+  const todos = (root, sel, out = []) => {
+    root.querySelectorAll(sel).forEach((el) => out.push(el));
+    root.querySelectorAll("*").forEach((el) => { if (el.shadowRoot) todos(el.shadowRoot, sel, out); });
+    return out;
+  };
+  const aba = todos(document, "a[role='tab'], button[role='tab'], li[role='presentation'] a")
+    .find((el) => /^(feed|atividade|activity|e-?mails?)$/i.test((el.textContent || "").trim()) && el.getAttribute("aria-selected") !== "true");
+  if (aba && !todos(document, "article.cuf-feedElement, li.slds-feed__item, .forceChatterFeedItem").length) aba.click();
+  for (const el of [document.scrollingElement, ...todos(document, ".slds-scrollable_y, .slds-scrollable, .oneContent, .windowViewMode-normal")]) {
+    if (el && el.scrollHeight > el.clientHeight) el.scrollTop = el.scrollHeight;
+  }
+  todos(document, "button, a").filter((b) => /^(mostrar mais|ver mais|carregar mais|show more|view more)$/i.test((b.textContent || "").trim())).slice(0, 3).forEach((b) => b.click());
+}
+
 // Acha o ID do caso pela busca do Salesforce (número do caso ou, sem número, o assunto), numa janela minimizada.
 async function idPelaBusca(raiz, numero, assunto) {
   const termo = numero || String(assunto || "").replace(/["“”]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
@@ -264,21 +280,94 @@ acoes.sfCaso = async function ({ base, id, numero, assunto }) {
     await carregou(tabId, 25000);
     const c = await lerCaso(tabId, 20000);
     if (!c) throw new Error("O caso não carregou a tempo no Salesforce.");
-    // O feed desenha depois dos campos: espera um pouco até os comentários pararem de mudar.
-    let comentarios = c.comentarios || [];
-    for (let i = 0; i < 6; i++) {
+    // O feed desenha depois dos campos (e às vezes só quando aparece na tela): abre a aba Feed/Atividade se
+    // existir, rola a página para o Lightning carregar e espera os itens pararem de mudar.
+    let atual = c, estavel = 0, anterior = -1;
+    for (let i = 0; i < 12 && estavel < 2; i++) {
+      await chrome.scripting.executeScript({ target: { tabId }, func: mostrarFeed }).catch(() => {});
       await esperar(1200);
       const r = await new Promise((ok) => chrome.tabs.sendMessage(tabId, { type: "N1_CHAMADO" }, (x) => ok(chrome.runtime.lastError ? null : x)));
-      const novos = r?.chamado?.comentarios || [];
-      if (novos.length && novos.length === comentarios.length) break;
-      if (novos.length >= comentarios.length) comentarios = novos;
+      if (r?.chamado) atual = r.chamado;
+      const n = (atual.feed || []).length;
+      estavel = n > 0 && n === anterior ? estavel + 1 : 0;
+      anterior = n;
     }
-    const solucao = Object.entries(c.campos || {}).filter(([k]) => CAMPOS_SOLUCAO.test(k)).map(([k, v]) => `${k}: ${v}`);
-    registrar("sf caso: lido", comentarios.length, "itens do feed", `${Date.now() - inicio}ms`);
-    return { id: c.id, numero: c.numero, url: `${raiz.origin}/lightning/r/Case/${c.id}/view`, assunto: c.assunto, status: c.status, solucao, comentarios: comentarios.slice(0, 12) };
+    const solucao = Object.entries(atual.campos || {}).filter(([k]) => CAMPOS_SOLUCAO.test(k)).map(([k, v]) => `${k}: ${v}`);
+    registrar("sf caso: lido", (atual.feed || []).length, "itens do feed de", atual.feedBlocos, "blocos", `${Date.now() - inicio}ms`);
+    return {
+      id: atual.id, numero: atual.numero, url: `${raiz.origin}/lightning/r/Case/${atual.id}/view`, assunto: atual.assunto, status: atual.status,
+      responsavel: atual.responsavel || "", solucao, feed: (atual.feed || []).slice(0, 20), feedBlocos: atual.feedBlocos || 0,
+      comentarios: (atual.comentarios || []).slice(0, 20),
+    };
   } finally {
     chrome.windows.remove(janela.id).catch(() => {});
   }
+};
+
+// Coloca um texto no corpo do e-mail do chamado aberto (Feed → Email). Só preenche: NUNCA clica em Enviar.
+// O analista revisa, ajusta e envia ele mesmo.
+function abrirAbaEmail() {
+  const todos = (root, sel, out = []) => {
+    root.querySelectorAll(sel).forEach((el) => out.push(el));
+    root.querySelectorAll("*").forEach((el) => { if (el.shadowRoot) todos(el.shadowRoot, sel, out); });
+    return out;
+  };
+  const aba = todos(document, "a[role='tab'], button[role='tab'], a.tabHeader, li.slds-tabs_default__item a, button")
+    .find((el) => /^e-?mail$/i.test((el.textContent || "").trim()) && el.offsetParent !== null);
+  if (aba && aba.getAttribute("aria-selected") !== "true") aba.click();
+  return Boolean(aba);
+}
+
+function colocarNoEditor(texto, soEsteQuadro) {
+  const html = texto.split("\n").map((l) => l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")).join("<br>");
+  const inserir = (alvo) => {
+    alvo.focus();
+    const doc = alvo.ownerDocument;
+    const sel = doc.getSelection();
+    const r = doc.createRange();
+    r.setStart(alvo, 0); r.collapse(true);
+    sel.removeAllRanges(); sel.addRange(r);
+    // Insere no começo (a assinatura, se houver, continua embaixo).
+    const ok = doc.execCommand && doc.execCommand("insertHTML", false, `${html}<br><br>`);
+    if (!ok) alvo.insertAdjacentHTML("afterbegin", `${html}<br><br>`);
+    alvo.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    return true;
+  };
+  if (soEsteQuadro) {
+    // Dentro do quadro do editor (CKEditor): o corpo editável é o próprio body.
+    const b = document.body;
+    return b && b.isContentEditable && /cke_editable|editable/.test(b.className) ? inserir(b) : false;
+  }
+  const todos = (root, sel, out = []) => {
+    root.querySelectorAll(sel).forEach((el) => out.push(el));
+    root.querySelectorAll("*").forEach((el) => { if (el.shadowRoot) todos(el.shadowRoot, sel, out); });
+    return out;
+  };
+  for (const f of todos(document, "iframe.cke_wysiwyg_frame, iframe[title*='editor' i], iframe[title*='Email' i]")) {
+    try { const b = f.contentDocument && f.contentDocument.body; if (b && b.isContentEditable && f.offsetParent !== null) return inserir(b); } catch { /* outro domínio */ }
+  }
+  const ed = todos(document, ".ql-editor[contenteditable='true'], .slds-rich-text-area__content [contenteditable='true'], div[contenteditable='true'][role='textbox']")
+    .find((el) => el.offsetParent !== null);
+  return ed ? inserir(ed) : false;
+}
+
+acoes.sfInserirEmail = async function ({ caso, texto }) {
+  if (!/^500[a-zA-Z0-9]{12}([a-zA-Z0-9]{3})?$/.test(caso || "")) throw new Error("Chamado sem ID: abra o chamado pelo N1 (ícone na barra) e tente de novo.");
+  if (!String(texto || "").trim()) throw new Error("Nada para inserir.");
+  const id15 = caso.slice(0, 15);
+  const abas = (await chrome.tabs.query({ url: ["https://*.lightning.force.com/*", "https://*.my.salesforce.com/*"] }))
+    .filter((t) => (t.url || "").includes(id15));
+  if (!abas.length) throw new Error("Abra o chamado no Salesforce (na aba do navegador) e tente de novo.");
+  const aba = abas.find((t) => t.active) || abas[0];
+  await chrome.scripting.executeScript({ target: { tabId: aba.id }, func: abrirAbaEmail });
+  for (let i = 0; i < 8; i++) {
+    await esperar(800);
+    const [{ result: noTopo }] = await chrome.scripting.executeScript({ target: { tabId: aba.id }, func: colocarNoEditor, args: [String(texto), false] });
+    if (noTopo) { registrar("sf e-mail: texto inserido"); return { ok: true }; }
+    const quadros = await chrome.scripting.executeScript({ target: { tabId: aba.id, allFrames: true }, func: colocarNoEditor, args: [String(texto), true] }).catch(() => []);
+    if (quadros.some((q) => q.result)) { registrar("sf e-mail: texto inserido (quadro)"); return { ok: true }; }
+  }
+  throw new Error("Não achei o campo do e-mail. No chamado, abra Feed → Email e tente de novo.");
 };
 
 // Base de casos: baixa a exportação (CSV) de um relatório que o próprio analista criou no Salesforce.

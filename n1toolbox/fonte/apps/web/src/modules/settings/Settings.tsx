@@ -115,27 +115,29 @@ function TokenJira() {
     setOcupado(false);
   };
   return (
-    <div style={{ marginTop: 14, maxWidth: 560 }}>
-      <label className="label" htmlFor="jira-token">Token de acesso pessoal do Jira (opcional)</label>
-      <p className="muted small" style={{ margin: "0 0 6px" }}>Hoje o Jira da Linx bloqueia o uso de token pessoal pela API (erro 429 com limite 0). Use a extensão; o campo fica aqui para quando o acesso for liberado.</p>
-      {tem ? (
-        <div className="row">
-          <span className="badge green"><LuCircleCheck /> Token configurado neste computador</span>
-          <button className="btn sm" disabled={ocupado} onClick={() => rodar({ acao: "testar" })}>Testar</button>
-          <button className="btn ghost sm" disabled={ocupado} onClick={() => rodar({ acao: "apagar" })}>Apagar</button>
-        </div>
-      ) : (
-        <div className="input-wrap">
-          <input id="jira-token" className="input mono" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Cole aqui o token gerado no Jira" />
-          <button className="btn primary" disabled={ocupado || token.trim().length < 20} onClick={() => rodar({ token })}>{ocupado ? <LuLoader className="spin" /> : null} Salvar e testar</button>
-        </div>
-      )}
-      <p className="muted small" style={{ marginTop: 6 }}>
-        No Jira: sua foto (canto superior direito) → <strong>Perfil</strong> → <strong>Tokens de acesso pessoal</strong> → <strong>Criar token</strong>.
-        O token fica só neste computador, protegido pelo Windows; não aparece na tela de novo e é usado só para ler issues do PLUGG.
-      </p>
-      {msg && <div style={{ marginTop: 8 }}><Notice tone={msg.tom === "ok" ? undefined : "amber"}>{msg.texto}</Notice></div>}
-    </div>
+    <details style={{ marginTop: 14, maxWidth: 560 }} open={Boolean(tem)}>
+      <summary className="small" style={{ cursor: "pointer" }}>Token de acesso pessoal do Jira (opcional · hoje bloqueado pela Linx)</summary>
+      <div className="stack" style={{ gap: 8, marginTop: 8 }}>
+        <p className="muted small" style={{ margin: 0 }}>O Jira da Linx bloqueia token pessoal pela API (erro 429 com limite 0). A extensão já pesquisa com a sua sessão; este campo fica para quando o acesso for liberado.</p>
+        {tem ? (
+          <div className="row">
+            <span className="badge green"><LuCircleCheck /> Token configurado neste computador</span>
+            <button className="btn sm" disabled={ocupado} onClick={() => rodar({ acao: "testar" })}>Testar</button>
+            <button className="btn ghost sm" disabled={ocupado} onClick={() => rodar({ acao: "apagar" })}>Apagar</button>
+          </div>
+        ) : (
+          <div className="row" style={{ flexWrap: "nowrap" }}>
+            <input id="jira-token" className="input mono" style={{ flex: 1, minWidth: 0 }} type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Cole aqui o token gerado no Jira" />
+            <button className="btn" style={{ flex: "none" }} disabled={ocupado || token.trim().length < 20} onClick={() => rodar({ token })}>{ocupado ? <LuLoader className="spin" /> : null} Salvar e testar</button>
+          </div>
+        )}
+        <p className="muted small" style={{ margin: 0 }}>
+          No Jira: sua foto (canto superior direito) → <strong>Perfil</strong> → <strong>Tokens de acesso pessoal</strong> → <strong>Criar token</strong>.
+          O token fica só neste computador, protegido pelo Windows, e é usado só para ler issues do PLUGG.
+        </p>
+        {msg && <Notice tone={msg.tom === "ok" ? undefined : "amber"}>{msg.texto}</Notice>}
+      </div>
+    </details>
   );
 }
 
