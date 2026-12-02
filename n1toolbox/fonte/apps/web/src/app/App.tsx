@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { LuMoon, LuSearch, LuSun } from "react-icons/lu";
+import { LuDownload, LuLoader, LuMoon, LuSearch, LuSun } from "react-icons/lu";
 import { ALL_ROUTES, MODULES, type RouteId } from "./routes";
 import { Clock, ToastProvider, useToast } from "../components/ui";
 import { Intro } from "../components/Intro";
@@ -20,10 +20,35 @@ import { ABA_ANALISE, Analysis } from "../modules/analysis/Analysis";
 import { Diagnostics } from "../modules/diagnostics/Diagnostics";
 import { StatusPlugg } from "../modules/status/StatusPlugg";
 import { useAlertasStatus } from "../data/status-plugg";
-import { manterMotorAtivo, statusSyncHub } from "../data/synchub";
+import { instalarAtualizacao, manterMotorAtivo, statusSyncHub, verificarAtualizacao, type Atualizacao } from "../data/synchub";
 import { ouvirMotor } from "../data/extension";
 import { useTheme } from "../data/theme";
 import { N1_LOGO } from "../data/brand";
+
+/** O app só se atualiza ao abrir; quem deixa o app aberto o dia todo vê este aviso quando sai versão nova. */
+function AvisoAtualizacao() {
+  const [info, setInfo] = useState<Atualizacao | null>(null);
+  const [instalando, setInstalando] = useState(false);
+  const [erro, setErro] = useState("");
+  useEffect(() => {
+    const conferir = () => { void verificarAtualizacao().then(setInfo).catch(() => {}); };
+    const t0 = window.setTimeout(conferir, 8_000);
+    const t = window.setInterval(conferir, 30 * 60_000);
+    return () => { window.clearTimeout(t0); window.clearInterval(t); };
+  }, []);
+  if (!info?.haNova || !info.instalada) return null;
+  return (
+    <div className="aviso-versao" role="status">
+      <LuDownload />
+      <span>Saiu a versão <strong>{info.publicada}</strong> (você está na {info.instalada}). As correções só valem depois de atualizar.</span>
+      {info.podeInstalar
+        ? <button className="btn sm primary" disabled={instalando} onClick={() => { setInstalando(true); setErro(""); instalarAtualizacao().catch((e) => { setErro((e as Error).message); setInstalando(false); }); }}>
+            {instalando ? <><LuLoader className="spin" /> Baixando… o app fecha e abre de novo</> : "Atualizar agora"}</button>
+        : <a className="btn sm" href={info.pagina} target="_blank" rel="noreferrer">Baixar no GitHub</a>}
+      {erro && <span className="small" style={{ color: "var(--danger)" }}>{erro}</span>}
+    </div>
+  );
+}
 
 function useHashRoute(): [RouteId, (r: RouteId) => void] {
   const get = () => {
@@ -210,6 +235,7 @@ export function App() {
             </div>
           </aside>
           <div className="main">
+            <AvisoAtualizacao />
             <main className="content" key={`${route}-${entrada}`}>
               {route !== "dashboard" && (
                 <div className="crumb">

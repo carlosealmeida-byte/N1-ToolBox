@@ -645,3 +645,10 @@ button.dg-bar:hover { background: var(--surface-2); }
 
 /* Títulos das telas: mesmo destaque do Dashboard e da Integração de Pedidos (última palavra serifada, na cor de destaque) */
 .page-head h1 b { font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -0.01em; color: var(--accent); }
+
+/* Aviso de versão nova (o app só se atualiza sozinho ao abrir) */
+.aviso-versao { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 20px 56px 0; max-width: 1168px; position: relative; z-index: 2; padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface, transparent)); font-size: 13.5px; }
+.aviso-versao > svg { color: var(--accent); flex: none; }
+.aviso-versao > span { flex: 1; min-width: 220px; }
