@@ -26,6 +26,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import __version__
 from .caminhos import RAIZ
+from . import jira_direto
 from .canal_extensao import CanalExtensao
 from .core import consultas as mod_consultas
 from .core.integracao import TIMEOUT_PEDIDO, TIMEOUT_SELLER, chamar_rota
@@ -231,6 +232,8 @@ class Ponte(BaseHTTPRequestHandler):
         consulta = parse_qs(urlparse(self.path).query)
         if caminho == "/api/extensao/status":
             return self._json(200, canal.status())
+        if caminho == "/api/jira/status":
+            return self._json(200, {"token": jira_direto.tem_token()})
         if caminho == "/api/caso":
             return self._json(200, {"caso": canal.caso, "seq": canal.caso_seq})
         if caminho == "/api/eventos":
@@ -261,7 +264,7 @@ class Ponte(BaseHTTPRequestHandler):
             return
         caminho = urlparse(self.path).path
         if caminho not in ("/api/integrar", "/api/consultar", "/api/extensao/pedir", "/api/extensao/instalar", "/api/janela/abrir",
-                           "/api/app/atualizar") \
+                           "/api/app/atualizar", "/api/jira/token") \
                 and ("POST", caminho) not in ROTAS_DA_EXTENSAO:
             return self._json(404, {"erro": "Rota não encontrada."})
         try:
@@ -277,6 +280,8 @@ class Ponte(BaseHTTPRequestHandler):
             if not iniciou:
                 return self._json(409, {"erro": "Nenhuma versão nova para instalar."})
             return self._json(200, {"ok": True})
+        if caminho == "/api/jira/token":
+            return self._json(*jira_token(dados))
         if caminho.startswith("/api/extensao/") or caminho == "/api/janela/abrir":
             return self._json(*self._canal_post(caminho, dados))
         if caminho == "/api/consultar":
@@ -298,7 +303,10 @@ class Ponte(BaseHTTPRequestHandler):
             if caminho == "/api/extensao/instalar":
                 return 200, preparar_instalacao_extensao()
             if caminho == "/api/extensao/pedir":
-                return 200, canal.pedir(dados.get("acao"), dados.get("payload"))
+                acao, payload = dados.get("acao"), dados.get("payload")
+                if acao in ("jiraSearch", "jiraIssue") and jira_direto.tem_token():
+                    return 200, jira_direto.atender(acao, payload if isinstance(payload, dict) else {})
+                return 200, canal.pedir(acao, payload)
             if caminho == "/api/extensao/resposta":
                 canal.responder(dados)
                 return 200, {"ok": True}
@@ -311,11 +319,29 @@ class Ponte(BaseHTTPRequestHandler):
             return 400, {"erro": str(erro)}
 
 
+def jira_token(dados):
+    """Configurações > Jira: salva (depois de testar no Jira), testa ou apaga o token pessoal. Nunca devolve o token."""
+    acao = dados.get("acao")
+    try:
+        if acao == "apagar":
+            jira_direto.apagar_token()
+            return 200, {"token": False}
+        if acao == "testar":
+            return 200, {"token": True, **jira_direto.testar()}
+        token = str(dados.get("token") or "").strip()
+        usuario = jira_direto.testar(token)  # só guarda se o Jira aceitar
+        jira_direto.salvar_token(token)
+        return 200, {"token": True, **usuario}
+    except (RuntimeError, ValueError, OSError) as erro:
+        return 400, {"erro": str(erro)}
+
+
 def criar_servidor(porta=PORTA):
     servidor = ThreadingHTTPServer((HOST, porta), Ponte)
     servidor.daemon_threads = True
     servidor.ultimo_contato = time.monotonic()
     servidor.canal = CanalExtensao()
+    servidor.canal.versao_esperada = versao_extensao()
     return servidor
 
 

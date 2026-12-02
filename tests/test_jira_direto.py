@@ -1,0 +1,79 @@
+import json
+import os
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from unittest import mock
+
+from synchub import jira_direto
+
+TOKEN = "TokenDeTeste1234567890abcdef"
+
+
+class FalsoJira(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        if self.headers.get("Authorization") != f"Bearer {TOKEN}":
+            self.send_response(401); self.end_headers(); return
+        if self.path.startswith("/rest/api/2/myself"):
+            corpo = {"displayName": "Analista"}
+        elif self.path.startswith("/rest/api/2/search"):
+            corpo = {"issues": [{"key": "PLUGG-1", "fields": {"summary": "Notas Shopee não integram", "status": {"name": "Aberto"}}},
+                                {"key": "PLUGG-2", "fields": {"summary": "Outro assunto", "status": {"name": "Fechado"}}}]}
+        else:
+            corpo = {"fields": {"summary": "Bug", "status": {"name": "Em andamento"}, "description": "a [link|http://x] b",
+                                "comment": {"comments": [{"author": {"displayName": "Dev"}, "created": "2026", "body": "ok"}]}}}
+        dados = json.dumps(corpo).encode()
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(dados)
+
+
+class TestJiraDireto(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = HTTPServer(("127.0.0.1", 0), FalsoJira)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.pasta = tempfile.mkdtemp()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+
+    def setUp(self):
+        self.p = [mock.patch.object(jira_direto, "JIRA", f"http://127.0.0.1:{self.srv.server_port}"),
+                  mock.patch.dict(os.environ, {"LOCALAPPDATA": self.pasta})]
+        for p in self.p:
+            p.start()
+        jira_direto.apagar_token()
+
+    def tearDown(self):
+        for p in self.p:
+            p.stop()
+
+    def test_token_guardado_lido_e_apagado(self):
+        self.assertFalse(jira_direto.tem_token())
+        jira_direto.salvar_token(TOKEN)
+        self.assertEqual(jira_direto.ler_token(), TOKEN)
+        jira_direto.apagar_token()
+        self.assertFalse(jira_direto.tem_token())
+
+    def test_token_invalido_recusado(self):
+        with self.assertRaises(ValueError):
+            jira_direto.salvar_token("curto")
+
+    def test_busca_e_issue_com_token(self):
+        jira_direto.salvar_token(TOKEN)
+        self.assertEqual(jira_direto.testar(), {"usuario": "Analista"})
+        r = jira_direto.atender("jiraSearch", {"termos": "notas shopee"})
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["data"]["issues"][0]["key"], "PLUGG-1")
+        i = jira_direto.atender("jiraIssue", {"key": "PLUGG-1"})["data"]
+        self.assertEqual(i["descricao"], "a link b")
+        self.assertEqual(i["comentarios"][0]["autor"], "Dev")
+
+    def test_token_recusado_explica(self):
+        with self.assertRaises(RuntimeError) as e:
+            jira_direto.testar("TokenErrado1234567890abcdefgh")
+        self.assertIn("recusou o token", str(e.exception))

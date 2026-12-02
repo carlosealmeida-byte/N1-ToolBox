@@ -5,7 +5,7 @@ import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
 import { uid, useCollection, useSetting } from "../../data/storage";
 import { HELP_CENTER } from "../../data/help-center";
 import {
-  buscarCasosSalesforce, buscarJira, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, extensaoDisponivel, termosDoChamado,
+  buscarCasosSalesforce, buscarJira, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
   type BuscaCasos, type CasoParecido, type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
 } from "../../data/extension";
 import type { RouteId } from "../../app/routes";
@@ -41,6 +41,8 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const [jira, setJira] = useState<{ carregando: boolean; erro?: string; issues?: JiraIssueResumo[]; urlBusca?: string }>({ carregando: false });
   const [aberta, setAberta] = useState<JiraIssueDetalhe | null>(null);
   const [carregandoIssue, setCarregandoIssue] = useState<string | null>(null);
+  const [tokenJira, setTokenJira] = useState(false);
+  const jiraOk = !!ext || tokenJira; // com o token pessoal o Jira não depende da extensão
   const [vinculadas, setVinculadas] = useState<{ carregando: boolean; issues: JiraIssueDetalhe[]; erro?: string }>({ carregando: false, issues: [] });
   const [sf, setSf] = useState<{ carregando: boolean; erro?: string; r?: BuscaCasos; termos?: string }>({ carregando: false });
   const copy = useCopy();
@@ -50,7 +52,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   // Salesforce usados como base de comparação, não para o chamado que está sendo analisado.
   useEffect(() => {
     const carregar = async () => {
-      setExt(await extensaoDisponivel());
+      setExt(await extensaoDisponivel()); setTokenJira(await statusTokenJira());
       const c = await casoCapturado();
       if (!c) return;
       setCaso(c);
@@ -69,11 +71,11 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const maxScore = hitsKb[0]?.score ?? 1;
 
   useEffect(() => {
-    if (!busca || !ext) return;
+    if (!busca || !jiraOk) return;
     setJira({ carregando: true }); setAberta(null);
     buscarJira(busca).then((r) => setJira({ carregando: false, issues: r.issues, urlBusca: r.urlBusca }))
       .catch((e) => setJira({ carregando: false, erro: (e as Error).message }));
-  }, [busca, ext]);
+  }, [busca, jiraOk]);
 
   // Casos parecidos no Salesforce: automático. A extensão abre a busca numa janela minimizada, lê os
   // primeiros casos e fica só com os da Unidade de Negócio PLUGG.TO.
@@ -108,26 +110,41 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   // Issue do Jira já vinculada ao chamado no Salesforce: é a pista mais forte, vem primeiro.
   useEffect(() => {
     const chaves = caso ? chavesJiraDoCaso(caso) : [];
-    if (!ext || !chaves.length) { setVinculadas({ carregando: false, issues: [] }); return; }
+    if (!jiraOk || !chaves.length) { setVinculadas({ carregando: false, issues: [] }); return; }
     setVinculadas({ carregando: true, issues: [] });
     Promise.allSettled(chaves.map((k) => detalheJira(k))).then((rs) => {
       const issues = rs.flatMap((x) => (x.status === "fulfilled" ? [x.value] : []));
       const falha = rs.find((x): x is PromiseRejectedResult => x.status === "rejected");
       setVinculadas({ carregando: false, issues, erro: falha ? `${chaves.join(", ")}: ${(falha.reason as Error).message}` : undefined });
     });
-  }, [caso, ext]);
+  }, [caso, jiraOk]);
 
+  // Diagnóstico: aparece num quadro com o texto (a cópia automática pode falhar na janela do app depois de esperar).
+  const [diag, setDiag] = useState<string | null>(null);
+  const copiarTexto = (texto: string) => {
+    const ta = document.getElementById("diag-txt") as HTMLTextAreaElement | null;
+    if (ta) { ta.focus(); ta.select(); }
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch { /* segue para a API */ }
+    if (!ok) void navigator.clipboard?.writeText(texto).catch(() => {});
+    toast("Diagnóstico copiado. Cole na conversa.");
+  };
   const copiarDiagnostico = async () => {
+    setDiag("Coletando o diagnóstico… (até 10 s)");
     const linhas = [`N1 Toolbox · diagnóstico · ${new Date().toLocaleString("pt-BR")}`, `Salesforce configurado: ${sfBase}`,
       `Extensão detectada: ${ext ? "sim" : "não"}`, `Termos: ${busca.split(" ").length}`,
       `Jira: ${jira.erro ?? (jira.issues ? `${jira.issues.length} issues` : jira.carregando ? "carregando" : "-")}`,
       `Jira vinculadas: ${caso ? chavesJiraDoCaso(caso).join(", ") || "nenhuma no chamado" : "-"} ${vinculadas.erro ?? ""}`,
       `Salesforce: ${sf.erro ?? (sf.r ? `${sf.r.encontrados ?? "?"} na busca, ${sf.r.lidos} lidos, ${sf.r.casos.length} PLUGG.TO` : sf.carregando ? "carregando" : "-")}`];
+    const st = await statusExtensao();
+    linhas.push(`Token do Jira: ${(await statusTokenJira()) ? "configurado" : "não"}`,
+      `Extensão no motor: ${st ? `conectada=${st.conectada} versão=${st.versao || "?"} esperada=${st.esperada || "?"} última espera há ${st.ultimaEsperaHa ?? "?"}s` : "motor não respondeu"}`,
+      "Histórico do motor:", ...(st?.historico ?? []));
     try {
       const d = await diagnosticoExtensao();
       linhas.push(`Extensão ${d.versao} · ${d.navegador}`, `Permissões: ${d.hosts.join(", ")}`, "Registro da extensão:", ...d.log);
     } catch (e) { linhas.push(`Extensão não respondeu ao diagnóstico: ${(e as Error).message}`); }
-    copy(linhas.join("\n"), "Diagnóstico copiado. Cole aqui na conversa.");
+    setDiag(linhas.join("\n"));
   };
 
   const pesquisar = () => {
@@ -208,11 +225,21 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
           <div className="card stack" style={{ gap: 8 }}>
             <h2>Fontes</h2>
             <Fonte ok label="Base de Conhecimento e Central de Ajuda" detalhe="Pesquisa local." />
-            <Fonte ok={!!ext && !jira.erro} label="Jira (jira.linx.com.br · PLUGG)" detalhe={ext ? (jira.erro ? jira.erro : "Pela sua sessão no navegador, via extensão.") : "Requer a extensão."} />
+            <Fonte ok={jiraOk && !jira.erro} label="Jira (jira.linx.com.br · PLUGG)" detalhe={jira.erro ? jira.erro : tokenJira ? "Direto pelo app, com o seu token pessoal." : ext ? "Pela sua sessão no navegador, via extensão." : "Requer a extensão ou o token do Jira (Configurações)."} />
             <Fonte ok={!!ext && !sf.erro} label="Salesforce · casos PLUGG.TO" detalhe={ext ? (sf.erro ? sf.erro : "Automático, pela sua sessão no navegador (janela minimizada).") : "Requer a extensão."} />
             <Fonte ok={false} label="Sugestão de solução por IA" detalhe="Desativada até autorização da empresa." />
-            <div className="row"><button className="btn ghost sm" onClick={copiarDiagnostico}><LuClipboardList /> Copiar diagnóstico</button>
-              <span className="muted small">Se Salesforce ou Jira falharem, copie e mande para o suporte do N1 Toolbox.</span></div>
+            <div className="row"><button className="btn ghost sm" onClick={copiarDiagnostico}><LuClipboardList /> Gerar diagnóstico</button>
+              <span className="muted small">Se Salesforce ou Jira falharem, gere e mande na conversa.</span></div>
+            {diag !== null && (
+              <div className="stack" style={{ gap: 6 }}>
+                <textarea id="diag-txt" className="textarea mono" readOnly style={{ minHeight: 160, fontSize: 11.5 }} value={diag} onFocus={(e) => e.currentTarget.select()} />
+                <div className="row">
+                  <button className="btn primary sm" disabled={diag.startsWith("Coletando")} onClick={() => copiarTexto(diag)}><LuCopy /> Copiar</button>
+                  <button className="btn ghost sm" onClick={() => setDiag(null)}>Fechar</button>
+                  <span className="muted small">Se o Copiar não funcionar: clique no texto, Ctrl+A e Ctrl+C.</span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -290,7 +317,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                 <div className="row"><h2>Jira</h2>{jira.issues && <span className="badge">{jira.issues.length}</span>}<div className="spacer" />
                   {jira.urlBusca && <a className="btn ghost sm" href={jira.urlBusca} target="_blank" rel="noreferrer"><LuExternalLink /> Ver no Jira</a>}
                 </div>
-                {!ext && <p className="muted small">Instale a extensão para pesquisar no Jira com a sua sessão.</p>}
+                {!jiraOk && <p className="muted small">Instale a extensão para pesquisar no Jira com a sua sessão.</p>}
                 {vinculadas.carregando && <p className="muted small"><LuLoader className="spin" /> Abrindo a issue vinculada no chamado…</p>}
                 {vinculadas.erro && <Notice tone="amber">Issue vinculada {vinculadas.erro}</Notice>}
                 {vinculadas.issues.map((v) => (
