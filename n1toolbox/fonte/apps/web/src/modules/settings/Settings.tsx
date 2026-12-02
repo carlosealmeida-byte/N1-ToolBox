@@ -4,7 +4,7 @@ import { ACCENT_PRESETS, DEFAULT_ACCENT, isValidHex, type ThemeMode, type useThe
 import { Notice, PageHeader, useToast } from "../../components/ui";
 import { useSetting } from "../../data/storage";
 import { instalarAtualizacao, statusSyncHub, verificarAtualizacao, type Atualizacao } from "../../data/synchub";
-import { atualizarBaseCasos, carregarBaseCasos, configurarTokenJira, prepararInstalacaoExtensao, statusExtensao, statusTokenJira } from "../../data/extension";
+import { atualizarBaseCasos, carregarBaseCasos, importarArquivoBaseCasos, configurarTokenJira, prepararInstalacaoExtensao, statusExtensao, statusTokenJira } from "../../data/extension";
 import { SF_PADRAO } from "../analysis/Analysis";
 import { idDoRelatorio } from "../../../../../packages/core/casos-base";
 
@@ -32,6 +32,15 @@ function BaseCasosSalesforce({ sfBase }: { sfBase: string }) {
   const [ocupado, setOcupado] = useState(false);
   const id = idDoRelatorio(link);
   useEffect(() => { void carregarBaseCasos().then((b) => setInfo({ total: b.casos.length, atualizadoEm: b.atualizadoEm })); }, []);
+  const importar = async (arquivo: File) => {
+    setOcupado(true); setMsg(null);
+    try {
+      const r = await importarArquivoBaseCasos(arquivo);
+      setInfo({ total: r.total, atualizadoEm: new Date().toISOString() });
+      setMsg({ tom: "ok", texto: `${r.total} casos PLUGG.TO importados do arquivo${r.outrasUnidades ? ` (${r.outrasUnidades} de outras unidades ignorados)` : ""}. Colunas lidas: ${r.colunas.join(", ")}.` });
+    } catch (e) { setMsg({ tom: "erro", texto: (e as Error).message }); }
+    setOcupado(false);
+  };
   const atualizar = async () => {
     setOcupado(true); setMsg(null);
     try {
@@ -58,6 +67,12 @@ function BaseCasosSalesforce({ sfBase }: { sfBase: string }) {
           {info?.atualizadoEm ? `Última atualização: ${new Date(info.atualizadoEm).toLocaleString("pt-BR")}. ` : ""}
           A Análise atualiza sozinha uma vez por dia quando a extensão está conectada.
         </p>
+        <div className="row" style={{ marginTop: 10 }}>
+          <label className="btn sm" style={{ cursor: ocupado ? "default" : "pointer" }}>Importar arquivo (.csv ou .xlsx)
+            <input type="file" accept=".csv,.xlsx,.txt" hidden disabled={ocupado} onChange={(e) => { const f = e.target.files?.[0]; if (f) void importar(f); e.target.value = ""; }} />
+          </label>
+          <span className="muted small">Se o download automático falhar: no relatório, Exportar → Somente detalhes → .csv ou .xlsx, e importe aqui.</span>
+        </div>
         <details style={{ marginTop: 8 }}>
           <summary className="small" style={{ cursor: "pointer" }}>Como criar o relatório</summary>
           <ol className="small" style={{ margin: "8px 0 0 18px", display: "grid", gap: 4 }}>

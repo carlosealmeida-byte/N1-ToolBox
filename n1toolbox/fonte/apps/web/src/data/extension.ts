@@ -4,7 +4,9 @@
  * pelo motor, as buscas no Jira que o app pede.
  */
 import { BASE_MOTOR } from "./synchub";
-import { lerRelatorioCsv, type CasoBase } from "../../../../packages/core/casos-base";
+import { lerRelatorioCsv, lerRelatorioLinhas, type CasoBase } from "../../../../packages/core/casos-base";
+import { parseCsv } from "../../../../packages/core/sheet-validator";
+import { readXlsx } from "../../../../packages/core/xlsx-reader";
 
 export interface CasoSalesforce {
   id: string; numero: string; url: string; assunto: string; descricao: string; status: string;
@@ -183,5 +185,23 @@ export async function atualizarBaseCasos(base: string, relatorio: string): Promi
   const r = lerRelatorioCsv(csv, UNIDADE_ESPERADA);
   if (!r.casos.length) throw new Error(`O relatório veio sem casos PLUGG.TO (colunas: ${r.colunas.join(", ") || "nenhuma"}).`);
   await motorJson("/api/sf/base", { casos: r.casos, atualizadoEm: new Date().toISOString(), relatorio, colunas: r.colunas }, 30_000);
+  return { total: r.casos.length, outrasUnidades: r.outrasUnidades, colunas: r.colunas };
+}
+
+/** Alternativa ao download automático: o analista exporta o relatório (.csv ou .xlsx) e importa o arquivo. */
+export async function importarArquivoBaseCasos(arquivo: File): Promise<{ total: number; outrasUnidades: number; colunas: string[] }> {
+  let linhas: string[][];
+  if (/\.xlsx$/i.test(arquivo.name)) {
+    const p = await readXlsx(await arquivo.arrayBuffer(), arquivo.name);
+    linhas = [p.headers, ...p.rows];
+  } else if (/\.(csv|txt)$/i.test(arquivo.name)) {
+    const p = parseCsv(await arquivo.text(), arquivo.name);
+    linhas = [p.headers, ...p.rows];
+  } else {
+    throw new Error("Use o arquivo exportado do Salesforce em .csv ou .xlsx (o .xls antigo não é lido).");
+  }
+  const r = lerRelatorioLinhas(linhas, UNIDADE_ESPERADA);
+  if (!r.casos.length) throw new Error(`O arquivo veio sem casos PLUGG.TO (colunas: ${r.colunas.join(", ") || "nenhuma"}).`);
+  await motorJson("/api/sf/base", { casos: r.casos, atualizadoEm: new Date().toISOString(), relatorio: "arquivo", colunas: r.colunas }, 30_000);
   return { total: r.casos.length, outrasUnidades: r.outrasUnidades, colunas: r.colunas };
 }
