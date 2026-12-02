@@ -99,7 +99,7 @@ export function ApiQueries() {
     <div className="hub">
       <div className="hub-head">
         <div>
-          <h1>Consultas de API</h1>
+          <h1>Consultas de <b>API</b></h1>
           <p>Consulte pedidos, produtos e imagens direto nas APIs dos canais e da Plugg.to, sem precisar do Postman.</p>
         </div>
       </div>
