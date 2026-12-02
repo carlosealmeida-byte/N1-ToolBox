@@ -19,3 +19,6 @@ textarea { width: 100%; min-height: 70px; font: 12px ui-monospace, Consolas, mon
 .check { display: flex; gap: 6px; align-items: center; margin-top: 6px; color: var(--m); }
 .muted { color: var(--m); } .small { font-size: 11.5px; padding: 0 14px 10px; margin: 8px 0 0; }
 .caso b { display: block; font-size: 14px; } .caso .row { display: flex; gap: 6px; margin-top: 8px; }
+[hidden] { display: none !important; }
+.unidade { display: inline-block; margin-top: 6px; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+.unidade.ok { background: #15803d22; color: #15803d; } .unidade.bad { background: #dc262622; color: #dc2626; } .unidade.warn { background: #b4530922; color: #b45309; }

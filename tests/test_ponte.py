@@ -104,8 +104,9 @@ class TestPonte(unittest.TestCase):
         self.assertEqual(codigo, 403)
 
     def test_extensao_so_ve_status(self):
-        origem = "chrome-extension://abcdefghijklmnop"
+        origem = ponte.ORIGEM_EXTENSAO  # só a extensão do N1 Toolbox (ID fixo); outras são barradas
         self.assertEqual(self.chamar("/api/status", origem=origem)[0], 200)
+        self.assertEqual(self.chamar("/api/status", origem="chrome-extension://abcdefghijklmnop")[0], 403)
         self.assertEqual(self.chamar("/api/rotas", origem=origem)[0], 403)
         codigo, _, _ = self.chamar("/api/integrar", {"canal": "Canal Teste", "modo": "pedido", "ids": {"{user_id}": "1"}, "pedido": "9"}, origem=origem)
         self.assertEqual(codigo, 403)

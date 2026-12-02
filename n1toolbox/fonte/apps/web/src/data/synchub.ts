@@ -5,7 +5,7 @@
 import type { Modo, Rotas } from "../../../../packages/core/order-integration";
 
 const PORTA = 47615;
-const BASE =
+export const BASE_MOTOR =
   window.location.protocol === "http:" && ["127.0.0.1", "localhost"].includes(window.location.hostname)
     ? ""
     : `http://127.0.0.1:${PORTA}`;
@@ -21,7 +21,7 @@ async function json<T>(caminho: string, init?: RequestInit, timeoutMs = 4000): P
   const ctrl = new AbortController();
   const t = window.setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const r = await fetch(BASE + caminho, { ...init, signal: ctrl.signal });
+    const r = await fetch(BASE_MOTOR + caminho, { ...init, signal: ctrl.signal });
     const dados = await r.json();
     if (!r.ok) throw new Error(dados?.erro ?? `Erro ${r.status} na ponte do SyncHub`);
     return dados as T;
@@ -78,7 +78,7 @@ export async function consultar(id: string, valores: Record<string, string>, con
   try {
     const ctrl = new AbortController();
     const t = window.setTimeout(() => ctrl.abort(), 60_000);
-    const r = await fetch(BASE + "/api/consultar", {
+    const r = await fetch(BASE_MOTOR + "/api/consultar", {
       method: "POST", headers: { "Content-Type": "application/json" }, signal: ctrl.signal,
       body: JSON.stringify({ id, valores, confirmado }),
     }).finally(() => window.clearTimeout(t));

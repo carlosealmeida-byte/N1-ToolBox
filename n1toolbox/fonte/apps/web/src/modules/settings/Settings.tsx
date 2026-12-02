@@ -4,21 +4,20 @@ import { ACCENT_PRESETS, DEFAULT_ACCENT, isValidHex, type ThemeMode, type useThe
 import { Notice, PageHeader, useToast } from "../../components/ui";
 import { useSetting } from "../../data/storage";
 import { statusSyncHub } from "../../data/synchub";
+import { statusExtensao } from "../../data/extension";
 import { SF_PADRAO } from "../analysis/Analysis";
 
 type ExtState = "checking" | "found" | "absent";
 
-/** Handshake real com a extensão (Fase 6). Sem resposta = não instalada. Nunca presumido. */
+/** Conexão real com a extensão, informada pelo motor (último contato da extensão). Nunca presumida. */
 function useExtensionHandshake(): ExtState {
   const [state, setState] = useState<ExtState>("checking");
   useEffect(() => {
-    const onMsg = (e: MessageEvent) => {
-      if (e.source === window && e.data?.type === "N1_TOOLBOX_PONG") setState("found");
-    };
-    window.addEventListener("message", onMsg);
-    window.postMessage({ type: "N1_TOOLBOX_PING" }, window.location.origin === "null" ? "*" : window.location.origin);
-    const t = window.setTimeout(() => setState((s) => (s === "checking" ? "absent" : s)), 1200);
-    return () => { window.removeEventListener("message", onMsg); window.clearTimeout(t); };
+    let ativo = true;
+    const ver = () => statusExtensao().then((s) => { if (ativo) setState(s?.conectada ? "found" : "absent"); });
+    void ver();
+    const id = window.setInterval(ver, 10_000);
+    return () => { ativo = false; window.clearInterval(id); };
   }, []);
   return state;
 }
@@ -165,7 +164,7 @@ export function Settings({ theme }: { theme: Theme }) {
           <div className="row"><LuPuzzle /><h2>Extensão de navegador</h2></div>
           <p className="card-sub">Atalhos no navegador: abrir as ferramentas, formatar pedidos e reconhecer o chamado aberto no Salesforce (só o que está visível na página).</p>
           <div className="status-list" style={{ marginTop: 8 }}>
-            <Status ok={ext === "checking" ? null : ext === "found"} offLabel="Não detectada" label="Extensão instalada e conectada" detail={ext === "found" ? "Handshake recebido." : "Nenhuma resposta da extensão neste navegador."} />
+            <Status ok={ext === "checking" ? null : ext === "found"} offLabel="Não detectada" label="Extensão instalada e conectada" detail={ext === "found" ? "A extensão está conversando com o app." : "A extensão não falou com o app no último minuto. Confira se ela está instalada e o navegador aberto."} />
             <Status ok={ext === "checking" ? null : ext === "found"} offLabel="Indisponível" label="Reconhecimento de chamados no Salesforce" detail="Pelo ícone N1 na barra do navegador, com um chamado (Case) aberto." />
           </div>
           {ext !== "found" && (
@@ -174,7 +173,7 @@ export function Settings({ theme }: { theme: Theme }) {
               <ol className="roadmap" style={{ marginTop: 0 }}>
                 <li>Abra <span className="mono">chrome://extensions</span> (no Edge, <span className="mono">edge://extensions</span>).</li>
                 <li>Ative o <strong>Modo do desenvolvedor</strong>.</li>
-                <li>Clique em <strong>Carregar sem compactação</strong> e escolha a pasta <span className="mono">extensao</span> dentro da pasta do N1 Toolbox.</li>
+                <li>Clique em <strong>Carregar sem compactação</strong> e escolha a pasta <span className="mono">extensao</span> do N1 Toolbox (no app instalado: <span className="mono">%LOCALAPPDATA%\Programs\N1 Toolbox\extensao</span>).</li>
                 <li>Fixe o ícone N1 na barra (ícone de quebra-cabeça → alfinete) e volte aqui: o status muda para Conectado.</li>
               </ol>
             </div>
@@ -191,7 +190,7 @@ export function Settings({ theme }: { theme: Theme }) {
 
         <div className="card">
           <h2>Versão e atualização</h2>
-          <p className="card-sub">{versao ? `Versão instalada: ${versao}. ` : ""}O N1 Toolbox se atualiza sozinho pelo GitHub sempre que é aberto pelo atalho (com internet). Basta fechar e abrir de novo.</p>
+          <p className="card-sub">{versao ? `Versão instalada: ${versao}. ` : ""}O N1 Toolbox se atualiza sozinho pelo GitHub sempre que é aberto (com internet). Basta fechar e abrir de novo.</p>
         </div>
 
         <div className="card">

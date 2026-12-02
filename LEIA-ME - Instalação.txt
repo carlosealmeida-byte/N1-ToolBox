@@ -1,6 +1,34 @@
 ﻿N1 TOOLBOX - INSTALAÇÃO E ATUALIZAÇÃO
 =====================================
 
+NOVO: APLICATIVO (RECOMENDADO)
+------------------------------
+O N1 Toolbox agora é um aplicativo do Windows, com janela própria. Não usa mais
+o .bat nem abre nada no navegador.
+
+1. Baixe o N1Toolbox-Setup.exe na página de Releases do projeto:
+   https://github.com/carlosealmeida-byte/N1-ToolBox/releases/latest
+2. Dê dois cliques no instalador. Não precisa ser administrador.
+   (Se o Windows mostrar "O Windows protegeu o computador": Mais informações >
+   Executar assim mesmo. O instalador ainda não tem assinatura digital.)
+3. Abra pelo atalho "N1 Toolbox" no menu Iniciar ou na Área de Trabalho.
+4. Extensão do navegador: em chrome://extensions (ou edge://extensions), ative o
+   Modo do desenvolvedor, remova a extensão N1 Toolbox antiga e clique em
+   "Carregar sem compactação" escolhendo a pasta:
+   %LOCALAPPDATA%\Programs\N1 Toolbox\extensao
+   No Salesforce, abra o chamado, clique no ícone N1 e em "Analisar no N1 Toolbox":
+   o chamado vai direto para a janela do aplicativo.
+5. Atualização: automática. Ao abrir, o app baixa a versão nova (se houver) e
+   reabre sozinho.
+
+Observação: os dados salvos no modo antigo (base de conhecimento importada,
+templates, rascunhos) ficavam no navegador e não passam sozinhos para o
+aplicativo. Reimporte a documentação na Base de Conhecimento.
+
+
+MODO ANTIGO (.bat) - continua funcionando por enquanto
+------------------------------------------------------
+
 O N1 Toolbox é a central de ferramentas do suporte N1 da Plugg.to: integração de
 pedidos, consultas de API dos canais, templates de mensagens, validador de
 planilhas e mais. Tudo num aplicativo só. O motor de pedidos e consultas é o
