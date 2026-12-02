@@ -17,7 +17,7 @@ Pedidos, consultas de API, chamados e validação para N2, num app para Windows.
 <br>
 
 <img src="docs/img/app-claro.jpg" width="49%" alt="Painel no tema claro">
-<img src="docs/img/app-escuro.jpg" width="49%" alt="Consultas de API no tema escuro">
+<img src="docs/img/app-escuro.jpg" width="49%" alt="Validação para N2 no tema escuro">
 
 <br><br>
 
