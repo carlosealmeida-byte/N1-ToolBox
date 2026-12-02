@@ -145,7 +145,7 @@ export function tokens(s: string): string[] {
   return normalize(s).split(/[^a-z0-9_.-]+/).filter((t) => t.length > 1 && !STOP.has(t));
 }
 
-export interface KbHit { article: KbArticle; score: number; snippet: string }
+export interface KbHit { article: KbArticle; score: number; snippet: string; /** fração dos termos encontrados (0 a 1) */ cobertura: number }
 
 /** Busca textual com peso no título, frase exata e identificadores (pedido, SKU, chave Jira, código de erro). */
 export function searchKb(articles: KbArticle[], query: string, limit = 30): KbHit[] {
@@ -180,7 +180,7 @@ export function searchKb(articles: KbArticle[], query: string, limit = 30): KbHi
     const idx = Math.max(0, body.indexOf(qt.find((t) => body.includes(t)) ?? qn));
     const start = Math.max(0, idx - 60);
     const snippet = (start > 0 ? "…" : "") + a.body.slice(start, start + 220).replace(/\s+/g, " ") + (a.body.length > start + 220 ? "…" : "");
-    hits.push({ article: a, score, snippet });
+    hits.push({ article: a, score, snippet, cobertura: qt.length ? matched / qt.length : 1 });
   }
   hits.sort((x, y) => y.score - x.score);
   const melhor = hits[0]?.score ?? 0;

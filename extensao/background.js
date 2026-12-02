@@ -8,6 +8,14 @@ const PROJETO_JIRA = "PLUGG";
 const MOTOR = "http://127.0.0.1:47615";
 const VERSAO = chrome.runtime.getManifest().version;
 
+// Diagnóstico: registro curto do que a extensão fez (etapas, tempos e erros; sem conteúdo dos chamados).
+// O analista copia pelo app (Análise > Copiar diagnóstico) para entendermos falhas na máquina dele.
+const LOG = [];
+function registrar(...partes) {
+  LOG.push(`${new Date().toLocaleTimeString("pt-BR")} ${partes.join(" ")}`);
+  if (LOG.length > 80) LOG.splice(0, LOG.length - 80);
+}
+
 // Jira Server/Data Center: descrição e comentários já vêm como texto (wiki markup); limpa o básico.
 function textoJira(t) {
   return String(t || "").replace(/\{(?:code|noformat|quote)[^}]*\}/g, "").replace(/\[([^|\]]+)\|[^\]]+\]/g, "$1")
@@ -15,6 +23,11 @@ function textoJira(t) {
 }
 
 async function jira(path) {
+  const r = await jiraBruto(path).catch((e) => { registrar("jira erro:", e.message); throw e; });
+  return r;
+}
+async function jiraBruto(path) {
+  const inicio = Date.now();
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 15000);
   let r;
@@ -27,6 +40,8 @@ async function jira(path) {
   } finally {
     clearTimeout(t);
   }
+  registrar("jira", path.split("?")[0], "->", r.status, r.redirected ? `redirecionado p/ ${new URL(r.url).pathname}` : "",
+    (r.headers.get("content-type") || "").split(";")[0], `${Date.now() - inicio}ms`);
   if (r.status === 401 || r.status === 403 || (r.redirected && !/\/rest\//.test(r.url)))
     throw new Error("Não foi possível acessar o Jira. Entre no jira.linx.com.br neste navegador e tente de novo.");
   if (!r.ok) throw new Error(`O Jira respondeu ${r.status}.`);
@@ -106,6 +121,8 @@ function carregou(tabId, timeoutMs = 30000) {
       if (id === tabId && info.status === "complete") { clearTimeout(fim); chrome.tabs.onUpdated.removeListener(ouvir); ok(true); }
     }
     chrome.tabs.onUpdated.addListener(ouvir);
+    // A aba pode já ter terminado de carregar antes de começarmos a ouvir.
+    chrome.tabs.get(tabId).then((t) => { if (t.status === "complete") ouvir(tabId, { status: "complete" }); }).catch(() => {});
   });
 }
 
@@ -133,8 +150,9 @@ function lerResultadosNaPagina(maximo) {
   });
 }
 
-async function lerCaso(tabId) {
-  for (let i = 0; i < 20; i++) { // o Lightning desenha os campos aos poucos
+async function lerCaso(tabId, prazoMs = 14000) {
+  const fim = Date.now() + Math.max(2000, prazoMs);
+  while (Date.now() < fim) { // o Lightning desenha os campos aos poucos
     await esperar(700);
     const resp = await new Promise((ok) => chrome.tabs.sendMessage(tabId, { type: "N1_CHAMADO" }, (r) => ok(chrome.runtime.lastError ? null : r)));
     const c = resp && resp.chamado;
@@ -145,44 +163,67 @@ async function lerCaso(tabId) {
 
 const CAMPOS_SOLUCAO = /solu[cç][aã]o|resolu[cç][aã]o|causa|resposta|conclus/i;
 
+const PRAZO_SF = 80000; // a janela do app espera até ~100 s; devolve o que tiver lido até aqui
+
 acoes.sfBuscar = async function ({ termos, base, ignorar, max = 5 }) {
+  const inicio = Date.now();
+  const resta = () => PRAZO_SF - (Date.now() - inicio);
   let raiz;
   try { raiz = new URL(base); } catch { throw new Error("Endereço do Salesforce inválido (Configurações > Integrações)."); }
   if (!/\.(lightning\.force|my\.salesforce)\.com$/.test(raiz.hostname)) throw new Error("Endereço do Salesforce inválido (Configurações > Integrações).");
   const termo = String(termos || "").replace(/\s+/g, " ").trim().split(" ").slice(0, 4).join(" ").slice(0, 120);
   if (!termo) return { casos: [], lidos: 0, outrasUnidades: 0 };
+  registrar("sf: buscando", termo.split(" ").length, "termos");
   const janela = await chrome.windows.create({ url: urlBusca(raiz.origin, termo), state: "minimized", focused: false });
   const tabId = janela.tabs[0].id;
+  const resultado = { casos: [], lidos: 0, outrasUnidades: 0, encontrados: 0, incompleto: false };
   try {
-    await carregou(tabId);
+    registrar("sf: página de busca carregou:", await carregou(tabId, 25000), `${Date.now() - inicio}ms`);
     let [{ result: resultados }] = await chrome.scripting.executeScript({ target: { tabId }, func: lerResultadosNaPagina, args: [12] });
     const palavras = termo.split(" ");
-    if (!(resultados || []).length && palavras.length > 2) { // a busca do Salesforce exige todos os termos: tenta com menos
+    if (!(resultados || []).length && palavras.length > 2 && resta() > 30000) { // a busca do Salesforce exige todos os termos: tenta com menos
+      registrar("sf: 0 resultados, tentando com 2 termos");
       await chrome.tabs.update(tabId, { url: urlBusca(raiz.origin, palavras.slice(0, 2).join(" ")) });
       await esperar(1500); // só o "#" muda: a página não recarrega, a leitura abaixo espera os resultados
       [{ result: resultados }] = await chrome.scripting.executeScript({ target: { tabId }, func: lerResultadosNaPagina, args: [12] });
     }
+    resultado.encontrados = (resultados || []).length;
+    registrar("sf: resultados na busca:", resultado.encontrados, `${Date.now() - inicio}ms`);
     const candidatos = (resultados || []).filter((r) => r.id !== ignorar && !String(ignorar || "").startsWith(r.id.slice(0, 15))).slice(0, max + 3);
-    const casos = [];
-    let lidos = 0, outrasUnidades = 0;
-    for (const r of candidatos) {
-      if (casos.length >= max) break;
-      await chrome.tabs.update(tabId, { url: `${raiz.origin}/lightning/r/Case/${r.id}/view` });
-      await carregou(tabId);
-      const c = await lerCaso(tabId);
-      if (!c) continue;
-      lidos++;
-      if (normalUn(c.unidadeNegocio) !== normalUn(UNIDADE)) { outrasUnidades++; continue; }
+    // Abre os casos ao mesmo tempo (abas da mesma janela minimizada) para não somar o tempo de cada um.
+    const abas = await Promise.all(candidatos.map((r) => chrome.tabs.create({ windowId: janela.id, url: `${raiz.origin}/lightning/r/Case/${r.id}/view`, active: false })));
+    const lidos = await Promise.all(abas.map(async (aba, i) => {
+      const pronto = await carregou(aba.id, Math.max(5000, resta() - 15000));
+      const c = pronto ? await lerCaso(aba.id, resta() - 3000) : null;
+      return c && { c, r: candidatos[i] };
+    }));
+    for (const item of lidos) {
+      if (!item) continue;
+      const { c, r } = item;
+      resultado.lidos++;
+      if (normalUn(c.unidadeNegocio) !== normalUn(UNIDADE)) { resultado.outrasUnidades++; continue; }
+      if (resultado.casos.length >= max) continue;
       const solucao = Object.entries(c.campos || {}).filter(([k]) => CAMPOS_SOLUCAO.test(k)).map(([k, v]) => `${k}: ${v}`);
-      casos.push({
+      resultado.casos.push({
         id: c.id, numero: c.numero, url: `${raiz.origin}/lightning/r/Case/${c.id}/view`, assunto: c.assunto, status: c.status,
         descricao: (c.descricao || "").slice(0, 1500), solucao, comentarios: (c.comentarios || []).slice(0, 6), resultado: r.texto,
       });
     }
-    return { casos, lidos, outrasUnidades, encontrados: (resultados || []).length };
+    resultado.incompleto = resultado.lidos < candidatos.length;
+    registrar("sf: casos lidos", resultado.lidos, "de", candidatos.length, "· PLUGG.TO:", resultado.casos.length,
+      "· outras unidades:", resultado.outrasUnidades, `· ${Date.now() - inicio}ms`);
+    return resultado;
+  } catch (e) {
+    registrar("sf erro:", e.message);
+    throw e;
   } finally {
     chrome.windows.remove(janela.id).catch(() => {});
   }
+};
+
+acoes.diagnostico = async function () {
+  const perm = await chrome.permissions.getAll().catch(() => ({}));
+  return { versao: VERSAO, navegador: navigator.userAgent, hosts: perm.origins || [], log: [...LOG] };
 };
 
 /* ---------- Motor do aplicativo ---------- */
@@ -223,6 +264,18 @@ async function conferirVersao(status) {
   chrome.runtime.reload();
 }
 
+async function atender(pedido) {
+  const acao = acoes[pedido.acao];
+  let resposta;
+  try {
+    if (!acao) throw new Error("Ação não suportada pela extensão. Atualize a extensão (Configurações > Extensão).");
+    resposta = { id: pedido.id, ok: true, data: await acao(pedido.payload || {}) };
+  } catch (e) {
+    resposta = { id: pedido.id, ok: false, erro: e.message || String(e) };
+  }
+  await motor("/api/extensao/resposta", resposta).catch((e) => registrar("resposta ao app falhou:", e.message));
+}
+
 // Fica esperando pedidos do aplicativo (buscas no Jira) enquanto ele estiver aberto.
 let ouvindo = false;
 async function ouvirAplicativo() {
@@ -246,15 +299,8 @@ async function ouvirAplicativo() {
       }
       const pedido = resp && resp.pedido;
       if (!pedido) continue;
-      const acao = acoes[pedido.acao];
-      let resposta;
-      try {
-        if (!acao) throw new Error("Ação não suportada pela extensão.");
-        resposta = { id: pedido.id, ok: true, data: await acao(pedido.payload || {}) };
-      } catch (e) {
-        resposta = { id: pedido.id, ok: false, erro: e.message || String(e) };
-      }
-      await motor("/api/extensao/resposta", resposta).catch(() => {});
+      // Sem "await": a busca no Salesforce demora e não pode segurar as buscas no Jira que chegam depois.
+      atender(pedido);
     }
   } finally {
     clearInterval(vivo);

@@ -79,7 +79,29 @@ export interface CasoParecido {
 export interface BuscaCasos { casos: CasoParecido[]; lidos: number; outrasUnidades: number; encontrados?: number }
 /** Casos parecidos no Salesforce (só Unidade de Negócio PLUGG.TO), lidos pela extensão com a sessão do analista. */
 export const buscarCasosSalesforce = (termos: string, base: string, ignorar?: string) =>
-  pedir<BuscaCasos>("sfBuscar", { termos, base, ignorar, max: 5 }, 160_000);
+  pedir<BuscaCasos>("sfBuscar", { termos, base, ignorar, max: 5 }, 110_000);
+
+/** Registro da extensão (etapas, tempos e erros, sem conteúdo de chamados) para o analista copiar. */
+export const diagnosticoExtensao = () =>
+  pedir<{ versao: string; navegador: string; hosts: string[]; log: string[] }>("diagnostico", {}, 10_000);
+
+/** Issues do Jira já vinculadas ao chamado no Salesforce (chave PLUGG-123 ou link /browse/ em qualquer campo). */
+export function chavesJiraDoCaso(c: CasoSalesforce): string[] {
+  const texto = [...Object.values(c.campos ?? {}), c.descricao, ...(c.comentarios ?? [])].join("\n");
+  const chaves = [...texto.matchAll(/\/browse\/([A-Z][A-Z0-9]+-\d+)/g)].map((m) => m[1]);
+  chaves.push(...(texto.match(/\bPLUGG-\d+\b/g) ?? []));
+  return [...new Set(chaves)].slice(0, 3);
+}
+
+/** Cor do status (Salesforce e Jira): aberto azul, em andamento amarelo, resolvido verde, aguardando desenvolvimento vermelho. */
+export function corStatus(status: string): "blue" | "amber" | "green" | "red" | "" {
+  const s = status.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (/desenvolv|development|backlog dev/.test(s)) return "red";
+  if (/resolvid|fechad|conclu|encerrad|finaliz|closed|done|solved|resolved/.test(s)) return "green";
+  if (/andamento|progress|analise|atendimento|aguardando|pendente|teste|review/.test(s)) return "amber";
+  if (/abert|novo|new|open|to do|a fazer/.test(s)) return "blue";
+  return "";
+}
 
 /** Evento disparado na janela quando a extensão manda um chamado novo. */
 export const EVENTO_CASO = "n1:caso";
@@ -110,15 +132,22 @@ export function ouvirMotor(): () => void {
   return () => { ativo = false; };
 }
 
+const DOMINIO = /^(amazon|shopee|mercado|livre|magalu|magazine|netshoes|dafiti|tiktok|shein|carrefour|americanas|bling|tiny|omie|notas?|nfe|fiscal|faturamento|fatura|pedidos?|estoque|precos?|anuncios?|produtos?|sku|etiquetas?|frete|envio|rastreio|integra\w*|token|erro|sincroniza\w*|cancelamento|devolucao|catalogo|variacao|imagens?|webhook)$/;
+
 /** Termos de busca a partir do texto do chamado: identificadores primeiro, depois as palavras mais úteis. */
 export function termosDoChamado(texto: string, max = 8): string {
   const ids = texto.match(/\b(?:[A-Z]{2,}-\d+|MLB\d{6,}|\d{8,}|[A-Z0-9]{2,}\d[A-Z0-9-]{4,})\b/g) ?? [];
-  const stop = new Set("para com que uma um dos das nao não pois esta está estou seller cliente favor por pelo pela mais quando onde como sobre após apos entre ainda também tambem olá ola bom dia tarde noite obrigado att atenciosamente".split(" "));
+  const stop = new Set(("para com que uma um dos das nao não pois esta está estou seller cliente favor por pelo pela mais quando onde como sobre após apos entre ainda também tambem olá ola bom dia tarde noite obrigado att atenciosamente "
+    + "estamos estao estou enfrentando dificuldade dificuldades problema problemas dias hoje ontem antes depois manha momento metade desde sendo foram gostaria preciso precisamos "
+    + "verificar ajuda urgente plugg pluggto segue abaixo acima todos todas alguns algumas muito pouco conseguimos consigo aparece apenas porem entao isso essa esse nossa nosso nossos "
+    + "voces empresa loja fazer feito ficou fica estava estavam tenho temos possui houve havia acontece acontecendo nenhum nenhuma algum alguma agora vez vezes caso chamado").split(" "));
   const palavras = texto.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
     .split(/[^a-z0-9]+/).filter((w) => w.length > 3 && !stop.has(w) && !/^\d+$/.test(w));
   const freq = new Map<string, number>();
   palavras.forEach((w) => freq.set(w, (freq.get(w) ?? 0) + 1));
-  const top = [...freq.entries()].sort((a, b) => b[1] - a[1]).map(([w]) => w);
+  // Palavras do negócio (marketplaces, nota, pedido, estoque...) vêm antes das palavras comuns.
+  const peso = (w: string) => (DOMINIO.test(w) ? 10 : 0) + (freq.get(w) ?? 0);
+  const top = [...freq.keys()].sort((a, b) => peso(b) - peso(a));
   return [...new Set([...ids, ...top])].slice(0, max).join(" ");
 }
 

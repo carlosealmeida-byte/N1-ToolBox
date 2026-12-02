@@ -157,3 +157,25 @@ describe("base de conhecimento", () => {
     expect(t[0].body).toContain("• Chave da API");
   });
 });
+
+import { separarTextoN2 } from "./n2-texto";
+describe("texto livre da validação N2", () => {
+  test("sem rótulos: classifica as frases", () => {
+    const r = separarTextoN2("Seller 4521 relata que as notas do Mercado Livre não integram desde ontem. As notas deveriam integrar em até 1 hora. Verifiquei no Kibana o pedido 2000012345678 e a API retornou erro 400. https://kibana.exemplo/app/discover#/x");
+    expect(r.acontecendo).toContain("não integram");
+    expect(r.esperado).toContain("deveriam integrar");
+    expect(r.analisado).toContain("Verifiquei no Kibana");
+    expect(r.pedidos).toBe("2000012345678");
+    expect(r.seller).toBe("4521");
+    expect(r.canal).toBe("Mercado Livre");
+    expect(r.links).toEqual([{ tipo: "kibana", valor: "https://kibana.exemplo/app/discover#/x" }]);
+  });
+  test("com rótulos: cada trecho vai para o seu campo", () => {
+    const r = separarTextoN2("Problema: estoque não atualiza na Shopee\nque é o caso do SKU: ABC-123\nEsperado: estoque igual ao do ERP\nAnálise: consultei o banco e o estoque está 10");
+    expect(r.acontecendo).toBe("estoque não atualiza na Shopee\nque é o caso do SKU: ABC-123");
+    expect(r.esperado).toBe("estoque igual ao do ERP");
+    expect(r.analisado).toBe("consultei o banco e o estoque está 10");
+    expect(r.pedidos).toBe("ABC-123");
+    expect(r.canal).toBe("Shopee");
+  });
+});
