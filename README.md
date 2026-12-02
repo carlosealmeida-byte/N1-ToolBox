@@ -15,7 +15,7 @@ Tema claro/escuro e cor de destaque configuráveis. Extensão para Chrome/Edge c
 
 ## Instalação (equipe)
 
-Veja **[LEIA-ME - Instalação.txt](LEIA-ME%20-%20Instalação.txt)**. Resumo: extrair o pacote numa pasta fixa e dar dois cliques em **`Abrir N1 Toolbox.bat`**. Ele prepara o ambiente, cria o atalho na Área de Trabalho e abre o app.
+Baixe o **`N1Toolbox-Setup.exe`** da [última Release](https://github.com/carlosealmeida-byte/N1-ToolBox/releases/latest) e dê dois cliques (não precisa de administrador). O app abre em janela própria, cria os atalhos no menu Iniciar e na Área de Trabalho e se atualiza sozinho. Detalhes em **[LEIA-ME - Instalação.txt](LEIA-ME%20-%20Instalação.txt)**.
 
 **Atualização automática:** ao abrir, o app confere o último commit do branch `main` deste repositório e baixa a versão nova, preservando ambiente, dados e configurações locais (`synchub/atualizar.py`, `config/atualizacao.json`).
 
@@ -26,7 +26,7 @@ Não coloque aqui documentação interna, senhas, tokens ou dados de clientes. A
 ## Estrutura
 
 ```
-Abrir N1 Toolbox.bat    único atalho: ambiente, atualização e abertura
+instalador/            aplicativo .exe (PyInstaller + Inno Setup), gerado pelo GitHub Actions
 synchub/                motor local (Python): ponte 127.0.0.1:47615, pedidos, consultas, atualizador
 n1toolbox/index.html    interface (gerada a partir de n1toolbox/fonte)
 n1toolbox/fonte/        código da interface: React + TypeScript (docs/ARQUITETURA.md)

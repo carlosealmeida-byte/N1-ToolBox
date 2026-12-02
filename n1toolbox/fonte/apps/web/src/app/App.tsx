@@ -16,6 +16,7 @@ import { N2Validation } from "../modules/n2/N2Validation";
 import { Knowledge } from "../modules/knowledge/Knowledge";
 import { Analysis } from "../modules/analysis/Analysis";
 import { manterMotorAtivo } from "../data/synchub";
+import { ouvirMotor } from "../data/extension";
 import { useTheme } from "../data/theme";
 
 function useHashRoute(): [RouteId, (r: RouteId) => void] {
@@ -39,6 +40,7 @@ export function App() {
   const [q, setQ] = useState("");
   const theme = useTheme();
   useEffect(() => manterMotorAtivo(), []);
+  useEffect(() => ouvirMotor(), []);
 
   const results = useMemo(() => {
     const s = q.trim().toLowerCase();

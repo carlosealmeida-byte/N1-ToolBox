@@ -1,8 +1,11 @@
 // Processo em segundo plano da extensão N1 Toolbox.
-// - Guarda o último chamado enviado pelo analista (somente nesta sessão do navegador).
+// - Conversa com o aplicativo N1 Toolbox pelo motor local (127.0.0.1:47615): leva o chamado que o analista
+//   mandou analisar e atende as buscas no Jira que o aplicativo pede. Não abre abas nem janelas.
 // - Pesquisa no Jira Cloud com a SESSÃO do analista: a requisição vai para o próprio Jira, que aplica as
 //   permissões do usuário logado. A extensão não lê, copia nem armazena cookies ou senhas.
 const JIRA = "https://pluggto.atlassian.net";
+const MOTOR = "http://127.0.0.1:47615";
+const VERSAO = chrome.runtime.getManifest().version;
 
 function adfToText(node) {
   if (!node) return "";
@@ -34,14 +37,6 @@ function jqlText(termos) {
 }
 
 const acoes = {
-  async getCase() {
-    const { caso } = await chrome.storage.session.get("caso");
-    return caso || null;
-  },
-  async setCase(caso) {
-    await chrome.storage.session.set({ caso: { ...caso, capturadoEm: new Date().toISOString() } });
-    return true;
-  },
   async jiraSearch({ termos, max = 15 }) {
     const jql = jqlText(termos);
     const campos = "summary,status,issuetype,priority,updated,fixVersions,resolution";
@@ -75,16 +70,94 @@ const acoes = {
       url: `${JIRA}/browse/${key}`,
     };
   },
+};
+
+/* ---------- Motor do aplicativo ---------- */
+
+async function motor(caminho, corpo, timeoutMs = 8000) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(MOTOR + caminho, {
+      method: corpo === undefined ? "GET" : "POST",
+      headers: { "Content-Type": "application/json", "X-N1-Extensao": VERSAO },
+      body: corpo === undefined ? undefined : JSON.stringify(corpo),
+      signal: ctrl.signal, cache: "no-store",
+    });
+    const dados = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(dados.erro || `O N1 Toolbox respondeu ${r.status}.`);
+    return dados;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+// Fica esperando pedidos do aplicativo (buscas no Jira) enquanto ele estiver aberto.
+let ouvindo = false;
+async function ouvirAplicativo() {
+  if (ouvindo) return;
+  ouvindo = true;
+  // Mantém o service worker vivo enquanto o app está aberto (chamadas de API reiniciam o relógio do Chrome).
+  const vivo = setInterval(() => chrome.runtime.getPlatformInfo(() => {}), 20_000);
+  try {
+    for (;;) {
+      let resp;
+      try {
+        resp = await motor("/api/extensao/proximo", undefined, 35_000);
+      } catch {
+        break; // app fechado: o alarme tenta de novo em 1 minuto
+      }
+      const pedido = resp && resp.pedido;
+      if (!pedido) continue;
+      const acao = acoes[pedido.acao];
+      let resposta;
+      try {
+        if (!acao) throw new Error("Ação não suportada pela extensão.");
+        resposta = { id: pedido.id, ok: true, data: await acao(pedido.payload || {}) };
+      } catch (e) {
+        resposta = { id: pedido.id, ok: false, erro: e.message || String(e) };
+      }
+      await motor("/api/extensao/resposta", resposta).catch(() => {});
+    }
+  } finally {
+    clearInterval(vivo);
+    ouvindo = false;
+  }
+}
+
+chrome.alarms.create("n1-ouvir", { periodInMinutes: 1 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "n1-ouvir") ouvirAplicativo(); });
+chrome.runtime.onStartup.addListener(ouvirAplicativo);
+chrome.runtime.onInstalled.addListener(ouvirAplicativo);
+ouvirAplicativo();
+
+// Pedidos do popup.
+const doPopup = {
   async status() {
-    return { versao: chrome.runtime.getManifest().version, jira: JIRA };
+    try {
+      const s = await motor("/api/status", undefined, 1500);
+      ouvirAplicativo();
+      return { aberto: s.app === "synchub" };
+    } catch {
+      return { aberto: false };
+    }
+  },
+  async enviarCaso({ caso, rota }) {
+    await motor("/api/extensao/caso", { caso, rota }, 5000);
+    ouvirAplicativo();
+    return true;
+  },
+  async abrir({ rota }) {
+    await motor("/api/extensao/abrir", { rota: rota || "" }, 3000);
+    return true;
   },
 };
 
 chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
-  const acao = msg && acoes[msg.acao];
+  const acao = msg && doPopup[msg.acao];
   if (!acao) return false;
   acao(msg.payload || {})
     .then((data) => responder({ ok: true, data }))
-    .catch((e) => responder({ ok: false, erro: e.message || String(e) }));
+    .catch((e) => responder({ ok: false, erro: e.name === "AbortError" ? "O N1 Toolbox não respondeu." : (e.message || String(e)) }));
   return true; // resposta assíncrona
 });

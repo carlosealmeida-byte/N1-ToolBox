@@ -1,0 +1,129 @@
+"""Canal entre a extensão do navegador e o aplicativo N1 Toolbox, passando pelo motor local.
+
+O aplicativo roda numa janela própria (fora do navegador), então a extensão não consegue mais conversar
+com a página. Tudo passa pelo motor em 127.0.0.1:
+- A extensão manda o chamado aberto no Salesforce (só quando o analista clica) e pede para abrir uma tela.
+- A janela pede buscas no Jira; o motor guarda o pedido, a extensão busca (com a sessão do navegador)
+  e devolve o resultado. A extensão não abre abas nem janelas.
+
+Nada é gravado em disco: o chamado fica só na memória enquanto o aplicativo estiver aberto.
+"""
+
+import itertools
+import threading
+import time
+
+ACOES_PARA_EXTENSAO = {"jiraSearch", "jiraIssue"}
+ROTAS_PERMITIDAS = {"", "analysis", "n2", "orders", "queries", "tools", "tools/orders", "knowledge", "settings"}
+EXTENSAO_ATIVA_POR = 75  # segundos desde o último contato para considerar a extensão conectada
+ESPERA_EXTENSAO = 25  # segundos de espera longa (pedido da extensão e eventos da janela)
+TEMPO_RESPOSTA = 25  # segundos que a janela espera pela resposta da extensão
+
+
+class CanalExtensao:
+    def __init__(self):
+        self._trava = threading.Condition()
+        self._seq = itertools.count(1)
+        self.caso = None
+        self.caso_seq = 0
+        self._eventos = []  # [(seq, evento)] para a janela
+        self._pendentes = []  # pedidos que a extensão ainda não pegou
+        self._respostas = {}  # id -> resposta
+        self.ultimo_contato = 0.0
+        self.versao = ""
+        self.ao_abrir = None  # função da janela do app: traz a janela para a frente
+
+    # ----- estado da extensão -----
+    def contato(self, versao=""):
+        with self._trava:
+            self.ultimo_contato = time.monotonic()
+            if versao:
+                self.versao = str(versao)[:20]
+
+    def status(self):
+        conectada = self.ultimo_contato and time.monotonic() - self.ultimo_contato < EXTENSAO_ATIVA_POR
+        return {"conectada": bool(conectada), "versao": self.versao if conectada else ""}
+
+    # ----- chamado e telas -----
+    def receber_caso(self, caso, rota):
+        if not isinstance(caso, dict):
+            raise ValueError("Chamado inválido.")
+        if rota not in ROTAS_PERMITIDAS:
+            raise ValueError("Tela inválida.")
+        with self._trava:
+            self.caso = caso
+            self.caso_seq = next(self._seq)
+        self.abrir(rota, caso_seq=self.caso_seq)
+
+    def abrir(self, rota, caso_seq=None):
+        if rota not in ROTAS_PERMITIDAS:
+            raise ValueError("Tela inválida.")
+        with self._trava:
+            seq = next(self._seq)
+            self._eventos.append((seq, {"seq": seq, "tipo": "abrir", "rota": rota, "caso": caso_seq}))
+            self._eventos = self._eventos[-20:]
+            self._trava.notify_all()
+        if self.ao_abrir:
+            try:
+                self.ao_abrir()
+            except Exception:  # a janela pode estar fechando
+                pass
+
+    def eventos_desde(self, desde, espera=ESPERA_EXTENSAO):
+        """Espera eventos depois de `desde`. desde < 0: só informa o último número, sem esperar."""
+        if desde < 0:
+            with self._trava:
+                return {"eventos": [], "ultimo": self._eventos[-1][0] if self._eventos else 0}
+        fim = time.monotonic() + espera
+        with self._trava:
+            while True:
+                novos = [e for s, e in self._eventos if s > desde]
+                restante = fim - time.monotonic()
+                if novos or restante <= 0:
+                    return {"eventos": novos, "ultimo": self._eventos[-1][0] if self._eventos else 0}
+                self._trava.wait(restante)
+
+    # ----- pedidos da janela para a extensão (Jira) -----
+    def pedir(self, acao, payload, espera=TEMPO_RESPOSTA):
+        if acao not in ACOES_PARA_EXTENSAO:
+            return {"ok": False, "erro": "Ação não permitida."}
+        if not self.status()["conectada"]:
+            return {"ok": False, "erro": "A extensão do N1 Toolbox não está conectada. Confira se ela está instalada "
+                                         "e se o navegador está aberto (Configurações > Extensão)."}
+        fim = time.monotonic() + espera
+        with self._trava:
+            pid = f"p{next(self._seq)}"
+            self._pendentes.append({"id": pid, "acao": acao, "payload": payload if isinstance(payload, dict) else {}})
+            self._trava.notify_all()
+            while pid not in self._respostas:
+                restante = fim - time.monotonic()
+                if restante <= 0:
+                    self._pendentes = [p for p in self._pendentes if p["id"] != pid]
+                    return {"ok": False, "erro": "A extensão não respondeu a tempo. Confira se o navegador está aberto."}
+                self._trava.wait(restante)
+            return self._respostas.pop(pid)
+
+    def proximo_pedido(self, espera=ESPERA_EXTENSAO):
+        fim = time.monotonic() + espera
+        with self._trava:
+            while not self._pendentes:
+                restante = fim - time.monotonic()
+                if restante <= 0:
+                    return None
+                self._trava.wait(restante)
+            return self._pendentes.pop(0)
+
+    def responder(self, dados):
+        if not isinstance(dados, dict) or not isinstance(dados.get("id"), str):
+            raise ValueError("Resposta inválida.")
+        resposta = {"ok": bool(dados.get("ok"))}
+        if resposta["ok"]:
+            resposta["data"] = dados.get("data")
+        else:
+            resposta["erro"] = str(dados.get("erro") or "Falha na extensão.")[:500]
+        with self._trava:
+            self._respostas[dados["id"]] = resposta
+            if len(self._respostas) > 50:  # respostas que ninguém esperou mais
+                for chave in list(self._respostas)[:-50]:
+                    self._respostas.pop(chave, None)
+            self._trava.notify_all()

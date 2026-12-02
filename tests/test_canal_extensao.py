@@ -1,0 +1,89 @@
+"""Canal entre a extensão e o aplicativo (sem abrir abas no navegador)."""
+import json
+import threading
+import time
+import unittest
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from synchub import canal_extensao, ponte
+from synchub.atualizar_app import precisa_atualizar
+
+EXT = ponte.ORIGEM_EXTENSAO
+
+
+class TestCanal(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.servidor = ponte.criar_servidor(porta=0)
+        threading.Thread(target=cls.servidor.serve_forever, daemon=True).start()
+        cls.base = f"http://127.0.0.1:{cls.servidor.server_port}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.servidor.shutdown()
+        cls.servidor.server_close()
+
+    def req(self, caminho, corpo=None, origem=None, timeout=10):
+        headers = {"Content-Type": "application/json"}
+        if origem:
+            headers["Origin"] = origem
+        dados = None if corpo is None else json.dumps(corpo).encode()
+        try:
+            with urlopen(Request(self.base + caminho, data=dados, headers=headers, method="POST" if dados else "GET"), timeout=timeout) as r:
+                return r.status, json.loads(r.read())
+        except HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_extensao_manda_caso_e_app_recebe_evento(self):
+        inicio = self.req("/api/eventos?desde=-1")[1]["ultimo"]
+        caso = {"id": "500AAA", "numero": "123", "unidadeNegocio": "PLUGG.TO", "comentarios": ["x" * 3000] * 30}
+        self.assertEqual(self.req("/api/extensao/caso", {"caso": caso, "rota": "analysis"}, origem=EXT)[0], 200)
+        _, ev = self.req(f"/api/eventos?desde={inicio}")
+        self.assertEqual(ev["eventos"][-1]["rota"], "analysis")
+        self.assertTrue(ev["eventos"][-1]["caso"])
+        self.assertEqual(self.req("/api/caso")[1]["caso"]["numero"], "123")
+
+    def test_outras_extensoes_e_paginas_sao_barradas(self):
+        outra = "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        self.assertEqual(self.req("/api/extensao/caso", {"caso": {}, "rota": "analysis"}, origem=outra)[0], 403)
+        self.assertEqual(self.req("/api/status", origem=outra)[0], 403)
+        self.assertEqual(self.req("/api/caso", origem=EXT)[0], 403)  # extensão não lê de volta
+        self.assertEqual(self.req("/api/extensao/caso", {"caso": {}, "rota": "analysis"})[0], 403)  # só a extensão manda caso
+        self.assertEqual(self.req("/api/extensao/abrir", {"rota": "javascript:alert(1)"}, origem=EXT)[0], 400)
+
+    def test_busca_no_jira_passa_pela_extensao(self):
+        def extensao():
+            _, r = self.req("/api/extensao/proximo", origem=EXT)
+            p = r["pedido"]
+            self.req("/api/extensao/resposta", {"id": p["id"], "ok": True, "data": {"termos": p["payload"]["termos"]}}, origem=EXT)
+        self.req("/api/status", origem=EXT)
+        self.servidor.canal.contato("0.3.0")
+        threading.Thread(target=extensao, daemon=True).start()
+        _, r = self.req("/api/extensao/pedir", {"acao": "jiraSearch", "payload": {"termos": "estoque"}})
+        self.assertEqual(r, {"ok": True, "data": {"termos": "estoque"}})
+        self.assertTrue(self.req("/api/extensao/status")[1]["conectada"])
+
+    def test_acao_nao_permitida(self):
+        _, r = self.req("/api/extensao/pedir", {"acao": "getCookies", "payload": {}})
+        self.assertFalse(r["ok"])
+
+
+class TestCanalSemExtensao(unittest.TestCase):
+    def test_sem_extensao_responde_na_hora(self):
+        c = canal_extensao.CanalExtensao()
+        t = time.monotonic()
+        r = c.pedir("jiraSearch", {"termos": "x"})
+        self.assertFalse(r["ok"])
+        self.assertLess(time.monotonic() - t, 1)
+
+
+class TestVersaoApp(unittest.TestCase):
+    def test_compara_versoes(self):
+        self.assertTrue(precisa_atualizar("2026.12.7", "v2026.12.10"))
+        self.assertFalse(precisa_atualizar("2026.12.10", "v2026.12.7"))
+        self.assertFalse(precisa_atualizar("dev", "v2026.12.10"))
+
+
+if __name__ == "__main__":
+    unittest.main()

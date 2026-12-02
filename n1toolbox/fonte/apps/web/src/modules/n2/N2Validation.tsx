@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { LuCircleCheck, LuCircleX, LuCopy, LuDownload, LuImage, LuLink, LuPlus, LuRotateCcw, LuTrash2, LuTriangleAlert } from "react-icons/lu";
 import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
 import { uid, useCollection, useSetting } from "../../data/storage";
-import { casoCapturado } from "../../data/extension";
+import { casoCapturado, EVENTO_CASO } from "../../data/extension";
 
 type TipoEvidencia = "print" | "kibana" | "banco" | "seller" | "link" | "outro";
 const TIPOS: Record<TipoEvidencia, string> = {
@@ -82,7 +82,7 @@ export function N2Validation() {
 
   // Chamado enviado pela extensão ("Preparar para N2"): preenche o que estiver vazio.
   useEffect(() => {
-    casoCapturado().then((c) => {
+    const carregar = () => casoCapturado().then((c) => {
       if (!c) return;
       setR((atual) => atual.chamado && atual.chamado !== c.numero ? atual : {
         ...atual,
@@ -91,6 +91,9 @@ export function N2Validation() {
       });
       setAviso(`Chamado ${c.numero || c.id} recebido do Salesforce pela extensão.`);
     }).catch(() => {});
+    void carregar();
+    window.addEventListener(EVENTO_CASO, carregar);
+    return () => window.removeEventListener(EVENTO_CASO, carregar);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addEvidencia = (e: Partial<Evidencia>) => set({ evidencias: [...r.evidencias, { id: uid(), tipo: "link", valor: "", ...e }] });
