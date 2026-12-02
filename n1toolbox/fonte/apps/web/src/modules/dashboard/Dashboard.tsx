@@ -1,7 +1,6 @@
-import { LuArrowRight, LuArrowUpRight } from "react-icons/lu";
+import type { ReactNode } from "react";
+import { LuArrowUpRight, LuClock } from "react-icons/lu";
 import { MODULES, TOOLS, type RouteId } from "../../app/routes";
-import { CHANNEL_LOGOS } from "../../data/channel-logos";
-import { Kinetic } from "../../components/ui";
 
 function greeting() {
   const h = new Date().getHours();
@@ -12,77 +11,85 @@ function today() {
   return new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" });
 }
 
-/** Cartões largos: os mais usados em cima, e o fecho da grade embaixo. */
-const WIDE = new Set<RouteId>(["orders", "queries", "tools", "diagnostics"]);
-
-/** Canais para o letreiro (sem duplicar Amazon FBA). */
-const CANAIS = Object.entries(CHANNEL_LOGOS).filter(([n]) => !n.startsWith("Amazon FBA"));
+/** Miniatura ilustrativa de cada módulo (exemplos fixos, não são dados reais). */
+const PREVIEWS: Partial<Record<RouteId, ReactNode>> = {
+  orders: (
+    <>
+      <div className="pv-line"><b>2000001234567890</b><span className="pv-ok">integrado</span></div>
+      <div className="pv-line"><b>2000001234567891</b><span className="pv-ok">integrado</span></div>
+      <div className="pv-line"><b>2000001234567892</b><span className="pv-wait">na fila…</span></div>
+    </>
+  ),
+  queries: (
+    <div className="pv-code">{"{\n  "}<span className="k">"status"</span>{": "}<span className="s">"paid"</span>{",\n  "}<span className="k">"channel"</span>{": "}<span className="s">"Shopee"</span>{",\n  "}<span className="k">"total"</span>{": "}<span className="n">189.90</span>{"\n}"}</div>
+  ),
+  analysis: (
+    <div className="pv-case">
+      <span>Case 00482117 · Pedido não integrado</span>
+      <strong>3 casos parecidos · 1 bug no Jira</strong>
+      <div className="pv-bar"><i /></div>
+    </div>
+  ),
+  n2: (
+    <>
+      <div className="pv-check"><i className="on">✓</i>O que está acontecendo</div>
+      <div className="pv-check"><i className="on">✓</i>O que já foi analisado</div>
+      <div className="pv-check"><i />Evidência anexada</div>
+    </>
+  ),
+  knowledge: (
+    <>
+      <div className="pv-search">nota fiscal rejeitada</div>
+      <div className="pv-hit">Como reenviar a <mark>nota fiscal</mark> ao canal</div>
+    </>
+  ),
+  tools: (
+    <>
+      <div className="pv-row"><span className="pv-chip on">Pedidos</span><span className="pv-chip">Templates</span><span className="pv-chip">Planilhas</span></div>
+      <div className="pv-line"><b>123, 456, 789</b><span className="pv-ok">copiado</span></div>
+    </>
+  ),
+};
 
 export function Dashboard({ go, name }: { go: (r: RouteId) => void; name: string }) {
   const first = name.trim().split(/\s+/)[0];
-  const modules = MODULES.filter((m) => m.id !== "dashboard" && m.id !== "settings");
-  const saud = greeting();
+  const modules = MODULES.filter((m) => m.id !== "dashboard" && m.id !== "settings" && m.tag !== "Planejado");
+  const planned = MODULES.filter((m) => m.tag === "Planejado");
 
   return (
     <>
-      <section className="bento">
-        <div className="hero-card spot">
-          <div className="mesh" aria-hidden="true"><i /><i /><i /></div>
-          <div className="hero-meta"><span>{today()}</span><i /><span>Suporte N1 · Plugg.to</span></div>
-          <h1 className="kin">
-            <Kinetic text={`${saud}${first ? "," : "."}`} />
-            {first && <>{" "}<span><span style={{ ["--i" as string]: saud.split(" ").length }}><em>{first}</em>.</span></span></>}
-          </h1>
-          <p>Pedidos, consultas, chamados e N2 num lugar só. Escolha por onde começar.</p>
-          <div className="hero-actions">
-            <button className="btn big light" onClick={() => go("orders")}>Integrar pedidos <LuArrowRight className="go" /></button>
-            <button className="btn big glass" onClick={() => go("queries")}>Consultar API</button>
-          </div>
-        </div>
-
-        <div className="side">
-          <div className="side-head"><h2>Atalhos</h2><span>Ferramentas rápidas</span></div>
-          {TOOLS.map((t) => (
-            <button key={t.id} className="tool spot" onClick={() => go(t.id)}>
-              <div className="icon-tile"><t.icon /></div>
-              <div>
-                <strong>{t.label}</strong>
-                <span>{t.description}</span>
-              </div>
-              <LuArrowUpRight className="chev" />
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <div className="marquee" aria-label="Canais integrados">
-        <div className="marquee-track">
-          {[...CANAIS, ...CANAIS].map(([nome, logo], i) => (
-            <span key={i} className="marquee-item" aria-hidden={i >= CANAIS.length}>
-              <img src={logo} alt="" />{nome}
-            </span>
-          ))}
+      <div className="dash-head">
+        <div>
+          <div className="dash-meta">{today()}</div>
+          <h1>{greeting()}{first ? <>, <em>{first}</em></> : null}.</h1>
+          <p>Escolha uma ferramenta para começar. Atalhos: {TOOLS.map((t, i) => (
+            <span key={t.id}>{i > 0 && " · "}<a href={`#/${t.id}`}>{t.label}</a></span>
+          ))}</p>
         </div>
       </div>
 
-      <div className="section-head">
-        <h2>Módulos do <em>toolbox</em></h2>
-        <span>{modules.length} módulos</span>
-      </div>
       <nav className="mods" aria-label="Módulos">
         {modules.map((m) => (
-          <button key={m.id} className={`mod spot ${WIDE.has(m.id) ? "wide" : ""} ${m.tag === "Planejado" ? "planned" : ""}`} onClick={() => go(m.id)}>
-            <div className="mod-top">
-              <div className="icon-tile"><m.icon /></div>
-              <span className="mod-go" aria-hidden="true"><LuArrowUpRight /></span>
-            </div>
+          <button key={m.id} className="mod spot" onClick={() => go(m.id)}>
+            <div className="pv" aria-hidden="true">{PREVIEWS[m.id]}</div>
             <div className="mod-body">
-              <h3>{m.label}{m.tag && <span className="tag neutral">{m.tag}</span>}</h3>
-              <p>{m.description}</p>
+              <div className="icon-tile"><m.icon /></div>
+              <div>
+                <h3>{m.label}</h3>
+                <p>{m.description}</p>
+              </div>
+              <LuArrowUpRight className="chev" />
             </div>
           </button>
         ))}
       </nav>
+
+      {planned.map((m) => (
+        <button key={m.id} className="soon" onClick={() => go(m.id)}>
+          <LuClock />
+          <span><strong>{m.label}</strong> · em construção. {m.description}</span>
+        </button>
+      ))}
     </>
   );
 }
