@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuBookOpen, LuCircleAlert, LuClipboardList, LuCopy, LuExternalLink, LuFolderSearch, LuLightbulb, LuLoader, LuMessageSquareText, LuRefreshCw, LuSearch, LuSend, LuShieldCheck } from "react-icons/lu";
+import { LuBookOpen, LuCircleAlert, LuClipboardList, LuCopy, LuExternalLink, LuFolderSearch, LuLightbulb, LuLoader, LuMessageSquareText, LuRefreshCw, LuSearch, LuSend, LuShieldCheck, LuSparkles } from "react-icons/lu";
 import { searchKb, type KbArticle } from "../../../../../packages/core/knowledge";
 import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
 import { uid, useCollection, useSetting } from "../../data/storage";
@@ -8,6 +8,8 @@ import { buscarCasosBase, idDoRelatorio } from "../../../../../packages/core/cas
 import { solucaoDoFeed } from "../../../../../packages/core/solucao-feed";
 import { afinidadeTema, temaDoChamado } from "../../../../../packages/core/tema-chamado";
 import { listaCurta, respostaAoSeller, type Tom } from "../../../../../packages/core/resposta-seller";
+import { textoPlano } from "../../../../../packages/core/knowledge";
+import { analisarComIa, previaEnvioIa, statusIa, type AnaliseIa, type EnvioIa } from "../../data/ia";
 import { investigacaoDaAnalise } from "../../../../../packages/core/investigacao-da-analise";
 import { listarInvestigacoes, salvarInvestigacao } from "../../data/investigacoes";
 import { ABRIR, Investigacoes } from "../investigations/Investigacoes";
@@ -227,7 +229,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   // Guarda a versão editada antes de gerar de novo ou trocar o tom.
   const guardarVersao = () => {
     const atual = textoResposta().trim();
-    if (atual && atual !== resposta?.texto.trim()) setVersoes((v) => [atual, ...v.filter((x) => x !== atual)].slice(0, 5));
+    if (atual && atual !== resposta?.texto.trim() && atual !== ia.r?.resposta.trim()) setVersoes((v) => [atual, ...v.filter((x) => x !== atual)].slice(0, 5));
   };
   const copiarResposta = () => {
     const ta = document.getElementById("resposta-txt") as HTMLTextAreaElement | null;
@@ -237,6 +239,32 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
     if (!ok) void navigator.clipboard?.writeText(textoResposta()).catch(() => {});
     toast("Resposta copiada. Revise antes de enviar.");
   };
+
+  // IA externa (opcional, desligada por padrão): o Claude refaz a análise interna e a resposta a partir das
+  // mesmas fontes. Só envia quando o analista clica; as regras continuam como reserva.
+  const [iaLigada, setIaLigada] = useState(false);
+  useEffect(() => { void statusIa().then((s) => setIaLigada(!!s?.ligada && !!s.temChave)); }, []);
+  const [ia, setIa] = useState<{ chave: string; carregando: boolean; erro?: string; r?: AnaliseIa }>({ chave: "", carregando: false });
+  const [previa, setPrevia] = useState<string | null>(null);
+  const chaveIa = `${caso?.numero ?? ""}|${assunto}|${descricao.length}`;
+  const iaAtual = ia.chave === chaveIa ? ia : null;
+  const envioIa = (): EnvioIa => ({
+    assunto, descricao, comentarios: caso?.comentarios ?? [], canal: tema.canais[0]?.nome, tema: tema.assuntos[0]?.nome,
+    identificadores: resposta?.identificadores,
+    casoParecido: sugestao?.melhor ? { numero: sugestao.melhor.numero, assunto: sugestao.melhor.assunto, solucao: solucaoRef } : undefined,
+    jira: [...vinculadas.issues.map((i) => ({ key: i.key, titulo: i.titulo, status: i.status, versoes: i.versoes, vinculada: true })),
+      ...(sugestao?.bug ? [{ key: sugestao.bug.key, titulo: sugestao.bug.titulo, status: sugestao.bug.status, versoes: sugestao.bug.versoes, vinculada: false }] : [])],
+    artigo: sugestao?.artigo ? { titulo: sugestao.artigo.article.title, trecho: textoPlano(sugestao.artigo.article.body).slice(0, 3000) } : undefined,
+    rascunho: resposta?.texto,
+  });
+  const analisarIa = () => {
+    guardarVersao();
+    setIa({ chave: chaveIa, carregando: true });
+    analisarComIa(envioIa())
+      .then((r) => setIa({ chave: chaveIa, carregando: false, r }))
+      .catch((e) => setIa({ chave: chaveIa, carregando: false, erro: (e as Error).message }));
+  };
+  const textoSugerido = iaAtual?.r?.resposta || resposta?.texto || "";
 
   // "Abrir investigação": leva o chamado e as pistas da análise (com a origem de cada uma) para Investigações.
   // Se já existe uma investigação do mesmo chamado, completa essa em vez de criar outra.
@@ -475,7 +503,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
               {resposta && (
                 <div className="card stack" style={{ gap: 8 }}>
                   <div className="row"><h2><LuMessageSquareText /> Sugestão de resposta ao seller</h2><span className="badge amber">Revisar antes de enviar</span></div>
-                  <p className="muted small">Montada por regras a partir da análise acima, sem IA. Não afirma correção sem confirmação do Jira e não promete prazo.</p>
+                  <p className="muted small">{iaAtual?.r ? "Escrita pelo Claude a partir das mesmas fontes. Revise antes de usar." : "Montada por regras a partir da análise acima, sem IA."} Não afirma correção sem confirmação do Jira e não promete prazo.</p>
                   {(resposta.identificadores.skus.length > 0 || resposta.identificadores.pedidos.length > 0) && (
                     <div className="small"><strong>Encontrado no chamado:</strong>{" "}
                       {[resposta.identificadores.skus.length ? `SKUs ${listaCurta(resposta.identificadores.skus, 6)}` : "",
@@ -484,9 +512,35 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                   {resposta.pendencias.length > 0 && (
                     <div className="small"><strong>Informações pendentes no chamado:</strong> {resposta.pendencias.join("; ")}. A resposta já pede isso ao seller.</div>
                   )}
-                  <textarea id="resposta-txt" key={`${geracao}|${resposta.texto}`} className="input" defaultValue={resposta.texto}
+                  {iaLigada && (
+                    <div className="ia-bloco stack" style={{ gap: 8 }}>
+                      <div className="row">
+                        <button className="btn sm primary" disabled={iaAtual?.carregando} onClick={analisarIa}>
+                          {iaAtual?.carregando ? <LuLoader className="spin" /> : <LuSparkles />} {iaAtual?.r ? "Analisar de novo com o Claude" : "Analisar com o Claude"}</button>
+                        {iaAtual?.r && <button className="btn sm ghost" onClick={() => { guardarVersao(); setIa({ chave: "", carregando: false }); }}>Voltar para a resposta por regras</button>}
+                        <details onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) void previaEnvioIa(envioIa()).then(setPrevia).catch((er) => setPrevia(`Não consegui montar a prévia: ${(er as Error).message}`)); }}>
+                          <summary className="muted small" style={{ cursor: "pointer" }}>Ver o que será enviado</summary>
+                          <textarea className="textarea mono" readOnly value={previa ?? "Montando…"} style={{ marginTop: 6, minHeight: 180, fontSize: 11.5, width: "100%" }} />
+                          <p className="muted small" style={{ margin: "4px 0 0" }}>Vai para a API da Anthropic só ao clicar. E-mails, telefones, CPF e CNPJ já aparecem mascarados.</p>
+                        </details>
+                      </div>
+                      {iaAtual?.carregando && <p className="muted small"><LuLoader className="spin" /> O Claude está analisando o chamado e as fontes (costuma levar de 20 a 60 s)…</p>}
+                      {iaAtual?.erro && <Notice tone="amber">{iaAtual.erro} A resposta abaixo continua sendo a por regras.</Notice>}
+                      {iaAtual?.r && (
+                        <div className="ia-analise small stack" style={{ gap: 6 }}>
+                          <div className="row"><strong>Análise interna</strong><span className={`badge ${iaAtual.r.confianca === "alta" ? "green" : iaAtual.r.confianca === "media" ? "amber" : ""}`}>confiança {iaAtual.r.confianca === "media" ? "média" : iaAtual.r.confianca}</span></div>
+                          <div><span className="muted">Problema:</span> {iaAtual.r.problema}</div>
+                          <div><span className="muted">O seller informou:</span> {iaAtual.r.informado}</div>
+                          {([["Encontrado nas fontes", iaAtual.r.encontrado], ["Testes já feitos", iaAtual.r.testes], ["Hipóteses a verificar", iaAtual.r.hipoteses],
+                            ["Falta saber", iaAtual.r.pendente], ["Próximos passos", iaAtual.r.proximos_passos]] as [string, string[]][]).filter(([, l]) => l.length).map(([t, l]) => (
+                            <div key={t}><span className="muted">{t}:</span><ul style={{ margin: "2px 0 0", paddingLeft: 18 }}>{l.map((x, k) => <li key={k}>{x}</li>)}</ul></div>))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  <textarea id="resposta-txt" key={`${geracao}|${textoSugerido}`} className="input" defaultValue={textoSugerido}
                     style={{ minHeight: 280, maxHeight: 560, resize: "vertical", whiteSpace: "pre-wrap", fontFamily: "inherit" }} />
-                  <div className="small"><span className="muted">Fontes:</span> {resposta.fontes.join(" · ")}</div>
+                  <div className="small"><span className="muted">Fontes:</span> {iaAtual?.r ? `Claude (${iaAtual.r.modelo}) a partir de: ` : ""}{resposta.fontes.join(" · ")}</div>
                   <div className="row">
                     <button className="btn primary sm" onClick={copiarResposta}><LuCopy /> Copiar</button>
                     {ext && caso?.id && <button className="btn sm" disabled={inserindo} onClick={() => inserirNoEmail(textoResposta())}
