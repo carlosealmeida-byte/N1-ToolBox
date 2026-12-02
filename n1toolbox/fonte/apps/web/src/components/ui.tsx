@@ -1,6 +1,17 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { LuArrowLeft, LuCheck, LuInfo, LuTriangleAlert } from "react-icons/lu";
 
+/**
+ * Título das telas no padrão do Dashboard e da Integração de Pedidos: a última palavra em itálico serifado,
+ * na cor de destaque. Títulos que terminam em número (ex.: "Chamado 00482117") ficam sem destaque.
+ */
+export function TituloDestaque({ texto }: { texto: string }) {
+  const i = texto.trimEnd().lastIndexOf(" ");
+  const ultima = texto.slice(i + 1);
+  if (!/\p{L}/u.test(ultima) || /^\d/.test(ultima)) return <>{texto}</>;
+  return <>{i >= 0 ? texto.slice(0, i + 1) : ""}<b>{ultima}</b></>;
+}
+
 export function PageHeader({ title, subtitle, onBack, actions }: { title: string; subtitle?: string; onBack?: () => void; actions?: ReactNode }) {
   return (
     <div className="page-head">
@@ -11,7 +22,7 @@ export function PageHeader({ title, subtitle, onBack, actions }: { title: string
       )}
       <div className="row" style={{ alignItems: "flex-end" }}>
         <div>
-          <h1>{title}</h1>
+          <h1><TituloDestaque texto={title} /></h1>
           {subtitle && <p>{subtitle}</p>}
         </div>
         <div className="spacer" />

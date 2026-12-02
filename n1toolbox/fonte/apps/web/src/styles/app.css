@@ -642,3 +642,6 @@ button.dg-bar:hover { background: var(--surface-2); }
 .pv-ev:nth-child(3) .pv-tag { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
 .mod:hover .pv-ev:nth-child(2) { transform: translateX(4px); }
 .mod:hover .pv-ev:nth-child(3) { transform: translateX(8px); }
+
+/* Títulos das telas: mesmo destaque do Dashboard e da Integração de Pedidos (última palavra serifada, na cor de destaque) */
+.page-head h1 b { font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -0.01em; color: var(--accent); }
