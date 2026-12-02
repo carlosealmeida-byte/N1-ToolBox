@@ -64,10 +64,14 @@ class CanalExtensao:
             self._eventos = self._eventos[-20:]
             self._trava.notify_all()
         if self.ao_abrir:
-            try:
-                self.ao_abrir()
-            except Exception:  # a janela pode estar fechando
-                pass
+            # Nunca na thread da requisição: se a janela demorar, a extensão e o app não ficam esperando.
+            threading.Thread(target=self._chamar_ao_abrir, daemon=True).start()
+
+    def _chamar_ao_abrir(self):
+        try:
+            self.ao_abrir()
+        except Exception:  # a janela pode estar fechando
+            pass
 
     def eventos_desde(self, desde, espera=ESPERA_EXTENSAO):
         """Espera eventos depois de `desde`. desde < 0: só informa o último número, sem esperar."""

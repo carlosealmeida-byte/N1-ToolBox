@@ -13,6 +13,19 @@ function deepAll(root, selector, out = []) {
 }
 const limpar = (t) => (t || "").replace(/\s+\n/g, "\n").replace(/[ \t]+/g, " ").trim();
 
+// Texto que o analista vê: sem os textos escondidos de acessibilidade e de prévia do Lightning
+// (ex.: o campo de lookup "PLUGG.TO" vinha como "PLUGG.TOVisualização").
+const ESCONDIDOS = ".slds-assistive-text, .assistiveText, [class*='assistive'], .slds-hide, [hidden], [aria-hidden='true'], .slds-popover, force-hoverable-link-preview, lightning-helptext";
+function textoVisivel(el) {
+  if (!el) return "";
+  const copia = el.cloneNode(true);
+  copia.querySelectorAll(ESCONDIDOS).forEach((x) => x.remove());
+  const link = copia.querySelector("a");
+  // Campos de lookup (link): o valor é o texto do link.
+  if (link && limpar(link.textContent) && copia.querySelectorAll("a").length === 1) return limpar(link.textContent);
+  return limpar(copia.textContent);
+}
+
 function campos() {
   const mapa = {};
   for (const item of deepAll(document, "records-record-layout-item, .slds-form-element")) {
@@ -21,7 +34,7 @@ function campos() {
     const valor = item.querySelector(".test-id__field-value, .slds-form-element__static") ||
       (item.shadowRoot && item.shadowRoot.querySelector(".test-id__field-value, .slds-form-element__static"));
     const k = limpar(label && label.textContent).replace(/^\*/, "");
-    const v = limpar(valor && valor.textContent);
+    const v = textoVisivel(valor);
     if (k && v && !mapa[k] && k.length < 60) mapa[k] = v.slice(0, 4000);
     if (Object.keys(mapa).length >= 80) break;
   }
