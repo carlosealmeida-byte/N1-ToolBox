@@ -4,9 +4,10 @@ import { searchKb, type KbArticle } from "../../../../../packages/core/knowledge
 import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
 import { uid, useCollection, useSetting } from "../../data/storage";
 import { HELP_CENTER } from "../../data/help-center";
+import { buscarCasosBase, idDoRelatorio } from "../../../../../packages/core/casos-base";
 import {
-  buscarCasosSalesforce, buscarJira, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
-  type BuscaCasos, type CasoParecido, type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
+  atualizarBaseCasos, buscarCasosSalesforce, buscarJira, carregarBaseCasos, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, urlBuscaSalesforce, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
+  type BaseCasos, type BuscaCasos, type CasoParecido, type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
 } from "../../data/extension";
 import type { RouteId } from "../../app/routes";
 
@@ -79,6 +80,22 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
 
   // Casos parecidos no Salesforce: automático. A extensão abre a busca numa janela minimizada, lê os
   // primeiros casos e fica só com os da Unidade de Negócio PLUGG.TO.
+  // Base de casos (relatório do Salesforce): pesquisa local, na hora. Atualiza sozinha 1x por dia.
+  const [relatorio] = useSetting("sf.relatorio", "");
+  const [baseCasos, setBaseCasos] = useState<BaseCasos | null>(null);
+  const [atualizandoBase, setAtualizandoBase] = useState(false);
+  useEffect(() => { void carregarBaseCasos().then(setBaseCasos); }, []);
+  useEffect(() => {
+    const id = idDoRelatorio(relatorio);
+    if (!ext || !id || !baseCasos || atualizandoBase) return;
+    const idade = baseCasos.atualizadoEm ? Date.now() - new Date(baseCasos.atualizadoEm).getTime() : Infinity;
+    if (idade < 24 * 3600_000) return;
+    setAtualizandoBase(true);
+    atualizarBaseCasos(sfBase, id).then(() => carregarBaseCasos().then(setBaseCasos)).catch(() => {}).finally(() => setAtualizandoBase(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ext, relatorio, baseCasos?.atualizadoEm]);
+  const temBase = (baseCasos?.casos.length ?? 0) > 0;
+
   const buscarSf = (termosSf: string) => {
     setSf({ carregando: true, termos: termosSf });
     buscarCasosSalesforce(termosSf, sfBase, caso?.id)
@@ -86,15 +103,22 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
       .catch((e) => setSf((v) => (v.termos === termosSf ? { carregando: false, erro: (e as Error).message, termos: termosSf } : v)));
   };
   useEffect(() => {
-    if (busca && ext) buscarSf(busca);
+    // Com a base de casos, não precisa abrir a busca do Salesforce: a janela minimizada fica só como recurso manual.
+    if (busca && ext && baseCasos && !temBase) buscarSf(busca);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busca, ext]);
+  }, [busca, ext, temBase, baseCasos === null]);
 
   const termosLista = useMemo(() => [...new Set(normal(busca).split(/\s+/).filter((t) => t.length > 2))], [busca]);
-  const casosSf = useMemo(
-    () => [...(sf.r?.casos ?? [])].map((c) => ({ c, p: pontosCaso(c, termosLista) })).sort((a, b) => b.p - a.p),
-    [sf.r, termosLista],
-  );
+  const casosSf = useMemo(() => {
+    const daBase: CasoParecido[] = temBase && busca ? buscarCasosBase(baseCasos!.casos, busca, caso?.numero).map(({ caso: c }) => ({
+      id: c.id || c.numero, numero: c.numero, assunto: c.assunto, status: c.status, descricao: c.descricao, solucao: c.solucao,
+      comentarios: [], resultado: "",
+      url: c.id ? `${sfBase.replace(/\/$/, "")}/lightning/r/Case/${c.id}/view` : urlBuscaSalesforce(sfBase, c.numero),
+    })) : [];
+    const vistos = new Set(daBase.map((c) => c.numero));
+    const todos = [...daBase, ...(sf.r?.casos ?? []).filter((c) => !vistos.has(c.numero))];
+    return todos.map((c) => ({ c, p: pontosCaso(c, termosLista) })).sort((a, b) => b.p - a.p);
+  }, [sf.r, termosLista, temBase, baseCasos, busca, caso?.numero, sfBase]);
 
   // Sugestão (sem IA): o caso PLUGG.TO mais parecido + bug do Jira já corrigido + artigo da base mais relevante.
   const sugestao = useMemo(() => {
@@ -284,12 +308,17 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
               )}
 
               <div className="card stack" style={{ gap: 8 }}>
-                <div className="row"><h2>Salesforce · casos PLUGG.TO parecidos</h2>{sf.r && <span className="badge">{casosSf.length}</span>}<div className="spacer" />
-                  {ext && <button className="btn ghost sm" disabled={sf.carregando} onClick={() => buscarSf(busca)}><LuRefreshCw /> Buscar de novo</button>}
+                <div className="row"><h2>Salesforce · casos PLUGG.TO parecidos</h2>{(sf.r || temBase) && <span className="badge">{casosSf.length}</span>}<div className="spacer" />
+                  {ext && <button className="btn ghost sm" disabled={sf.carregando} onClick={() => buscarSf(busca)} title="Abre a busca do Salesforce numa janela minimizada">
+                    <LuRefreshCw /> {temBase ? "Buscar também no Salesforce" : "Buscar de novo"}</button>}
                 </div>
+                <p className="muted small">{temBase
+                  ? `Base de casos: ${baseCasos!.casos.length} casos PLUGG.TO do relatório${baseCasos!.atualizadoEm ? `, atualizada em ${new Date(baseCasos!.atualizadoEm).toLocaleString("pt-BR")}` : ""}${atualizandoBase ? " (atualizando…)" : ""}.`
+                  : "Dica: configure a Base de casos (Configurações) para comparar na hora, sem abrir a busca do Salesforce."}</p>
                 {!ext && <p className="muted small">Instale a extensão para buscar casos parecidos com a sua sessão do Salesforce.</p>}
                 {sf.carregando && <p className="muted small"><LuLoader className="spin" /> Buscando no Salesforce… uma janela minimizada do navegador abre e fecha sozinha (até cerca de 1 minuto e meio).</p>}
                 {sf.erro && <Notice tone="amber">{sf.erro}</Notice>}
+                {temBase && !sf.r && casosSf.length === 0 && <p className="muted small">Nenhum caso parecido na base. Ajuste os termos ou busque também no Salesforce.</p>}
                 {sf.r && casosSf.length === 0 && (
                   <p className="muted small">Nenhum caso PLUGG.TO parecido{sf.r.lidos ? ` (${sf.r.lidos} lidos, ${sf.r.outrasUnidades} de outras unidades ignorados)` : sf.r.encontrados === 0 ? " — a busca do Salesforce não retornou casos" : ""}. Ajuste os termos e pesquise de novo.</p>
                 )}

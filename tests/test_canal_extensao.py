@@ -133,3 +133,13 @@ def test_timeout_diz_se_a_extensao_pegou_o_pedido():
     threading.Thread(target=c.proximo_pedido, daemon=True).start()
     assert "não terminou" in c.pedir("jiraIssue", {"key": "PLUGG-1"}, espera=0.5)["erro"]
     assert len(c.status()["historico"]) == 2
+
+
+def test_base_de_casos_fica_no_computador(tmp_path, monkeypatch):
+    from synchub import ponte
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    assert ponte.ler_base_casos()["casos"] == []
+    codigo, r = ponte.salvar_base_casos({"casos": [{"numero": "1", "assunto": "x"}], "atualizadoEm": "2026-12-02", "relatorio": "00O"})
+    assert codigo == 200 and r["total"] == 1
+    assert ponte.ler_base_casos()["casos"][0]["numero"] == "1"
+    assert ponte.salvar_base_casos({"casos": "nao"})[0] == 400

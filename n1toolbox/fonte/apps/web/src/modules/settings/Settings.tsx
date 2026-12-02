@@ -4,8 +4,9 @@ import { ACCENT_PRESETS, DEFAULT_ACCENT, isValidHex, type ThemeMode, type useThe
 import { Notice, PageHeader, useToast } from "../../components/ui";
 import { useSetting } from "../../data/storage";
 import { instalarAtualizacao, statusSyncHub, verificarAtualizacao, type Atualizacao } from "../../data/synchub";
-import { configurarTokenJira, prepararInstalacaoExtensao, statusExtensao, statusTokenJira } from "../../data/extension";
+import { atualizarBaseCasos, carregarBaseCasos, configurarTokenJira, prepararInstalacaoExtensao, statusExtensao, statusTokenJira } from "../../data/extension";
 import { SF_PADRAO } from "../analysis/Analysis";
+import { idDoRelatorio } from "../../../../../packages/core/casos-base";
 
 type ExtState = "checking" | "found" | "absent";
 
@@ -23,6 +24,55 @@ function useExtensionHandshake(): ExtState {
 }
 
 /** Token de acesso pessoal do Jira: o motor fala direto com o Jira, sem depender da extensão. */
+/** Base de casos do Salesforce: relatório criado pelo analista, baixado pela extensão em segundo plano. */
+function BaseCasosSalesforce({ sfBase }: { sfBase: string }) {
+  const [link, setLink] = useSetting("sf.relatorio", "");
+  const [info, setInfo] = useState<{ total: number; atualizadoEm: string | null } | null>(null);
+  const [msg, setMsg] = useState<{ tom: "ok" | "erro"; texto: string } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const id = idDoRelatorio(link);
+  useEffect(() => { void carregarBaseCasos().then((b) => setInfo({ total: b.casos.length, atualizadoEm: b.atualizadoEm })); }, []);
+  const atualizar = async () => {
+    setOcupado(true); setMsg(null);
+    try {
+      const r = await atualizarBaseCasos(sfBase, id);
+      setInfo({ total: r.total, atualizadoEm: new Date().toISOString() });
+      setMsg({ tom: "ok", texto: `${r.total} casos PLUGG.TO na base${r.outrasUnidades ? ` (${r.outrasUnidades} de outras unidades ignorados)` : ""}. Colunas lidas: ${r.colunas.join(", ")}.` });
+    } catch (e) { setMsg({ tom: "erro", texto: (e as Error).message }); }
+    setOcupado(false);
+  };
+  return (
+    <div className="card">
+      <div className="row"><LuPlug /><h2>Base de casos do Salesforce</h2>
+        {info && info.total > 0 && <span className="badge green">{info.total} casos</span>}</div>
+      <p className="card-sub">A Análise compara o chamado com os casos PLUGG.TO deste relatório, na hora e sem abrir abas.
+        A extensão baixa o relatório com a sua sessão do navegador; os casos ficam só neste computador.</p>
+      <div style={{ maxWidth: 620, marginTop: 12 }}>
+        <label className="label" htmlFor="sf-rel">Link do relatório no Salesforce</label>
+        <div className="input-wrap">
+          <input id="sf-rel" className="input mono" value={link} onChange={(e) => setLink(e.target.value.trim())} placeholder="https://…/lightning/r/Report/00O…/view" />
+          <button className="btn primary" disabled={!id || ocupado} onClick={atualizar}>{ocupado ? <LuLoader className="spin" /> : <LuRefreshCw />} Atualizar base</button>
+        </div>
+        {link && !id && <p className="small" style={{ color: "var(--danger)", marginTop: 6 }}>Não achei o ID do relatório (começa com 00O) nesse link.</p>}
+        <p className="muted small" style={{ marginTop: 6 }}>
+          {info?.atualizadoEm ? `Última atualização: ${new Date(info.atualizadoEm).toLocaleString("pt-BR")}. ` : ""}
+          A Análise atualiza sozinha uma vez por dia quando a extensão está conectada.
+        </p>
+        <details style={{ marginTop: 8 }}>
+          <summary className="small" style={{ cursor: "pointer" }}>Como criar o relatório</summary>
+          <ol className="small" style={{ margin: "8px 0 0 18px", display: "grid", gap: 4 }}>
+            <li>No Salesforce: <strong>Relatórios → Novo relatório → Casos</strong>.</li>
+            <li>Filtros: <strong>Unidade de Negócio = PLUGG.TO</strong> e período (ex.: últimos 12 meses).</li>
+            <li>Colunas (formato tabular): <strong>Número do caso, Assunto, Descrição, Status, Unidade de Negócio, Data/hora de abertura, Data/hora de fechamento</strong> e os campos de <strong>solução / causa / resolução</strong> que o time preenche.</li>
+            <li>Salve, abra o relatório e cole o link aqui.</li>
+          </ol>
+        </details>
+        {msg && <div style={{ marginTop: 8 }}><Notice tone={msg.tom === "ok" ? undefined : "amber"}>{msg.texto}</Notice></div>}
+      </div>
+    </div>
+  );
+}
+
 function TokenJira() {
   const [tem, setTem] = useState<boolean | null>(null);
   const [token, setToken] = useState("");
@@ -281,6 +331,8 @@ export function Settings({ theme }: { theme: Theme }) {
           </div>
           <TokenJira />
         </div>
+
+        <BaseCasosSalesforce sfBase={sfBase} />
 
         <div className="card">
           <div className="row"><LuPuzzle /><h2>Extensão de navegador</h2></div>

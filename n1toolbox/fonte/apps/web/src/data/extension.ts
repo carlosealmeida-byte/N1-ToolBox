@@ -4,6 +4,7 @@
  * pelo motor, as buscas no Jira que o app pede.
  */
 import { BASE_MOTOR } from "./synchub";
+import { lerRelatorioCsv, type CasoBase } from "../../../../packages/core/casos-base";
 
 export interface CasoSalesforce {
   id: string; numero: string; url: string; assunto: string; descricao: string; status: string;
@@ -166,4 +167,21 @@ export function urlBuscaSalesforce(base: string, termo: string): string {
   const estado = { componentDef: "forceSearch:searchPageDesktop", attributes: { term: termo, scopeMap: { type: "TOP_RESULTS" }, groupId: "DEFAULT" }, state: {} };
   const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(estado))));
   return `${base.replace(/\/$/, "")}/one/one.app#${b64}`;
+}
+
+/* ---------- Base de casos do Salesforce (relatório) ---------- */
+
+export interface BaseCasos { casos: CasoBase[]; atualizadoEm: string | null; relatorio?: string; colunas?: string[] }
+
+export async function carregarBaseCasos(): Promise<BaseCasos> {
+  try { return await motorJson<BaseCasos>("/api/sf/base", undefined, 10_000); } catch { return { casos: [], atualizadoEm: null }; }
+}
+
+/** A extensão baixa o CSV do relatório (com a sessão do navegador); a janela lê, filtra PLUGG.TO e o motor guarda no computador. */
+export async function atualizarBaseCasos(base: string, relatorio: string): Promise<{ total: number; outrasUnidades: number; colunas: string[] }> {
+  const { csv } = await pedir<{ csv: string; bytes: number }>("sfRelatorio", { base, relatorio }, 100_000);
+  const r = lerRelatorioCsv(csv, UNIDADE_ESPERADA);
+  if (!r.casos.length) throw new Error(`O relatório veio sem casos PLUGG.TO (colunas: ${r.colunas.join(", ") || "nenhuma"}).`);
+  await motorJson("/api/sf/base", { casos: r.casos, atualizadoEm: new Date().toISOString(), relatorio, colunas: r.colunas }, 30_000);
+  return { total: r.casos.length, outrasUnidades: r.outrasUnidades, colunas: r.colunas };
 }

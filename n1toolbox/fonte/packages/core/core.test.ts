@@ -179,3 +179,26 @@ describe("texto livre da validação N2", () => {
     expect(r.canal).toBe("Shopee");
   });
 });
+
+import { buscarCasosBase, idDoRelatorio, lerRelatorioCsv } from "./casos-base";
+describe("base de casos por relatório do Salesforce", () => {
+  const csv = '"Número do caso","Assunto","Descrição","Status","Unidade de Negócio","Solução"\n'
+    + '"00123","Notas da Shopee não integram","Notas fiscais emitidas não sobem para a Shopee","Resolvido","PLUGG.TO","Reprocessar a fila de notas"\n'
+    + '"00124","Estoque Magalu divergente","Estoque não atualiza","Em andamento","PLUGG.TO",""\n'
+    + '"00125","Notas da Shopee","outro time","Resolvido","LINX",""\n'
+    + '\n"Relatório de casos"\n"Copyright (c) 2000-2026 salesforce.com, inc."\n';
+  test("lê o CSV, ignora rodapé e outras unidades", () => {
+    const r = lerRelatorioCsv(csv);
+    expect(r.casos.map((c) => c.numero)).toEqual(["00123", "00124"]);
+    expect(r.outrasUnidades).toBe(1);
+    expect(r.casos[0].solucao).toEqual(["Solução: Reprocessar a fila de notas"]);
+  });
+  test("acha o caso parecido e ignora o chamado atual", () => {
+    const { casos } = lerRelatorioCsv(csv);
+    expect(buscarCasosBase(casos, "notas shopee integram")[0].caso.numero).toBe("00123");
+    expect(buscarCasosBase(casos, "notas shopee integram", "00123").length).toBe(0);
+  });
+  test("ID do relatório a partir do link", () => {
+    expect(idDoRelatorio("https://x.lightning.force.com/lightning/r/Report/00O5f000004ABCDEAZ/view")).toBe("00O5f000004ABCDEAZ");
+  });
+});

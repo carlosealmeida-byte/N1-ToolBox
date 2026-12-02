@@ -13,9 +13,9 @@ import itertools
 import threading
 import time
 
-ACOES_PARA_EXTENSAO = {"jiraSearch", "jiraIssue", "sfBuscar", "diagnostico"}
+ACOES_PARA_EXTENSAO = {"jiraSearch", "jiraIssue", "sfBuscar", "diagnostico", "sfRelatorio"}
 # A busca no Salesforce abre a pesquisa e alguns casos numa janela minimizada: demora mais que o Jira.
-TEMPO_POR_ACAO = {"sfBuscar": 100, "diagnostico": 8}
+TEMPO_POR_ACAO = {"sfBuscar": 100, "diagnostico": 8, "sfRelatorio": 90}
 ROTAS_PERMITIDAS = {"", "analysis", "n2", "orders", "queries", "tools", "tools/orders", "knowledge", "settings"}
 EXTENSAO_ATIVA_POR = 75  # segundos desde o último contato para considerar a extensão conectada
 ESPERA_EXTENSAO = 25  # segundos de espera longa (pedido da extensão e eventos da janela)
