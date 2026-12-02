@@ -212,7 +212,7 @@ class Ponte(BaseHTTPRequestHandler):
             except OSError:
                 pass
             return self._json(200, {"app": "synchub", "versao": __version__, "api": VERSAO_API, "maxPedidos": MAX_PEDIDOS,
-                                    "versaoInstalada": instalada})
+                                    "versaoInstalada": instalada, "extensao": versao_extensao()})
         if caminho == "/api/rotas":
             try:
                 return self._json(200, {"rotas": carregar_rotas(), "campos": CAMPOS_ID})
@@ -259,7 +259,8 @@ class Ponte(BaseHTTPRequestHandler):
         if self._bloqueada():
             return
         caminho = urlparse(self.path).path
-        if caminho not in ("/api/integrar", "/api/consultar", "/api/extensao/pedir", "/api/janela/abrir", "/api/app/atualizar") \
+        if caminho not in ("/api/integrar", "/api/consultar", "/api/extensao/pedir", "/api/extensao/instalar", "/api/janela/abrir",
+                           "/api/app/atualizar") \
                 and ("POST", caminho) not in ROTAS_DA_EXTENSAO:
             return self._json(404, {"erro": "Rota não encontrada."})
         try:
@@ -293,6 +294,8 @@ class Ponte(BaseHTTPRequestHandler):
         if not isinstance(dados, dict):
             return 400, {"erro": "Requisição inválida."}
         try:
+            if caminho == "/api/extensao/instalar":
+                return 200, preparar_instalacao_extensao()
             if caminho == "/api/extensao/pedir":
                 return 200, canal.pedir(dados.get("acao"), dados.get("payload"))
             if caminho == "/api/extensao/resposta":
@@ -313,6 +316,59 @@ def criar_servidor(porta=PORTA):
     servidor.ultimo_contato = time.monotonic()
     servidor.canal = CanalExtensao()
     return servidor
+
+
+# ---------- Extensão do navegador ----------
+
+PASTA_EXTENSAO = os.path.join(RAIZ, "extensao")
+
+
+def versao_extensao():
+    """Versão da extensão que veio com o app (a extensão se recarrega sozinha quando esta for mais nova)."""
+    try:
+        with open(os.path.join(PASTA_EXTENSAO, "manifest.json"), encoding="utf-8") as f:
+            return str(json.load(f).get("version", ""))
+    except (OSError, ValueError):
+        return ""
+
+
+def navegador_instalado():
+    """Chrome primeiro (onde a equipe usa a extensão), senão Edge. Devolve (exe, página de extensões)."""
+    for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"), os.environ.get("LOCALAPPDATA")):
+        if base:
+            chrome = os.path.join(base, "Google", "Chrome", "Application", "chrome.exe")
+            if os.path.exists(chrome):
+                return chrome, "chrome://extensions/"
+    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")):
+        if base:
+            edge = os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe")
+            if os.path.exists(edge):
+                return edge, "edge://extensions/"
+    return None, ""
+
+
+def preparar_instalacao_extensao():
+    """Botão "Instalar extensão": abre a página de extensões do navegador e a pasta da extensão no Explorer.
+
+    O Chrome não deixa um programa instalar extensão sozinho (só a Chrome Web Store ou política da empresa),
+    então o analista ainda clica em "Carregar sem compactação" e escolhe a pasta, que já fica aberta.
+    """
+    exe, pagina = navegador_instalado()
+    abriu_navegador = abriu_pasta = False
+    if sys.platform.startswith("win"):
+        if exe:
+            try:
+                subprocess.Popen([exe, pagina], close_fds=True)
+                abriu_navegador = True
+            except OSError:
+                pass
+        try:
+            os.startfile(PASTA_EXTENSAO)  # noqa: S606 — pasta do próprio app
+            abriu_pasta = True
+        except OSError:
+            pass
+    return {"pasta": PASTA_EXTENSAO, "pagina": pagina or "chrome://extensions/", "abriuNavegador": abriu_navegador,
+            "abriuPasta": abriu_pasta, "versao": versao_extensao()}
 
 
 # ---------- Janela de aplicativo ----------
