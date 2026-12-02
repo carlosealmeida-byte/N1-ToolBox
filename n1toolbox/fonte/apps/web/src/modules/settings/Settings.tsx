@@ -25,6 +25,9 @@ function useExtensionHandshake(): ExtState {
 }
 
 /** Token de acesso pessoal do Jira: o motor fala direto com o Jira, sem depender da extensão. */
+/** Mensagem da extensão (nova ou antiga) quando o Salesforce exige o código do autenticador para exportar. */
+export const pediuVerificacao = (texto: string) => /verificar sua identidade|identity\/verification|TotpVe/i.test(texto);
+
 /** Base de casos do Salesforce: relatório criado pelo analista, baixado pela extensão em segundo plano. */
 function BaseCasosSalesforce({ sfBase }: { sfBase: string }) {
   const [link, setLink] = useSetting("sf.relatorio", "");
@@ -94,9 +97,22 @@ function BaseCasosSalesforce({ sfBase }: { sfBase: string }) {
           </ol>
         </details>
         {ocupado && <div className="row" style={{ marginTop: 8, gap: 8 }}><LuLoader className="spin" /><span className="small">{etapa || "Começando…"} <span className="muted">· {segundos} s</span></span></div>}
-        {msg && <div style={{ marginTop: 8 }}><Notice tone={msg.tom === "ok" ? undefined : "amber"}>{msg.texto}
-          {msg.tom === "erro" && /verificar sua identidade/i.test(msg.texto) && /^https:\/\//.test(link.trim()) && (
-            <> <a href={link.trim()} target="_blank" rel="noreferrer" style={{ color: "var(--accent)", fontWeight: 600 }}>Abrir o relatório no navegador ↗</a></>)}</Notice></div>}
+        {msg && (msg.tom === "erro" && pediuVerificacao(msg.texto) ? (
+          <div style={{ marginTop: 8 }}><Notice tone="amber">
+            <strong>O Salesforce está pedindo o código do autenticador para exportar o relatório.</strong> É uma regra de segurança do Salesforce,
+            não do app. A Análise continua usando a base baixada antes ({info?.total ?? 0} casos).
+            <ol style={{ margin: "8px 0 0 18px", display: "grid", gap: 4 }}>
+              <li>{/^https:\/\//.test(link.trim())
+                ? <a href={link.trim()} target="_blank" rel="noreferrer" style={{ color: "var(--accent)", fontWeight: 600 }}>Abra o relatório no navegador ↗</a>
+                : "Abra o relatório no navegador"} e clique em <strong>Exportar → Somente detalhes → .csv</strong>. Confirme o código do autenticador.</li>
+              <li>Importe aqui o arquivo que baixou:{" "}
+                <label className="btn sm" style={{ cursor: "pointer" }}>Importar arquivo
+                  <input type="file" accept=".csv,.xlsx,.txt" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importar(f); e.target.value = ""; }} />
+                </label></li>
+              <li>Ou, depois de confirmar o código, clique em <strong>Atualizar base</strong> de novo: na mesma sessão o Salesforce costuma liberar o download.</li>
+            </ol>
+          </Notice></div>
+        ) : <div style={{ marginTop: 8 }}><Notice tone={msg.tom === "ok" ? undefined : "amber"}>{msg.texto}</Notice></div>)}
       </div>
     </div>
   );
