@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { LuMoon, LuSearch, LuSun } from "react-icons/lu";
 import { ALL_ROUTES, MODULES, type RouteId } from "./routes";
-import { ToastProvider } from "../components/ui";
+import { Clock, ToastProvider } from "../components/ui";
 import { useSetting } from "../data/storage";
 import { Dashboard } from "../modules/dashboard/Dashboard";
 import { QuickTools } from "../modules/quick-tools/QuickTools";
@@ -39,6 +39,18 @@ export function App() {
   const [q, setQ] = useState("");
   const theme = useTheme();
   useEffect(() => manterMotorAtivo(), []);
+  useEffect(() => {
+    // brilho que segue o cursor nos elementos .spot (só visual)
+    const on = (e: PointerEvent) => {
+      const el = (e.target as Element | null)?.closest?.(".spot") as HTMLElement | null;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      el.style.setProperty("--mx", `${e.clientX - r.left}px`);
+      el.style.setProperty("--my", `${e.clientY - r.top}px`);
+    };
+    document.addEventListener("pointermove", on, { passive: true });
+    return () => document.removeEventListener("pointermove", on);
+  }, []);
 
   const results = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -101,6 +113,7 @@ export function App() {
             )}
           </div>
           <div className="top-actions">
+            <Clock />
             <button className="icon-btn" title={theme.resolved === "dark" ? "Usar tema claro" : "Usar tema escuro"}
               onClick={() => theme.setMode(theme.resolved === "dark" ? "light" : "dark")}>
               {theme.resolved === "dark" ? <LuSun /> : <LuMoon />}
@@ -125,7 +138,16 @@ export function App() {
             </div>
           </aside>
           <div className="main">
-            <main className="content" key={route}>{page}</main>
+            <main className="content" key={route}>
+              {route !== "dashboard" && (
+                <div className="crumb">
+                  <span>N1 Toolbox</span><i />
+                  {route.includes("/") ? <><span>{ALL_ROUTES.find((r) => r.id === section)?.label}</span><i /></> : null}
+                  <b>{ALL_ROUTES.find((r) => r.id === route)?.label ?? ""}</b>
+                </div>
+              )}
+              {page}
+            </main>
           </div>
         </div>
       </div>

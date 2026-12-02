@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { LuArrowLeft, LuCheck, LuInfo, LuTriangleAlert } from "react-icons/lu";
 
 export function PageHeader({ title, subtitle, onBack, actions }: { title: string; subtitle?: string; onBack?: () => void; actions?: ReactNode }) {
@@ -69,4 +69,24 @@ export function useCopy() {
     }
     toast(label);
   };
+}
+
+/* Relógio (topo e Dashboard) ------------------------------------------------ */
+export function useNow(intervalMs = 15000) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(new Date()), intervalMs);
+    return () => window.clearInterval(t);
+  }, [intervalMs]);
+  return now;
+}
+
+export function Clock() {
+  const now = useNow();
+  return <span className="top-clock" title="Horário local"><i />{now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>;
+}
+
+/** Título que sobe palavra por palavra. */
+export function Kinetic({ text, start = 0 }: { text: string; start?: number }) {
+  return <>{text.split(" ").map((w, i) => <Fragment key={i}>{i > 0 && " "}<span><span style={{ ["--i" as string]: start + i }}>{w}</span></span></Fragment>)}</>;
 }
