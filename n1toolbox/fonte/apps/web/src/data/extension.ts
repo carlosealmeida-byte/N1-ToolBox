@@ -1,11 +1,13 @@
 /**
- * Conversa com a extensão do N1 Toolbox (extensao/bridge.js) por postMessage.
- * Só funciona na página servida pelo motor (127.0.0.1:47615), onde a extensão injeta a ponte.
+ * Conversa com a extensão do N1 Toolbox pelo motor local (synchub/canal_extensao.py).
+ * O app roda numa janela própria, fora do navegador: a extensão entrega o chamado ao motor e atende,
+ * pelo motor, as buscas no Jira que o app pede.
  */
+import { BASE_MOTOR } from "./synchub";
 
 export interface CasoSalesforce {
   id: string; numero: string; url: string; assunto: string; descricao: string; status: string;
-  prioridade: string; conta: string; campos: Record<string, string>; comentarios: string[]; capturadoEm?: string;
+  prioridade: string; conta: string; unidadeNegocio?: string; campos: Record<string, string>; comentarios: string[]; capturadoEm?: string;
 }
 export interface JiraIssueResumo {
   key: string; titulo: string; status: string; tipo: string; prioridade: string; resolucao: string; versoes: string[]; atualizado: string; url: string;
@@ -15,30 +17,83 @@ export interface JiraIssueDetalhe {
   comentarios: { autor: string; data: string; texto: string }[]; relacionadas: string[]; url: string;
 }
 
-let seq = 0;
+export const UNIDADE_ESPERADA = "PLUGG.TO";
 
-function pedir<T>(acao: string, payload?: unknown, timeoutMs = 20_000): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const id = `n1-${Date.now()}-${++seq}`;
-    const fim = window.setTimeout(() => { window.removeEventListener("message", ouvir); reject(new Error("A extensão do N1 Toolbox não respondeu. Confira se ela está instalada (Configurações).")); }, timeoutMs);
-    function ouvir(e: MessageEvent) {
-      if (e.source !== window || e.data?.type !== "N1_EXT_RESPONSE" || e.data.id !== id) return;
-      window.clearTimeout(fim);
-      window.removeEventListener("message", ouvir);
-      if (e.data.ok) resolve(e.data.data as T);
-      else reject(new Error(e.data.erro || "Falha na extensão."));
-    }
-    window.addEventListener("message", ouvir);
-    window.postMessage({ type: "N1_EXT_REQUEST", id, acao, payload }, window.location.origin === "null" ? "*" : window.location.origin);
-  });
+/** Situação do chamado quanto à Unidade de Negócio (campo do Salesforce). */
+export function unidadeDoCaso(c: CasoSalesforce): "ok" | "outra" | "desconhecida" {
+  const un = (c.unidadeNegocio || c.campos?.["Unidade de Negócio"] || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "").toUpperCase();
+  if (!un) return "desconhecida";
+  return un === UNIDADE_ESPERADA ? "ok" : "outra";
 }
 
+async function motorJson<T>(caminho: string, corpo?: unknown, timeoutMs = 30_000): Promise<T> {
+  const ctrl = new AbortController();
+  const t = window.setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(BASE_MOTOR + caminho, {
+      method: corpo === undefined ? "GET" : "POST",
+      headers: corpo === undefined ? undefined : { "Content-Type": "application/json" },
+      body: corpo === undefined ? undefined : JSON.stringify(corpo),
+      signal: ctrl.signal, cache: "no-store",
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d?.erro ?? `Erro ${r.status} no motor`);
+    return d as T;
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw new Error("O motor do N1 Toolbox não respondeu a tempo.");
+    if (e instanceof TypeError) throw new Error("Motor do N1 Toolbox não encontrado. Abra o N1 Toolbox pelo atalho.");
+    throw e;
+  } finally {
+    window.clearTimeout(t);
+  }
+}
+
+async function pedir<T>(acao: string, payload?: unknown): Promise<T> {
+  const r = await motorJson<{ ok: boolean; data?: T; erro?: string }>("/api/extensao/pedir", { acao, payload: payload ?? {} });
+  if (!r.ok) throw new Error(r.erro || "Falha na extensão.");
+  return r.data as T;
+}
+
+export async function statusExtensao(): Promise<{ conectada: boolean; versao: string } | null> {
+  try { return await motorJson("/api/extensao/status", undefined, 2500); } catch { return null; }
+}
 export async function extensaoDisponivel(): Promise<boolean> {
-  try { await pedir("status", undefined, 1200); return true; } catch { return false; }
+  return Boolean((await statusExtensao())?.conectada);
 }
-export const casoCapturado = () => pedir<CasoSalesforce | null>("getCase", undefined, 3000);
+export async function casoCapturado(): Promise<CasoSalesforce | null> {
+  try { return (await motorJson<{ caso: CasoSalesforce | null }>("/api/caso", undefined, 3000)).caso; } catch { return null; }
+}
 export const buscarJira = (termos: string) => pedir<{ jql: string; urlBusca: string; issues: JiraIssueResumo[] }>("jiraSearch", { termos });
 export const detalheJira = (key: string) => pedir<JiraIssueDetalhe>("jiraIssue", { key });
+
+/** Evento disparado na janela quando a extensão manda um chamado novo. */
+export const EVENTO_CASO = "n1:caso";
+
+/**
+ * Escuta o motor: quando a extensão pede para abrir uma tela (ex.: "Analisar no N1 Toolbox"),
+ * navega para ela e avisa as telas que há um chamado novo.
+ */
+export function ouvirMotor(): () => void {
+  let ativo = true;
+  let desde = -1;
+  (async () => {
+    while (ativo) {
+      try {
+        const r = await motorJson<{ eventos: { seq: number; rota: string; caso: number | null }[]; ultimo: number }>(
+          `/api/eventos?desde=${desde}`, undefined, 35_000);
+        if (desde < 0 || r.ultimo < desde) { desde = r.ultimo; continue; } // primeira leitura ou motor reiniciado
+        for (const e of r.eventos) {
+          window.location.hash = `/${e.rota}`;
+          if (e.caso) window.setTimeout(() => window.dispatchEvent(new Event(EVENTO_CASO)), 50);
+        }
+        desde = r.ultimo;
+      } catch {
+        await new Promise((ok) => window.setTimeout(ok, 5000));
+      }
+    }
+  })();
+  return () => { ativo = false; };
+}
 
 /** Termos de busca a partir do texto do chamado: identificadores primeiro, depois as palavras mais úteis. */
 export function termosDoChamado(texto: string, max = 8): string {

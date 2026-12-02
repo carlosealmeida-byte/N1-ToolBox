@@ -45,8 +45,8 @@ export function MotorOffline({ onRetry, extra }: { onRetry: () => void; extra?: 
     <div className="notice amber" style={{ marginBottom: 16 }}>
       <LuRefreshCw />
       <div style={{ flex: 1 }}>
-        <strong>Motor do SyncHub não encontrado.</strong> Abra o N1 Toolbox pelo atalho <em>N1 Toolbox</em> da Área de Trabalho
-        (ou <span className="mono">Abrir N1 Toolbox.bat</span>). {extra}
+        <strong>Motor do SyncHub não encontrado.</strong> Abra o aplicativo pelo atalho <em>N1 Toolbox</em> (menu Iniciar ou
+        Área de Trabalho). {extra}
       </div>
       <button className="btn sm" onClick={onRetry}>Verificar de novo</button>
     </div>

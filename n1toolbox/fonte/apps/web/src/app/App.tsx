@@ -16,7 +16,9 @@ import { N2Validation } from "../modules/n2/N2Validation";
 import { Knowledge } from "../modules/knowledge/Knowledge";
 import { Analysis } from "../modules/analysis/Analysis";
 import { manterMotorAtivo } from "../data/synchub";
+import { ouvirMotor } from "../data/extension";
 import { useTheme } from "../data/theme";
+import { N1_LOGO } from "../data/brand";
 
 function useHashRoute(): [RouteId, (r: RouteId) => void] {
   const get = () => (window.location.hash.replace(/^#\/?/, "") || "dashboard") as RouteId;
@@ -57,6 +59,7 @@ export function App() {
     document.addEventListener("pointermove", on, { passive: true });
     return () => document.removeEventListener("pointermove", on);
   }, []);
+  useEffect(() => ouvirMotor(), []);
 
   const results = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -89,7 +92,7 @@ export function App() {
       <div className="app">
         <header className="topbar">
           <button className="brand" onClick={() => go("dashboard")}>
-            <div className="brand-mark">N1</div>
+            <img className="brand-mark" src={N1_LOGO} alt="" />
             <div>
               <div className="brand-name">N1 Toolbox</div>
               <div className="brand-sub">Suporte Plugg.to</div>

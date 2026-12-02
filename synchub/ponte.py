@@ -22,10 +22,11 @@ import time
 import webbrowser
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from . import __version__
 from .caminhos import RAIZ
+from .canal_extensao import CanalExtensao
 from .core import consultas as mod_consultas
 from .core.integracao import TIMEOUT_PEDIDO, TIMEOUT_SELLER, chamar_rota
 from .core.pedidos import MAX_PEDIDOS
@@ -36,6 +37,12 @@ PORTA = int(os.environ.get("N1_PONTE_PORTA", "47615"))
 VERSAO_API = "2"
 PAGINA_N1 = os.path.join(RAIZ, "n1toolbox", "index.html")
 TAMANHO_MAXIMO_CORPO = 20_000
+TAMANHO_MAXIMO_CASO = 400_000  # chamado com comentários, enviado pela extensão
+# ID fixo da extensão do N1 Toolbox (vem da "key" do extensao/manifest.json).
+ID_EXTENSAO = os.environ.get("N1_ID_EXTENSAO", "bnofflgpaapkcdklhdbncoaeohalgmld")
+ORIGEM_EXTENSAO = f"chrome-extension://{ID_EXTENSAO}"
+ROTAS_DA_EXTENSAO = {("GET", "/api/status"), ("GET", "/api/extensao/proximo"), ("POST", "/api/extensao/resposta"),
+                     ("POST", "/api/extensao/caso"), ("POST", "/api/extensao/abrir")}
 INATIVIDADE_MAXIMA = 300  # segundos sem contato da janela antes de encerrar o motor
 
 
@@ -140,7 +147,7 @@ class Ponte(BaseHTTPRequestHandler):
 
     def _cors(self):
         origem = self.headers.get("Origin")
-        if origem and origem_permitida(origem):
+        if origem and (origem_permitida(origem) or origem == ORIGEM_EXTENSAO):
             self.send_header("Access-Control-Allow-Origin", origem)
             self.send_header("Vary", "Origin")
 
@@ -157,19 +164,29 @@ class Ponte(BaseHTTPRequestHandler):
     def _bloqueada(self):
         self.server.ultimo_contato = time.monotonic()
         origem = self.headers.get("Origin") or ""
-        # A extensão do N1 Toolbox só consulta o status do motor; nada além disso é liberado para extensões.
-        if origem.startswith("chrome-extension://") and self.command == "GET" and urlparse(self.path).path == "/api/status":
-            return False
+        caminho = urlparse(self.path).path
+        if origem.startswith("chrome-extension://"):
+            # Só a extensão do N1 Toolbox (ID fixo) e só as rotas dela. OPTIONS libera o pré-voo dessas rotas.
+            metodo = "POST" if self.command == "OPTIONS" else self.command
+            if origem == ORIGEM_EXTENSAO and (metodo, caminho) in ROTAS_DA_EXTENSAO:
+                if caminho != "/api/status":
+                    self.server.canal.contato(self.headers.get("X-N1-Extensao", ""))
+                return False
+            self._json(403, {"erro": "Origem não autorizada."})
+            return True
+        if caminho.startswith("/api/extensao/") and (self.command, caminho) in ROTAS_DA_EXTENSAO:
+            self._json(403, {"erro": "Rota exclusiva da extensão."})
+            return True
         if not origem_permitida(self.headers.get("Origin")):
             self._json(403, {"erro": "Origem não autorizada."})
             return True
         return False
 
-    def _ler_json(self):
+    def _ler_json(self, maximo=TAMANHO_MAXIMO_CORPO):
         if "application/json" not in (self.headers.get("Content-Type") or ""):
             raise ValueError("Envie JSON.")
         tamanho = int(self.headers.get("Content-Length") or 0)
-        if tamanho <= 0 or tamanho > TAMANHO_MAXIMO_CORPO:
+        if tamanho <= 0 or tamanho > maximo:
             raise ValueError("Requisição inválida.")
         return json.loads(self.rfile.read(tamanho).decode("utf-8"))
 
@@ -179,7 +196,7 @@ class Ponte(BaseHTTPRequestHandler):
         self.send_response(204)
         self._cors()
         self.send_header("Access-Control-Allow-Methods", "GET, POST")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-N1-Extensao")
         self.send_header("Access-Control-Max-Age", "600")
         self.end_headers()
 
@@ -203,6 +220,27 @@ class Ponte(BaseHTTPRequestHandler):
                 return self._json(500, {"erro": f"Não foi possível ler o rotas.json: {erro}"})
         if caminho == "/api/consultas":
             return self._json(200, catalogo_consultas())
+        if caminho == "/api/app/atualizacao":
+            from . import atualizar_app
+            try:
+                return self._json(200, atualizar_app.verificar())
+            except Exception:
+                return self._json(502, {"erro": "Não foi possível consultar o GitHub. Confira a internet e tente de novo."})
+        canal = self.server.canal
+        consulta = parse_qs(urlparse(self.path).query)
+        if caminho == "/api/extensao/status":
+            return self._json(200, canal.status())
+        if caminho == "/api/caso":
+            return self._json(200, {"caso": canal.caso, "seq": canal.caso_seq})
+        if caminho == "/api/eventos":
+            try:
+                desde = int((consulta.get("desde") or ["0"])[0])
+            except ValueError:
+                desde = 0
+            return self._json(200, canal.eventos_desde(desde))
+        if caminho == "/api/extensao/proximo":
+            pedido = canal.proximo_pedido()
+            return self._json(200, {"pedido": pedido})
         if caminho in ("/", "/index.html"):
             if not os.path.exists(PAGINA_N1):
                 return self._json(404, {"erro": "Arquivo n1toolbox/index.html não encontrado."})
@@ -221,12 +259,24 @@ class Ponte(BaseHTTPRequestHandler):
         if self._bloqueada():
             return
         caminho = urlparse(self.path).path
-        if caminho not in ("/api/integrar", "/api/consultar"):
+        if caminho not in ("/api/integrar", "/api/consultar", "/api/extensao/pedir", "/api/janela/abrir", "/api/app/atualizar") \
+                and ("POST", caminho) not in ROTAS_DA_EXTENSAO:
             return self._json(404, {"erro": "Rota não encontrada."})
         try:
-            dados = self._ler_json()
+            dados = self._ler_json(TAMANHO_MAXIMO_CASO if caminho == "/api/extensao/caso" else TAMANHO_MAXIMO_CORPO)
         except ValueError as erro:
             return self._json(400, {"erro": str(erro)})
+        if caminho == "/api/app/atualizar":
+            from . import atualizar_app
+            try:
+                iniciou = atualizar_app.atualizar_agora()
+            except Exception:
+                return self._json(502, {"erro": "Não foi possível baixar a nova versão. Confira a internet e tente de novo."})
+            if not iniciou:
+                return self._json(409, {"erro": "Nenhuma versão nova para instalar."})
+            return self._json(200, {"ok": True})
+        if caminho.startswith("/api/extensao/") or caminho == "/api/janela/abrir":
+            return self._json(*self._canal_post(caminho, dados))
         if caminho == "/api/consultar":
             return self._json(*executar_consulta(dados))
         try:
@@ -238,11 +288,30 @@ class Ponte(BaseHTTPRequestHandler):
         codigo, ok, mensagem = chamar_rota(url, timeout)
         self._json(200, {"codigo": codigo, "ok": ok, "mensagem": mensagem, "url": url})
 
+    def _canal_post(self, caminho, dados):
+        canal = self.server.canal
+        if not isinstance(dados, dict):
+            return 400, {"erro": "Requisição inválida."}
+        try:
+            if caminho == "/api/extensao/pedir":
+                return 200, canal.pedir(dados.get("acao"), dados.get("payload"))
+            if caminho == "/api/extensao/resposta":
+                canal.responder(dados)
+                return 200, {"ok": True}
+            if caminho == "/api/extensao/caso":
+                canal.receber_caso(dados.get("caso"), str(dados.get("rota", "analysis")))
+                return 200, {"ok": True}
+            canal.abrir(str(dados.get("rota", "")))  # /api/extensao/abrir e /api/janela/abrir
+            return 200, {"ok": True}
+        except ValueError as erro:
+            return 400, {"erro": str(erro)}
+
 
 def criar_servidor(porta=PORTA):
     servidor = ThreadingHTTPServer((HOST, porta), Ponte)
     servidor.daemon_threads = True
     servidor.ultimo_contato = time.monotonic()
+    servidor.canal = CanalExtensao()
     return servidor
 
 

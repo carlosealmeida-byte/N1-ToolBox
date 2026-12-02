@@ -1,5 +1,9 @@
 // Lê o chamado (Case) aberto no Salesforce Lightning — SOMENTE o que está visível na página.
 // Não lê cookies, senhas nem faz chamadas em segundo plano. Só envia quando o analista clica.
+// O popup pode injetar este script de novo (aba aberta antes da extensão): só registra uma vez.
+(() => {
+if (window.__n1ToolboxSalesforce) return;
+window.__n1ToolboxSalesforce = true;
 
 // O Lightning usa Shadow DOM: a busca precisa entrar nos componentes.
 function deepAll(root, selector, out = []) {
@@ -35,19 +39,30 @@ function pegar(mapa, nomes) {
   return "";
 }
 
+// Endereços de chamado: /lightning/r/Case/<id>/view, /lightning/r/<id>/view (console de serviço)
+// ou qualquer endereço com um ID de Case (começa com 500).
+function idDoChamado() {
+  const caminho = decodeURIComponent(location.pathname + location.hash);
+  const m = caminho.match(/\/lightning\/r\/Case\/([a-zA-Z0-9]{15,18})/) ||
+    caminho.match(/\/lightning\/r\/(500[a-zA-Z0-9]{12}(?:[a-zA-Z0-9]{3})?)\b/) ||
+    caminho.match(/\b(500[a-zA-Z0-9]{12}(?:[a-zA-Z0-9]{3})?)\b/);
+  return m ? m[1] : null;
+}
+
 function chamadoAtual() {
-  const m = location.pathname.match(/\/lightning\/r\/Case\/([a-zA-Z0-9]{15,18})\//);
-  if (!m) return null;
+  const id = idDoChamado();
+  if (!id) return null;
   const mapa = campos();
   const titulo = document.title || "";
   const numero = pegar(mapa, ["Número do caso", "Número do Caso", "Case Number"]) || (titulo.match(/\b\d{5,10}\b/) || [])[0] || "";
   return {
-    id: m[1], numero, url: location.href,
+    id, numero, url: location.href,
     assunto: pegar(mapa, ["Assunto", "Subject"]),
     descricao: pegar(mapa, ["Descrição", "Description"]),
     status: pegar(mapa, ["Status"]),
     prioridade: pegar(mapa, ["Prioridade", "Priority"]),
     conta: pegar(mapa, ["Nome da conta", "Conta", "Account Name"]),
+    unidadeNegocio: pegar(mapa, ["Unidade de Negócio", "Unidade de negócio", "Unidade de Negocio", "Business Unit"]),
     campos: mapa,
     comentarios: comentarios(),
   };
@@ -56,3 +71,4 @@ function chamadoAtual() {
 chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
   if (msg && msg.type === "N1_CHAMADO") responder({ chamado: chamadoAtual() });
 });
+})();

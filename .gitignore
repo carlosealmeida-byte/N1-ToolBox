@@ -23,3 +23,8 @@ desktop.ini
 .versao
 *.bat.novo
 dados/
+synchub/_versao_app.py
+
+# Aplicativo gerado
+build/
+dist/

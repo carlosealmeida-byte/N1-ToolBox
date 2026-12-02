@@ -16,8 +16,7 @@ body { width: 340px; margin: 0; font: 13px/1.5 var(--font); background: var(--bg
 header { position: relative; overflow: hidden; isolation: isolate; display: flex; align-items: center; gap: 10px; padding: 16px 16px 18px; background: var(--ink); color: var(--on-ink); }
 header::before { content: ""; position: absolute; z-index: -1; width: 260px; height: 160px; right: -70px; top: -80px; border-radius: 50%; filter: blur(40px); opacity: .75;
   background: radial-gradient(closest-side, var(--accent), color-mix(in oklab, var(--accent) 50%, #22d3ee) 60%, transparent); }
-.mark { position: relative; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font: 600 11px var(--mono); background: var(--on-ink); color: var(--ink); }
-.mark::after { content: ""; position: absolute; right: -3px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--ink); }
+.mark { width: 30px; height: 30px; display: block; }
 header strong { font-size: 15px; font-weight: 600; letter-spacing: -.02em; }
 .pill { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font: 500 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 4px 9px; border-radius: 999px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .12); color: var(--on-ink-2); }
 .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
@@ -45,3 +44,6 @@ textarea:focus { border-color: var(--t2); box-shadow: 0 0 0 3px color-mix(in srg
 .muted { color: var(--m); } .small { font-size: 11.5px; padding: 0 16px 12px; margin: 10px 0 0; }
 .caso b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.015em; } .caso .row { display: flex; gap: 6px; margin-top: 8px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.unidade { display: inline-block; margin-top: 8px; font: 500 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; }
+.unidade.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); } .unidade.bad { background: color-mix(in srgb, #dc2626 14%, transparent); color: #e05252; } .unidade.warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }

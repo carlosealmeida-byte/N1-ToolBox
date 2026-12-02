@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { LuCopy, LuEye, LuEyeOff, LuSearch, LuTrash2, LuTriangleAlert } from "react-icons/lu";
 import { useCopy } from "../../components/ui";
 import { catalogoConsultas, consultar, NOME_CURTO, type Consulta, type ResultadoConsulta } from "../../data/synchub";
+import { CATALOGO_PADRAO } from "../../data/consultas-catalogo";
 import { ChannelLogo, MotorOffline, useMotor } from "../order-integration/OrderIntegration";
 
 function normal(s: string) {
@@ -19,9 +20,9 @@ function textoJson(r: ResultadoConsulta) {
 
 export function ApiQueries() {
   const [motor, verificar] = useMotor();
-  const [catalogo, setCatalogo] = useState<{ canais: string[]; consultas: Consulta[] } | null>(null);
+  const [catalogo, setCatalogo] = useState<{ canais: string[]; consultas: Consulta[] }>(CATALOGO_PADRAO);
   const [erroCatalogo, setErroCatalogo] = useState<string | null>(null);
-  const [canal, setCanal] = useState<string>("");
+  const [canal, setCanal] = useState<string>(CATALOGO_PADRAO.canais[0] ?? "");
   const [consultaId, setConsultaId] = useState<string>("");
   const [busca, setBusca] = useState("");
   const [valores, setValores] = useState<Record<string, string>>({});
@@ -38,11 +39,11 @@ export function ApiQueries() {
   useEffect(() => {
     if (motor !== "online") return;
     catalogoConsultas()
-      .then((c) => { setCatalogo(c); setCanal((atual) => atual || c.canais[0]); setErroCatalogo(null); })
+      .then((c) => { setCatalogo(c); setCanal((atual) => (c.canais.includes(atual) ? atual : c.canais[0])); setErroCatalogo(null); })
       .catch((e) => setErroCatalogo((e as Error).message));
   }, [motor]);
 
-  const doCanal = useMemo(() => catalogo?.consultas.filter((c) => c.canal === canal) ?? [], [catalogo, canal]);
+  const doCanal = useMemo(() => catalogo.consultas.filter((c) => c.canal === canal), [catalogo, canal]);
   const filtradas = useMemo(() => {
     const termos = normal(busca.trim()).split(/\s+/).filter(Boolean);
     return doCanal.filter((c) => termos.every((t) => normal(`${c.nome} ${c.descricao}`).includes(t)));
@@ -75,7 +76,7 @@ export function ApiQueries() {
   };
 
   const executar = async (confirmado = false) => {
-    if (!consulta) return;
+    if (!consulta || motor !== "online") return;
     guardarTokens();
     setCarregando(true); setAviso(null); setConfirmar(null);
     const r = await consultar(consulta.id, valores, confirmado);
@@ -104,12 +105,11 @@ export function ApiQueries() {
       </div>
 
       <div className="hub-body">
-        {motor === "offline" && <MotorOffline onRetry={verificar} extra="As consultas são feitas pelo motor, no seu computador." />}
+        {motor === "offline" && <MotorOffline onRetry={verificar} extra="Você pode escolher a consulta e preencher os campos, mas ela só é executada pelo motor, no seu computador." />}
         {erroCatalogo && <MotorOffline onRetry={verificar} extra={erroCatalogo} />}
         {motor === "verificando" && <p className="muted">Procurando o motor do SyncHub…</p>}
 
-        {catalogo && (
-          <>
+        <>
             <div className="chanbar">
               {catalogo.canais.map((c) => (
                 <button key={c} className={`chan ${c === canal ? "on" : ""}`} disabled={carregando} onClick={() => trocarCanal(c)}>
@@ -152,7 +152,7 @@ export function ApiQueries() {
                               type={f.segredo && !ver[f.chave] ? "password" : "text"} inputMode={f.inteiro ? "numeric" : undefined}
                               placeholder={f.dica} value={valores[f.chave] ?? ""}
                               onChange={(e) => setValores({ ...valores, [f.chave]: e.target.value })}
-                              onKeyDown={(e) => { if (e.key === "Enter" && !carregando && faltando.length === 0) void executar(); }} />
+                              onKeyDown={(e) => { if (e.key === "Enter" && !carregando && faltando.length === 0 && motor === "online") void executar(); }} />
                             {f.segredo && (
                               <button className="btn" type="button" title={ver[f.chave] ? "Ocultar" : "Mostrar"} onClick={() => setVer({ ...ver, [f.chave]: !ver[f.chave] })}>
                                 {ver[f.chave] ? <LuEyeOff /> : <LuEye />}
@@ -169,8 +169,8 @@ export function ApiQueries() {
                       </label>
                     )}
                     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.4fr) minmax(0, 1fr)", gap: 12 }}>
-                      <button className="btn big primary" disabled={carregando || faltando.length > 0} onClick={() => executar()}
-                        title={faltando.length ? `Preencha: ${faltando.map((f) => f.rotulo).join(", ")}` : undefined}>
+                      <button className="btn big primary" disabled={carregando || faltando.length > 0 || motor !== "online"} onClick={() => executar()}
+                        title={motor !== "online" ? "O motor do SyncHub precisa estar aberto para executar a consulta" : faltando.length ? `Preencha: ${faltando.map((f) => f.rotulo).join(", ")}` : undefined}>
                         <LuSearch /> {carregando ? "Consultando…" : consulta.alteraDados ? "Enviar alteração" : "Consultar"}
                       </button>
                       <button className="btn big" disabled={carregando} onClick={limpar}><LuTrash2 /> Limpar</button>
@@ -212,8 +212,7 @@ export function ApiQueries() {
                 </div>
               </div>
             </div>
-          </>
-        )}
+        </>
       </div>
 
       {confirmar && (

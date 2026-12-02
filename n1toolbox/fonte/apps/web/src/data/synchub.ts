@@ -5,7 +5,7 @@
 import type { Modo, Rotas } from "../../../../packages/core/order-integration";
 
 const PORTA = 47615;
-const BASE =
+export const BASE_MOTOR =
   window.location.protocol === "http:" && ["127.0.0.1", "localhost"].includes(window.location.hostname)
     ? ""
     : `http://127.0.0.1:${PORTA}`;
@@ -21,7 +21,7 @@ async function json<T>(caminho: string, init?: RequestInit, timeoutMs = 4000): P
   const ctrl = new AbortController();
   const t = window.setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const r = await fetch(BASE + caminho, { ...init, signal: ctrl.signal });
+    const r = await fetch(BASE_MOTOR + caminho, { ...init, signal: ctrl.signal });
     const dados = await r.json();
     if (!r.ok) throw new Error(dados?.erro ?? `Erro ${r.status} na ponte do SyncHub`);
     return dados as T;
@@ -37,6 +37,35 @@ export async function statusSyncHub(): Promise<{ versao: string; maxPedidos: num
   } catch {
     return null;
   }
+}
+
+/* ---------- Atualização do aplicativo (Releases do GitHub) ---------- */
+export interface Atualizacao {
+  instalada: string;
+  publicada: string;
+  haNova: boolean;
+  podeInstalar: boolean;
+  pagina: string;
+}
+
+const REPO = "carlosealmeida-byte/N1-ToolBox";
+
+/** Pergunta ao motor (que sabe a versão instalada). Sem motor, consulta o GitHub direto só para mostrar a última versão. */
+export async function verificarAtualizacao(): Promise<Atualizacao> {
+  try {
+    return await json<Atualizacao>("/api/app/atualizacao", undefined, 15_000);
+  } catch (e) {
+    if ((e as Error).message && !/fetch|Failed|NetworkError|abort/i.test((e as Error).message)) throw e;
+  }
+  const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } });
+  if (!r.ok) throw new Error("Não foi possível consultar o GitHub. Confira a internet e tente de novo.");
+  const d = await r.json();
+  return { instalada: "", publicada: d.tag_name ?? "", haNova: false, podeInstalar: false, pagina: `https://github.com/${REPO}/releases/latest` };
+}
+
+/** Baixa e abre o instalador da nova versão; o app fecha e reabre sozinho. */
+export async function instalarAtualizacao(): Promise<void> {
+  await json<{ ok: boolean }>("/api/app/atualizar", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }, 180_000);
 }
 
 export async function rotasSyncHub(): Promise<Rotas> {
@@ -78,7 +107,7 @@ export async function consultar(id: string, valores: Record<string, string>, con
   try {
     const ctrl = new AbortController();
     const t = window.setTimeout(() => ctrl.abort(), 60_000);
-    const r = await fetch(BASE + "/api/consultar", {
+    const r = await fetch(BASE_MOTOR + "/api/consultar", {
       method: "POST", headers: { "Content-Type": "application/json" }, signal: ctrl.signal,
       body: JSON.stringify({ id, valores, confirmado }),
     }).finally(() => window.clearTimeout(t));
