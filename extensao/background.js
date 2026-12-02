@@ -222,6 +222,47 @@ acoes.sfBuscar = async function ({ termos, base, ignorar, max = 5 }) {
   }
 };
 
+// Um caso parecido (já fechado): abre numa janela minimizada só para ler o que está na tela — campos de
+// solução e o feed (e-mails e comentários), onde fica registrado como foi resolvido. Nada é alterado.
+acoes.sfCaso = async function ({ base, id, numero }) {
+  let raiz;
+  try { raiz = new URL(base); } catch { throw new Error("Endereço do Salesforce inválido (Configurações > Integrações)."); }
+  if (!/\.(lightning\.force|my\.salesforce)\.com$/.test(raiz.hostname)) throw new Error("Endereço do Salesforce inválido (Configurações > Integrações).");
+  const temId = /^500[a-zA-Z0-9]{12}([a-zA-Z0-9]{3})?$/.test(id || "");
+  const num = String(numero || "").replace(/\D/g, "");
+  if (!temId && !num) throw new Error("O caso não tem ID nem número no relatório.");
+  const inicio = Date.now();
+  const janela = await chrome.windows.create({ url: temId ? `${raiz.origin}/lightning/r/Case/${id}/view` : urlBusca(raiz.origin, num), state: "minimized", focused: false });
+  const tabId = janela.tabs[0].id;
+  try {
+    await carregou(tabId, 25000);
+    let idCaso = temId ? id : "";
+    if (!temId) {
+      const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, func: lerResultadosNaPagina, args: [3] });
+      idCaso = (result || [])[0]?.id || "";
+      if (!idCaso) throw new Error(`Não achei o caso ${num} na busca do Salesforce.`);
+      await chrome.tabs.update(tabId, { url: `${raiz.origin}/lightning/r/Case/${idCaso}/view` });
+      await carregou(tabId, 25000);
+    }
+    const c = await lerCaso(tabId, 20000);
+    if (!c) throw new Error("O caso não carregou a tempo no Salesforce.");
+    // O feed desenha depois dos campos: espera um pouco até os comentários pararem de mudar.
+    let comentarios = c.comentarios || [];
+    for (let i = 0; i < 6; i++) {
+      await esperar(1200);
+      const r = await new Promise((ok) => chrome.tabs.sendMessage(tabId, { type: "N1_CHAMADO" }, (x) => ok(chrome.runtime.lastError ? null : x)));
+      const novos = r?.chamado?.comentarios || [];
+      if (novos.length && novos.length === comentarios.length) break;
+      if (novos.length >= comentarios.length) comentarios = novos;
+    }
+    const solucao = Object.entries(c.campos || {}).filter(([k]) => CAMPOS_SOLUCAO.test(k)).map(([k, v]) => `${k}: ${v}`);
+    registrar("sf caso: lido", comentarios.length, "itens do feed", `${Date.now() - inicio}ms`);
+    return { id: c.id, numero: c.numero, url: `${raiz.origin}/lightning/r/Case/${c.id}/view`, assunto: c.assunto, status: c.status, solucao, comentarios: comentarios.slice(0, 12) };
+  } finally {
+    chrome.windows.remove(janela.id).catch(() => {});
+  }
+};
+
 // Base de casos: baixa a exportação (CSV) de um relatório que o próprio analista criou no Salesforce.
 // Requisição de fundo com a sessão do navegador: não abre aba nem janela e não altera nada no Salesforce.
 acoes.sfRelatorio = async function ({ base, relatorio }) {

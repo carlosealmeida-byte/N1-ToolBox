@@ -6,7 +6,7 @@ import { uid, useCollection, useSetting } from "../../data/storage";
 import { HELP_CENTER } from "../../data/help-center";
 import { buscarCasosBase, idDoRelatorio } from "../../../../../packages/core/casos-base";
 import {
-  atualizarBaseCasos, buscarCasosSalesforce, buscarJira, carregarBaseCasos, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, urlBuscaSalesforce, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
+  atualizarBaseCasos, buscarCasosSalesforce, lerCasoSalesforce, buscarJira, carregarBaseCasos, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, urlBuscaSalesforce, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
   type BaseCasos, type BuscaCasos, type CasoParecido, type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
 } from "../../data/extension";
 import type { RouteId } from "../../app/routes";
@@ -116,7 +116,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
     const daBase: CasoParecido[] = temBase && busca ? buscarCasosBase(baseCasos!.casos, busca, caso?.numero).map(({ caso: c }) => ({
       id: c.id || c.numero, numero: c.numero, assunto: c.assunto, status: c.status, descricao: c.descricao, solucao: c.solucao,
       comentarios: [], resultado: "",
-      url: c.id ? `${sfBase.replace(/\/$/, "")}/lightning/r/Case/${c.id}/view` : urlBuscaSalesforce(sfBase, c.numero),
+      url: c.id ? `${sfBase.replace(/\/$/, "")}/lightning/r/Case/${c.id}/view` : urlBuscaSalesforce(sfBase, c.numero || c.assunto.slice(0, 80)),
     })) : [];
     const vistos = new Set(daBase.map((c) => c.numero));
     const todos = [...daBase, ...(sf.r?.casos ?? []).filter((c) => !vistos.has(c.numero))];
@@ -125,7 +125,9 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
 
   // Sugestão (sem IA): o caso PLUGG.TO mais parecido + bug do Jira já corrigido + artigo da base mais relevante.
   const sugestao = useMemo(() => {
-    const melhor = casosSf.find((x) => x.p >= 2 && solucaoDoCaso(x.c).trim());
+    // Caso parecido de referência: o mais parecido já fechado (é onde a solução está registrada).
+    const melhor = casosSf.find((x) => x.p >= 2 && FECHADO.test(x.c.status) && solucaoDoCaso(x.c).trim())
+      ?? casosSf.find((x) => x.p >= 2 && FECHADO.test(x.c.status)) ?? casosSf.find((x) => x.p >= 2 && solucaoDoCaso(x.c).trim());
     const vinc = vinculadas.issues[0];
     const bug = jira.issues?.find((i) => i.versoes.length || /resolv|fechad|conclu|done|closed/i.test(`${i.status} ${i.resolucao}`));
     // Documentação só entra se cobrir boa parte dos termos do chamado (evita trazer o artigo errado).
@@ -133,6 +135,21 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
     if (!vinc && !melhor && !bug && !artigo) return null;
     return { vinc, melhor: melhor?.c, bug: vinc ? undefined : bug, artigo };
   }, [casosSf, jira.issues, hitsKb, vinculadas.issues]);
+
+  // A solução do caso parecido costuma estar no feed (e-mail de resposta), não no relatório: a extensão abre
+  // o caso numa janela minimizada e lê o que está registrado nele.
+  const [lida, setLida] = useState<{ chave: string; carregando: boolean; texto?: string; erro?: string }>({ chave: "", carregando: false });
+  const ref = sugestao?.melhor;
+  const chaveRef = ref ? ref.id || ref.numero : "";
+  useEffect(() => {
+    if (!ref || !ext || solucaoDoCaso(ref).trim() || lida.chave === chaveRef) return;
+    setLida({ chave: chaveRef, carregando: true });
+    lerCasoSalesforce(sfBase, /^500/.test(ref.id) ? ref.id : "", ref.numero)
+      .then((c) => setLida({ chave: chaveRef, carregando: false, texto: [...c.solucao, ...c.comentarios].join("\n\n———\n\n") }))
+      .catch((e) => setLida({ chave: chaveRef, carregando: false, erro: (e as Error).message }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chaveRef, ext]);
+  const solucaoRef = ref ? solucaoDoCaso(ref).trim() || (lida.chave === chaveRef ? lida.texto ?? "" : "") : "";
 
   // Issue do Jira já vinculada ao chamado no Salesforce: é a pista mais forte, vem primeiro.
   useEffect(() => {
@@ -290,10 +307,14 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                   )}
                   {sugestao.melhor && (
                     <div className="small stack" style={{ gap: 4 }}>
-                      <strong>Como foi resolvido no chamado {sugestao.melhor.numero || sugestao.melhor.id}{sugestao.melhor.status && ` (${sugestao.melhor.status})`}</strong>
-                      <div className="output" style={{ whiteSpace: "pre-wrap", wordBreak: "normal" }}>{solucaoDoCaso(sugestao.melhor).slice(0, 1500)}</div>
+                      <strong>Solução registrada no caso parecido {sugestao.melhor.numero || ""} {sugestao.melhor.status && `(${sugestao.melhor.status})`}</strong>
+                      <span className="muted">{sugestao.melhor.assunto}</span>
+                      {lida.carregando && lida.chave === chaveRef && <p className="muted"><LuLoader className="spin" /> Abrindo o caso no Salesforce (janela minimizada) para ler a solução registrada…</p>}
+                      {lida.erro && lida.chave === chaveRef && <Notice tone="amber">Não consegui ler o caso: {lida.erro}</Notice>}
+                      {solucaoRef && <div className="output" style={{ whiteSpace: "pre-wrap", wordBreak: "normal", maxHeight: 480, overflow: "auto" }}>{solucaoRef}</div>}
+                      {!solucaoRef && !lida.carregando && !ext && <p className="muted">A solução não está no relatório. Conecte a extensão para o app ler o caso, ou abra o caso.</p>}
                       <div className="row">
-                        <button className="btn sm" onClick={() => copy(solucaoDoCaso(sugestao.melhor!), "Solução copiada")}><LuCopy /> Copiar</button>
+                        {solucaoRef && <button className="btn sm" onClick={() => copy(solucaoRef, "Solução copiada")}><LuCopy /> Copiar</button>}
                         <a className="btn ghost sm" href={sugestao.melhor.url} target="_blank" rel="noreferrer"><LuExternalLink /> Abrir caso</a>
                       </div>
                     </div>
