@@ -54,11 +54,29 @@ INATIVIDADE_MAXIMA = 300  # segundos sem contato da janela antes de encerrar o m
 # ---------- Regras ----------
 
 def origem_permitida(origem):
-    """Aceita a própria ponte, localhost e o arquivo HTML aberto direto do disco (origem "null")."""
-    if origem is None or origem == "null":
+    """Aceita a própria ponte (janela do app) e localhost. Sem Origin: programa local ou GET da própria página.
+
+    A origem "null" é recusada: qualquer site consegue gerar essa origem (iframe com sandbox, redirecionamento),
+    e com ela leria o chamado aberto e a base de casos do Salesforce guardada neste computador.
+    """
+    if origem is None:
         return True
     partes = urlparse(origem)
     return partes.scheme == "http" and partes.hostname in ("127.0.0.1", "localhost")
+
+
+def host_permitido(host, porta):
+    """O cabeçalho Host precisa ser este próprio endereço (127.0.0.1 ou localhost na porta da ponte).
+
+    Barra o ataque de "DNS rebinding": um site que faz o próprio domínio apontar para 127.0.0.1 manda
+    Host com o nome dele, e sem esta regra leria as respostas da ponte como se fosse a mesma origem.
+    """
+    if not host:
+        return False
+    nome, _, porta_host = host.strip().lower().rpartition(":")
+    if not nome or not porta_host.isdigit():
+        return False
+    return nome in ("127.0.0.1", "localhost") and int(porta_host) == porta
 
 
 def validar_integracao(dados, rotas):
@@ -167,6 +185,9 @@ class Ponte(BaseHTTPRequestHandler):
         self.wfile.write(corpo)
 
     def _bloqueada(self):
+        if not host_permitido(self.headers.get("Host"), self.server.server_port):
+            self._json(403, {"erro": "Endereço não autorizado."})
+            return True
         self.server.ultimo_contato = time.monotonic()
         origem = self.headers.get("Origin") or ""
         caminho = urlparse(self.path).path

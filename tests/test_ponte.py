@@ -76,13 +76,16 @@ class TestPonte(unittest.TestCase):
         cls.patch.stop()
         cls.patch2.stop()
 
-    def chamar(self, caminho, dados=None, origem="null", metodo=None):
+    def chamar(self, caminho, dados=None, origem="", metodo=None, host=None):
         corpo = json.dumps(dados).encode() if dados is not None else None
         req = Request(self.url + caminho, data=corpo, method=metodo)
         if corpo:
             req.add_header("Content-Type", "application/json")
+        origem = origem if origem != "" else self.url
         if origem:
             req.add_header("Origin", origem)
+        if host:
+            req.add_header("Host", host)
         try:
             with urlopen(req, timeout=10) as r:
                 return r.status, dict(r.headers), json.loads(r.read() or b"{}")
@@ -93,7 +96,7 @@ class TestPonte(unittest.TestCase):
         codigo, cab, dados = self.chamar("/api/status")
         self.assertEqual(codigo, 200)
         self.assertEqual(dados["app"], "synchub")
-        self.assertEqual(cab.get("Access-Control-Allow-Origin"), "null")
+        self.assertEqual(cab.get("Access-Control-Allow-Origin"), self.url)
 
     def test_origem_externa_bloqueada(self):
         codigo, _, _ = self.chamar("/api/status", origem="https://site-qualquer.com")
@@ -102,6 +105,32 @@ class TestPonte(unittest.TestCase):
                                                      "ids": {"{user_id}": "1"}, "pedido": "9"},
                                    origem="https://site-qualquer.com")
         self.assertEqual(codigo, 403)
+
+    def test_origem_null_bloqueada(self):
+        # Qualquer site gera a origem "null" (iframe com sandbox): não pode ler o chamado nem a base de casos.
+        for caminho in ("/api/status", "/api/caso", "/api/sf/base"):
+            self.assertEqual(self.chamar(caminho, origem="null")[0], 403, caminho)
+        codigo, _, _ = self.chamar("/api/integrar", {"canal": "Canal Teste", "modo": "pedido",
+                                                     "ids": {"{user_id}": "1"}, "pedido": "9"}, origem="null")
+        self.assertEqual(codigo, 403)
+
+    def test_dns_rebinding_bloqueado(self):
+        # Site que aponta o próprio domínio para 127.0.0.1: GET da mesma origem chega sem Origin, mas com o Host dele.
+        porta = self.servidor.server_port
+        for host in (f"evil.example:{porta}", "evil.example", f"127.0.0.1.evil.example:{porta}", f"127.0.0.1:{porta + 1}", ""):
+            self.assertEqual(self.chamar("/api/caso", origem=None, host=host or " ")[0], 403, host)
+        self.assertEqual(self.chamar("/api/status", origem=None, host=f"localhost:{porta}")[0], 200)
+        self.assertEqual(self.chamar("/api/status", origem=None, host=f"127.0.0.1:{porta}")[0], 200)
+
+    def test_programa_local_sem_origin_continua_aceito(self):
+        # O próprio app (ja_aberto) e a página da janela fazem GET sem Origin.
+        self.assertEqual(self.chamar("/api/status", origem=None)[0], 200)
+
+    def test_host_permitido(self):
+        self.assertTrue(ponte.host_permitido("127.0.0.1:47615", 47615))
+        self.assertTrue(ponte.host_permitido("LOCALHOST:47615", 47615))
+        for host in (None, "", "127.0.0.1", "127.0.0.1:1", "[::1]:47615", "evil.com:47615", "127.0.0.1:47615x"):
+            self.assertFalse(ponte.host_permitido(host, 47615), host)
 
     def test_extensao_so_ve_status(self):
         origem = ponte.ORIGEM_EXTENSAO  # só a extensão do N1 Toolbox (ID fixo); outras são barradas
