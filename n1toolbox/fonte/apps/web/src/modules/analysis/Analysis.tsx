@@ -1,16 +1,31 @@
 import { useEffect, useMemo, useState } from "react";
-import { LuBookOpen, LuCircleAlert, LuCopy, LuExternalLink, LuLoader, LuSearch, LuSend, LuShieldCheck } from "react-icons/lu";
+import { LuBookOpen, LuCircleAlert, LuCopy, LuExternalLink, LuLightbulb, LuLoader, LuRefreshCw, LuSearch, LuSend, LuShieldCheck } from "react-icons/lu";
 import { searchKb, type KbArticle } from "../../../../../packages/core/knowledge";
 import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
 import { uid, useCollection, useSetting } from "../../data/storage";
 import { HELP_CENTER } from "../../data/help-center";
 import {
-  buscarJira, casoCapturado, detalheJira, EVENTO_CASO, extensaoDisponivel, termosDoChamado, urlBuscaSalesforce,
-  type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
+  buscarCasosSalesforce, buscarJira, casoCapturado, detalheJira, EVENTO_CASO, extensaoDisponivel, termosDoChamado,
+  type BuscaCasos, type CasoParecido, type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
 } from "../../data/extension";
 import type { RouteId } from "../../app/routes";
 
 const HELP: KbArticle[] = HELP_CENTER.map((h, i) => ({ id: `help-${i}`, title: h.title, body: h.category, category: h.category, source: "central-ajuda", sourceName: "Central de Ajuda Plugg.to", url: h.url, status: "aprovado", updatedAt: "" }));
+
+const normal = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const FECHADO = /fechad|resolvid|conclu|encerrad|closed|solved/i;
+
+/** Quantos termos da busca aparecem no assunto/descrição do caso (casos fechados ganham um pouco). */
+function pontosCaso(c: CasoParecido, termos: string[]): number {
+  const alvo = normal(`${c.assunto} ${c.assunto} ${c.descricao} ${c.resultado}`);
+  return termos.filter((t) => alvo.includes(t)).length + (FECHADO.test(c.status) ? 0.5 : 0);
+}
+
+/** Texto da sugestão: campo de solução do caso parecido ou, se não houver, os últimos comentários dele. */
+function solucaoDoCaso(c: CasoParecido): string {
+  if (c.solucao.length) return c.solucao.join("\n");
+  return c.comentarios.slice(0, 2).join("\n\n");
+}
 
 export const SF_PADRAO = "https://suportelinx.lightning.force.com";
 
@@ -26,6 +41,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const [jira, setJira] = useState<{ carregando: boolean; erro?: string; issues?: JiraIssueResumo[]; urlBusca?: string }>({ carregando: false });
   const [aberta, setAberta] = useState<JiraIssueDetalhe | null>(null);
   const [carregandoIssue, setCarregandoIssue] = useState<string | null>(null);
+  const [sf, setSf] = useState<{ carregando: boolean; erro?: string; r?: BuscaCasos; termos?: string }>({ carregando: false });
   const copy = useCopy();
   const toast = useToast();
 
@@ -38,7 +54,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
       if (!c) return;
       setCaso(c);
       setTexto([c.assunto, c.descricao].filter(Boolean).join("\n\n"));
-      setJira({ carregando: false }); setAberta(null);
+      setJira({ carregando: false }); setAberta(null); setSf({ carregando: false });
       const tt = termosDoChamado(`${c.assunto}\n${c.assunto}\n${c.descricao}`);
       setTermos(tt); setBusca(tt);
     };
@@ -57,6 +73,34 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
     buscarJira(busca).then((r) => setJira({ carregando: false, issues: r.issues, urlBusca: r.urlBusca }))
       .catch((e) => setJira({ carregando: false, erro: (e as Error).message }));
   }, [busca, ext]);
+
+  // Casos parecidos no Salesforce: automático. A extensão abre a busca numa janela minimizada, lê os
+  // primeiros casos e fica só com os da Unidade de Negócio PLUGG.TO.
+  const buscarSf = (termosSf: string) => {
+    setSf({ carregando: true, termos: termosSf });
+    buscarCasosSalesforce(termosSf, sfBase, caso?.id)
+      .then((r) => setSf((v) => (v.termos === termosSf ? { carregando: false, r, termos: termosSf } : v)))
+      .catch((e) => setSf((v) => (v.termos === termosSf ? { carregando: false, erro: (e as Error).message, termos: termosSf } : v)));
+  };
+  useEffect(() => {
+    if (busca && ext) buscarSf(busca);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busca, ext]);
+
+  const termosLista = useMemo(() => [...new Set(normal(busca).split(/\s+/).filter((t) => t.length > 2))], [busca]);
+  const casosSf = useMemo(
+    () => [...(sf.r?.casos ?? [])].map((c) => ({ c, p: pontosCaso(c, termosLista) })).sort((a, b) => b.p - a.p),
+    [sf.r, termosLista],
+  );
+
+  // Sugestão (sem IA): o caso PLUGG.TO mais parecido + bug do Jira já corrigido + artigo da base mais relevante.
+  const sugestao = useMemo(() => {
+    const melhor = casosSf.find((x) => x.p >= 1 && solucaoDoCaso(x.c).trim());
+    const bug = jira.issues?.find((i) => i.versoes.length || /resolv|fechad|conclu|done|closed/i.test(`${i.status} ${i.resolucao}`));
+    const artigo = hitsKb[0]?.score === maxScore ? hitsKb[0] : undefined;
+    if (!melhor && !bug && !artigo) return null;
+    return { melhor: melhor?.c, bug, artigo };
+  }, [casosSf, jira.issues, hitsKb, maxScore]);
 
   const pesquisar = () => {
     const t = termos.trim() || termosDoChamado(texto);
@@ -136,8 +180,8 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
           <div className="card stack" style={{ gap: 8 }}>
             <h2>Fontes</h2>
             <Fonte ok label="Base de Conhecimento e Central de Ajuda" detalhe="Pesquisa local." />
-            <Fonte ok={!!ext && !jira.erro} label="Jira (pluggto.atlassian.net)" detalhe={ext ? (jira.erro ? jira.erro : "Pela sua sessão no navegador, via extensão.") : "Requer a extensão."} />
-            <Fonte ok={false} label="Salesforce — chamados semelhantes" detalhe="Sem API autorizada: a busca abre no próprio Salesforce, com a sua sessão." />
+            <Fonte ok={!!ext && !jira.erro} label="Jira (jira.linx.com.br · PLUGG)" detalhe={ext ? (jira.erro ? jira.erro : "Pela sua sessão no navegador, via extensão.") : "Requer a extensão."} />
+            <Fonte ok={!!ext && !sf.erro} label="Salesforce · casos PLUGG.TO" detalhe={ext ? (sf.erro ? sf.erro : "Automático, pela sua sessão no navegador (janela minimizada).") : "Requer a extensão."} />
             <Fonte ok={false} label="Sugestão de solução por IA" detalhe="Desativada até autorização da empresa." />
           </div>
         </div>
@@ -147,12 +191,60 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
             <div className="card"><p className="muted">Os resultados aparecem aqui, com origem, link e relevância. Nada é enviado ao cliente automaticamente.</p></div>
           ) : (
             <>
-              <div className="card stack" style={{ gap: 8 }}>
-                <div className="row"><h2>Salesforce</h2><div className="spacer" />
-                  <button className="btn sm" onClick={() => copy(busca, "Termos copiados")}><LuCopy /> Copiar termos</button>
-                  <a className="btn primary sm" href={urlBuscaSalesforce(sfBase, busca)} target="_blank" rel="noreferrer"><LuExternalLink /> Buscar casos semelhantes</a>
+              {sugestao && (
+                <div className="card stack" style={{ gap: 8, borderColor: "var(--accent)" }}>
+                  <div className="row"><h2><LuLightbulb /> Sugestão</h2><span className="badge amber">Confirmar antes de usar</span></div>
+                  <p className="muted small">Montada a partir dos casos e bugs parecidos, sem IA. Confira se é o mesmo problema antes de responder o cliente.</p>
+                  {sugestao.melhor && (
+                    <div className="small stack" style={{ gap: 4 }}>
+                      <strong>Como foi resolvido no chamado {sugestao.melhor.numero || sugestao.melhor.id}{sugestao.melhor.status && ` (${sugestao.melhor.status})`}</strong>
+                      <div className="output" style={{ whiteSpace: "pre-wrap", wordBreak: "normal" }}>{solucaoDoCaso(sugestao.melhor).slice(0, 1500)}</div>
+                      <div className="row">
+                        <button className="btn sm" onClick={() => copy(solucaoDoCaso(sugestao.melhor!), "Solução copiada")}><LuCopy /> Copiar</button>
+                        <a className="btn ghost sm" href={sugestao.melhor.url} target="_blank" rel="noreferrer"><LuExternalLink /> Abrir caso</a>
+                      </div>
+                    </div>
+                  )}
+                  {sugestao.bug && (
+                    <div className="small"><strong>Bug relacionado no Jira:</strong> <a href={sugestao.bug.url} target="_blank" rel="noreferrer" style={{ color: "var(--accent)" }}>{sugestao.bug.key}</a> {sugestao.bug.titulo} [{sugestao.bug.status}]
+                      {sugestao.bug.versoes.length > 0 && ` · corrigido em ${sugestao.bug.versoes.join(", ")}`}</div>
+                  )}
+                  {sugestao.artigo && (
+                    <div className="small"><strong>Documentação:</strong> {sugestao.artigo.article.url
+                      ? <a href={sugestao.artigo.article.url} target="_blank" rel="noreferrer" style={{ color: "var(--accent)" }}>{sugestao.artigo.article.title}</a>
+                      : sugestao.artigo.article.title}</div>
+                  )}
                 </div>
-                <p className="muted small">Abre a busca do Salesforce com os termos, usando o login que você já tem no navegador.</p>
+              )}
+
+              <div className="card stack" style={{ gap: 8 }}>
+                <div className="row"><h2>Salesforce · casos PLUGG.TO parecidos</h2>{sf.r && <span className="badge">{casosSf.length}</span>}<div className="spacer" />
+                  {ext && <button className="btn ghost sm" disabled={sf.carregando} onClick={() => buscarSf(busca)}><LuRefreshCw /> Buscar de novo</button>}
+                </div>
+                {!ext && <p className="muted small">Instale a extensão para buscar casos parecidos com a sua sessão do Salesforce.</p>}
+                {sf.carregando && <p className="muted small"><LuLoader className="spin" /> Buscando no Salesforce… uma janela minimizada do navegador abre e fecha sozinha (pode levar até 1 minuto).</p>}
+                {sf.erro && <Notice tone="amber">{sf.erro}</Notice>}
+                {sf.r && casosSf.length === 0 && (
+                  <p className="muted small">Nenhum caso PLUGG.TO parecido{sf.r.lidos ? ` (${sf.r.lidos} lidos, ${sf.r.outrasUnidades} de outras unidades ignorados)` : sf.r.encontrados === 0 ? " — a busca do Salesforce não retornou casos" : ""}. Ajuste os termos e pesquise de novo.</p>
+                )}
+                {casosSf.map(({ c }) => (
+                  <details key={c.id} style={{ borderBottom: "1px solid var(--border)", paddingBottom: 8 }}>
+                    <summary className="list-item" style={{ padding: 8, cursor: "pointer" }}>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <h4><span className="mono" style={{ color: "var(--accent)" }}>{c.numero || c.id}</span> {c.assunto}</h4>
+                        <div className="row small" style={{ marginTop: 4 }}>{c.status && <span className={`badge${FECHADO.test(c.status) ? " green" : ""}`}>{c.status}</span>}</div>
+                      </div>
+                    </summary>
+                    <div className="stack small" style={{ gap: 8, padding: "4px 8px 0" }}>
+                      <a href={c.url} target="_blank" rel="noreferrer" style={{ color: "var(--accent)" }}>Abrir no Salesforce ↗</a>
+                      {c.descricao && <div style={{ whiteSpace: "pre-wrap" }}><strong>Descrição</strong>{"\n"}{c.descricao.slice(0, 1000)}</div>}
+                      {c.solucao.length > 0 && <div style={{ whiteSpace: "pre-wrap" }}><strong>Solução</strong>{"\n"}{c.solucao.join("\n")}</div>}
+                      {c.comentarios.length > 0 && <div><strong>Comentários</strong>
+                        {c.comentarios.map((t, k) => <div key={k} className="output" style={{ marginTop: 6, wordBreak: "normal", whiteSpace: "pre-wrap" }}>{t.slice(0, 1000)}</div>)}
+                      </div>}
+                    </div>
+                  </details>
+                ))}
               </div>
 
               <div className="card stack" style={{ gap: 8 }}>

@@ -65,6 +65,8 @@ function guessCategory(title: string, body: string): string {
   return "Procedimentos";
 }
 
+const MIN_ARTIGO = 200; // caracteres de conteúdo para uma seção virar artigo próprio
+
 export function splitDocument(paragraphs: DocParagraph[], sourceName: string, makeId: () => string): KbArticle[] {
   const sections: { title: string; lines: string[] }[] = [];
   let current = { title: sourceName, lines: [] as string[] };
@@ -88,7 +90,14 @@ export function splitDocument(paragraphs: DocParagraph[], sourceName: string, ma
   for (const s of sections) {
     const prev = merged[merged.length - 1];
     if (prev && prev.lines.length === 0) { prev.lines.push(s.title, ...s.lines); continue; }
-    if (s.lines.join("").length < 25 && prev) { prev.lines.push(s.title, ...s.lines); continue; }
+    // Seções curtas (ex.: um título por campo da tela, "No campo Data, permite…") entram no artigo anterior:
+    // sozinhas viram trechos soltos que poluem a busca.
+    const tituloDeFrase = /[.;]$/.test(s.title.trim()) || s.title.length > 70; // "No campo X, permite…": é texto, não tópico
+    const ehCanal = s.title.startsWith("Dados para integração");
+    if (prev && !ehCanal && (s.lines.join("").length < 25 || (tituloDeFrase && s.lines.join("").length < MIN_ARTIGO))) {
+      prev.lines.push(s.title, ...s.lines);
+      continue;
+    }
     merged.push({ ...s });
   }
 
@@ -160,6 +169,12 @@ export function searchKb(articles: KbArticle[], query: string, limit = 30): KbHi
       if (inBody) score += 1 + Math.min(3, body.split(t).length - 2) * 0.3;
       if (inTitle || inBody) matched++;
     }
+    // Precisa bater em pelo menos 2 termos (ou no único termo) e em boa parte deles: um termo genérico
+    // sozinho ("pedido") não basta para dizer que o artigo trata do mesmo problema.
+    if (!title.includes(qn) && !body.includes(qn)) {
+      if (matched < Math.min(2, qt.length)) continue;
+      if (qt.length >= 4 && matched / qt.length < 0.35) continue;
+    }
     if (qt.length) score *= 0.4 + 0.6 * (matched / qt.length);
     if (score <= 0.5) continue;
     const idx = Math.max(0, body.indexOf(qt.find((t) => body.includes(t)) ?? qn));
@@ -167,5 +182,7 @@ export function searchKb(articles: KbArticle[], query: string, limit = 30): KbHi
     const snippet = (start > 0 ? "…" : "") + a.body.slice(start, start + 220).replace(/\s+/g, " ") + (a.body.length > start + 220 ? "…" : "");
     hits.push({ article: a, score, snippet });
   }
-  return hits.sort((x, y) => y.score - x.score).slice(0, limit);
+  hits.sort((x, y) => y.score - x.score);
+  const melhor = hits[0]?.score ?? 0;
+  return hits.filter((h) => h.score >= melhor * 0.35).slice(0, limit); // corta a cauda pouco relevante
 }

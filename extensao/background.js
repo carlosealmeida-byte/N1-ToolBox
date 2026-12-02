@@ -1,75 +1,188 @@
 // Processo em segundo plano da extensão N1 Toolbox.
 // - Conversa com o aplicativo N1 Toolbox pelo motor local (127.0.0.1:47615): leva o chamado que o analista
 //   mandou analisar e atende as buscas no Jira que o aplicativo pede. Não abre abas nem janelas.
-// - Pesquisa no Jira Cloud com a SESSÃO do analista: a requisição vai para o próprio Jira, que aplica as
-//   permissões do usuário logado. A extensão não lê, copia nem armazena cookies ou senhas.
-const JIRA = "https://pluggto.atlassian.net";
+// - Pesquisa no Jira da Linx (projeto PLUGG) com a SESSÃO do analista: a requisição vai para o próprio Jira,
+//   que aplica as permissões do usuário logado. A extensão não lê, copia nem armazena cookies ou senhas.
+const JIRA = "https://jira.linx.com.br";
+const PROJETO_JIRA = "PLUGG";
 const MOTOR = "http://127.0.0.1:47615";
 const VERSAO = chrome.runtime.getManifest().version;
 
-function adfToText(node) {
-  if (!node) return "";
-  if (typeof node === "string") return node;
-  if (node.type === "text") return node.text || "";
-  if (node.type === "hardBreak") return "\n";
-  if (node.type === "mention") return node.attrs?.text || "";
-  if (node.type === "inlineCard" || node.type === "blockCard") return node.attrs?.url || "";
-  const inner = (node.content || []).map(adfToText).join("");
-  return ["paragraph", "heading", "listItem", "codeBlock", "blockquote", "panel"].includes(node.type) ? inner + "\n" : inner;
+// Jira Server/Data Center: descrição e comentários já vêm como texto (wiki markup); limpa o básico.
+function textoJira(t) {
+  return String(t || "").replace(/\{(?:code|noformat|quote)[^}]*\}/g, "").replace(/\[([^|\]]+)\|[^\]]+\]/g, "$1")
+    .replace(/!([^!|\s]+)(\|[^!]*)?!/g, "[imagem $1]").replace(/\r/g, "").trim();
 }
 
 async function jira(path) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 15000);
   let r;
   try {
-    r = await fetch(JIRA + path, { credentials: "include", headers: { Accept: "application/json" } });
-  } catch {
-    throw new Error("Sem conexão com o Jira (pluggto.atlassian.net). Verifique a internet/VPN.");
+    r = await fetch(JIRA + path, { credentials: "include", headers: { Accept: "application/json" }, signal: ctrl.signal });
+  } catch (e) {
+    throw new Error(e.name === "AbortError"
+      ? "O Jira (jira.linx.com.br) não respondeu em 15 s. Confira a VPN e se o Jira abre no navegador."
+      : "Sem conexão com o Jira (jira.linx.com.br). Confira a internet/VPN.");
+  } finally {
+    clearTimeout(t);
   }
-  if (r.status === 401 || r.status === 403 || r.redirected)
-    throw new Error("Não foi possível acessar o Jira. Entre no Jira (pluggto.atlassian.net) neste navegador e tente de novo.");
+  if (r.status === 401 || r.status === 403 || (r.redirected && !/\/rest\//.test(r.url)))
+    throw new Error("Não foi possível acessar o Jira. Entre no jira.linx.com.br neste navegador e tente de novo.");
   if (!r.ok) throw new Error(`O Jira respondeu ${r.status}.`);
+  const tipo = r.headers.get("content-type") || "";
+  if (!tipo.includes("json")) throw new Error("O Jira pediu login. Entre no jira.linx.com.br neste navegador e tente de novo.");
   return r.json();
 }
 
-function jqlText(termos) {
-  const limpo = String(termos || "").replace(/["\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
-  return `text ~ "${limpo}" ORDER BY updated DESC`;
+const limparTermo = (t) => String(t || "").replace(/["\\~*?^(){}\[\]:!+&|-]/g, " ").trim();
+
+const CAMPOS_BUSCA = "summary,status,issuetype,priority,updated,fixVersions,resolution";
+function resumoIssue(i) {
+  return {
+    key: i.key,
+    titulo: i.fields?.summary || "",
+    status: i.fields?.status?.name || "",
+    tipo: i.fields?.issuetype?.name || "",
+    prioridade: i.fields?.priority?.name || "",
+    resolucao: i.fields?.resolution?.name || "",
+    versoes: (i.fields?.fixVersions || []).map((v) => v.name),
+    atualizado: i.fields?.updated || "",
+    url: `${JIRA}/browse/${i.key}`,
+  };
 }
 
 const acoes = {
+  // Duas buscas no projeto PLUGG: uma exigindo os 3 termos principais e outra com qualquer um dos 6 primeiros.
+  // As issues são ordenadas por quantos termos aparecem no título (mais parecidas primeiro).
   async jiraSearch({ termos, max = 15 }) {
-    const jql = jqlText(termos);
-    const campos = "summary,status,issuetype,priority,updated,fixVersions,resolution";
-    const d = await jira(`/rest/api/3/search/jql?jql=${encodeURIComponent(jql)}&maxResults=${max}&fields=${campos}`);
-    return {
-      jql,
-      urlBusca: `${JIRA}/issues/?jql=${encodeURIComponent(jql)}`,
-      issues: (d.issues || []).map((i) => ({
-        key: i.key,
-        titulo: i.fields?.summary || "",
-        status: i.fields?.status?.name || "",
-        tipo: i.fields?.issuetype?.name || "",
-        prioridade: i.fields?.priority?.name || "",
-        resolucao: i.fields?.resolution?.name || "",
-        versoes: (i.fields?.fixVersions || []).map((v) => v.name),
-        atualizado: i.fields?.updated || "",
-        url: `${JIRA}/browse/${i.key}`,
-      })),
-    };
+    const lista = [...new Set(String(termos || "").split(/\s+/).map(limparTermo).filter((t) => t.length > 1))];
+    if (!lista.length) return { jql: "", urlBusca: `${JIRA}/projects/${PROJETO_JIRA}/issues`, issues: [] };
+    const estrita = `project = ${PROJETO_JIRA} AND text ~ "${lista.slice(0, 3).join(" ")}" ORDER BY updated DESC`;
+    const ampla = `project = ${PROJETO_JIRA} AND (${lista.slice(0, 6).map((t) => `text ~ "${t}"`).join(" OR ")}) ORDER BY updated DESC`;
+    const buscar = (jql, n) => jira(`/rest/api/2/search?jql=${encodeURIComponent(jql)}&maxResults=${n}&fields=${CAMPOS_BUSCA}`);
+    const [a, b] = await Promise.all([buscar(estrita, max), buscar(ampla, 40)]);
+    const vistos = new Map();
+    for (const i of [...(a.issues || []), ...(b.issues || [])]) if (!vistos.has(i.key)) vistos.set(i.key, i);
+    const estritas = new Set((a.issues || []).map((i) => i.key));
+    const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const pontos = (i) => lista.filter((t) => norm(i.fields?.summary || "").includes(norm(t))).length + (estritas.has(i.key) ? 2 : 0);
+    const issues = [...vistos.values()].sort((x, y) => pontos(y) - pontos(x)).slice(0, max).map(resumoIssue);
+    return { jql: ampla, urlBusca: `${JIRA}/issues/?jql=${encodeURIComponent(ampla)}`, issues };
   },
   async jiraIssue({ key }) {
     if (!/^[A-Z][A-Z0-9]+-\d+$/.test(key || "")) throw new Error("Chave do Jira inválida.");
-    const d = await jira(`/rest/api/3/issue/${key}?fields=summary,description,comment,status,resolution,fixVersions,issuelinks`);
+    const d = await jira(`/rest/api/2/issue/${key}?fields=summary,description,comment,status,resolution,fixVersions,issuelinks`);
     const f = d.fields || {};
     return {
       key, titulo: f.summary || "", status: f.status?.name || "", resolucao: f.resolution?.name || "",
       versoes: (f.fixVersions || []).map((v) => v.name),
-      descricao: adfToText(f.description).trim(),
-      comentarios: (f.comment?.comments || []).slice(-15).map((c) => ({ autor: c.author?.displayName || "", data: c.created, texto: adfToText(c.body).trim() })),
+      descricao: textoJira(f.description),
+      comentarios: (f.comment?.comments || []).slice(-15).map((c) => ({ autor: c.author?.displayName || "", data: c.created, texto: textoJira(c.body) })),
       relacionadas: (f.issuelinks || []).map((l) => (l.outwardIssue || l.inwardIssue)?.key).filter(Boolean),
       url: `${JIRA}/browse/${key}`,
     };
   },
+};
+
+/* ---------- Salesforce: casos parecidos (com a sessão do analista) ---------- */
+// Não há API liberada: a extensão abre a busca do próprio Salesforce numa janela MINIMIZADA, lê a lista de
+// resultados e abre os primeiros casos (na mesma janela) só para ler o que aparece na tela, inclusive a
+// Unidade de Negócio. Só entram casos da PLUGG.TO. Depois fecha a janela. Nada é alterado no Salesforce.
+const UNIDADE = "PLUGG.TO";
+const normalUn = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "").toUpperCase();
+const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+function urlBusca(base, termo) {
+  const estado = { componentDef: "forceSearch:searchPageDesktop", attributes: { term: termo, scopeMap: { type: "TOP_RESULTS" }, groupId: "DEFAULT" }, state: {} };
+  const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(estado))));
+  return `${base}/one/one.app#${b64}`;
+}
+
+function carregou(tabId, timeoutMs = 30000) {
+  return new Promise((ok) => {
+    const fim = setTimeout(() => { chrome.tabs.onUpdated.removeListener(ouvir); ok(false); }, timeoutMs);
+    function ouvir(id, info) {
+      if (id === tabId && info.status === "complete") { clearTimeout(fim); chrome.tabs.onUpdated.removeListener(ouvir); ok(true); }
+    }
+    chrome.tabs.onUpdated.addListener(ouvir);
+  });
+}
+
+// Roda dentro da página de resultados: espera aparecerem links para casos (Case) e devolve id + texto da linha.
+function lerResultadosNaPagina(maximo) {
+  const todos = (root, sel, out = []) => {
+    root.querySelectorAll(sel).forEach((el) => out.push(el));
+    root.querySelectorAll("*").forEach((el) => { if (el.shadowRoot) todos(el.shadowRoot, sel, out); });
+    return out;
+  };
+  return new Promise((ok) => {
+    const inicio = Date.now();
+    const tentar = () => {
+      const achados = new Map();
+      for (const a of todos(document, "a[href*='/lightning/r/Case/'], a[href*='/lightning/r/500'], a[data-recordid^='500']")) {
+        const m = (a.getAttribute("href") || "").match(/\/(500[a-zA-Z0-9]{12}(?:[a-zA-Z0-9]{3})?)/) || [null, a.getAttribute("data-recordid")];
+        if (!m[1] || achados.has(m[1])) continue;
+        const linha = a.closest("tr, li, article, [role='row']") || a.parentElement;
+        achados.set(m[1], { id: m[1], texto: (linha?.innerText || a.innerText || "").replace(/\s+/g, " ").trim().slice(0, 300) });
+      }
+      if (achados.size || Date.now() - inicio > 20000) ok([...achados.values()].slice(0, maximo));
+      else setTimeout(tentar, 800);
+    };
+    tentar();
+  });
+}
+
+async function lerCaso(tabId) {
+  for (let i = 0; i < 20; i++) { // o Lightning desenha os campos aos poucos
+    await esperar(700);
+    const resp = await new Promise((ok) => chrome.tabs.sendMessage(tabId, { type: "N1_CHAMADO" }, (r) => ok(chrome.runtime.lastError ? null : r)));
+    const c = resp && resp.chamado;
+    if (c && (c.unidadeNegocio || Object.keys(c.campos || {}).length > 8)) return c;
+  }
+  return null;
+}
+
+const CAMPOS_SOLUCAO = /solu[cç][aã]o|resolu[cç][aã]o|causa|resposta|conclus/i;
+
+acoes.sfBuscar = async function ({ termos, base, ignorar, max = 5 }) {
+  let raiz;
+  try { raiz = new URL(base); } catch { throw new Error("Endereço do Salesforce inválido (Configurações > Integrações)."); }
+  if (!/\.(lightning\.force|my\.salesforce)\.com$/.test(raiz.hostname)) throw new Error("Endereço do Salesforce inválido (Configurações > Integrações).");
+  const termo = String(termos || "").replace(/\s+/g, " ").trim().split(" ").slice(0, 4).join(" ").slice(0, 120);
+  if (!termo) return { casos: [], lidos: 0, outrasUnidades: 0 };
+  const janela = await chrome.windows.create({ url: urlBusca(raiz.origin, termo), state: "minimized", focused: false });
+  const tabId = janela.tabs[0].id;
+  try {
+    await carregou(tabId);
+    let [{ result: resultados }] = await chrome.scripting.executeScript({ target: { tabId }, func: lerResultadosNaPagina, args: [12] });
+    const palavras = termo.split(" ");
+    if (!(resultados || []).length && palavras.length > 2) { // a busca do Salesforce exige todos os termos: tenta com menos
+      await chrome.tabs.update(tabId, { url: urlBusca(raiz.origin, palavras.slice(0, 2).join(" ")) });
+      await esperar(1500); // só o "#" muda: a página não recarrega, a leitura abaixo espera os resultados
+      [{ result: resultados }] = await chrome.scripting.executeScript({ target: { tabId }, func: lerResultadosNaPagina, args: [12] });
+    }
+    const candidatos = (resultados || []).filter((r) => r.id !== ignorar && !String(ignorar || "").startsWith(r.id.slice(0, 15))).slice(0, max + 3);
+    const casos = [];
+    let lidos = 0, outrasUnidades = 0;
+    for (const r of candidatos) {
+      if (casos.length >= max) break;
+      await chrome.tabs.update(tabId, { url: `${raiz.origin}/lightning/r/Case/${r.id}/view` });
+      await carregou(tabId);
+      const c = await lerCaso(tabId);
+      if (!c) continue;
+      lidos++;
+      if (normalUn(c.unidadeNegocio) !== normalUn(UNIDADE)) { outrasUnidades++; continue; }
+      const solucao = Object.entries(c.campos || {}).filter(([k]) => CAMPOS_SOLUCAO.test(k)).map(([k, v]) => `${k}: ${v}`);
+      casos.push({
+        id: c.id, numero: c.numero, url: `${raiz.origin}/lightning/r/Case/${c.id}/view`, assunto: c.assunto, status: c.status,
+        descricao: (c.descricao || "").slice(0, 1500), solucao, comentarios: (c.comentarios || []).slice(0, 6), resultado: r.texto,
+      });
+    }
+    return { casos, lidos, outrasUnidades, encontrados: (resultados || []).length };
+  } finally {
+    chrome.windows.remove(janela.id).catch(() => {});
+  }
 };
 
 /* ---------- Motor do aplicativo ---------- */
