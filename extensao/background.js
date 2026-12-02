@@ -224,26 +224,44 @@ acoes.sfBuscar = async function ({ termos, base, ignorar, max = 5 }) {
 
 // Um caso parecido (já fechado): abre numa janela minimizada só para ler o que está na tela — campos de
 // solução e o feed (e-mails e comentários), onde fica registrado como foi resolvido. Nada é alterado.
-acoes.sfCaso = async function ({ base, id, numero }) {
+// Acha o ID do caso pela busca do Salesforce (número do caso ou, sem número, o assunto), numa janela minimizada.
+async function idPelaBusca(raiz, numero, assunto) {
+  const termo = numero || String(assunto || "").replace(/["“”]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (termo.length < 2) throw new Error("O caso não tem número nem assunto para pesquisar.");
+  const janela = await chrome.windows.create({ url: urlBusca(raiz.origin, termo), state: "minimized", focused: false });
+  try {
+    await carregou(janela.tabs[0].id, 25000);
+    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: janela.tabs[0].id }, func: lerResultadosNaPagina, args: [10] });
+    const lista = result || [];
+    const chave = (numero || String(assunto || "").slice(0, 25)).toLowerCase();
+    const achado = lista.find((x) => x.texto.toLowerCase().includes(chave)) || (numero ? null : lista[0]);
+    if (!achado) throw new Error(`Não achei o caso ${numero || ""} na busca do Salesforce.`);
+    return achado.id;
+  } finally {
+    chrome.windows.remove(janela.id).catch(() => {});
+  }
+}
+
+acoes.sfIdCaso = async function ({ base, numero, assunto }) {
+  let raiz;
+  try { raiz = new URL(base); } catch { throw new Error("Endereço do Salesforce inválido (Configurações > Integrações)."); }
+  if (!/\.(lightning\.force|my\.salesforce)\.com$/.test(raiz.hostname)) throw new Error("Endereço do Salesforce inválido (Configurações > Integrações).");
+  const id = await idPelaBusca(raiz, String(numero || "").replace(/\D/g, ""), assunto);
+  return { id, url: `${raiz.origin}/lightning/r/Case/${id}/view` };
+};
+
+acoes.sfCaso = async function ({ base, id, numero, assunto }) {
   let raiz;
   try { raiz = new URL(base); } catch { throw new Error("Endereço do Salesforce inválido (Configurações > Integrações)."); }
   if (!/\.(lightning\.force|my\.salesforce)\.com$/.test(raiz.hostname)) throw new Error("Endereço do Salesforce inválido (Configurações > Integrações).");
   const temId = /^500[a-zA-Z0-9]{12}([a-zA-Z0-9]{3})?$/.test(id || "");
   const num = String(numero || "").replace(/\D/g, "");
-  if (!temId && !num) throw new Error("O caso não tem ID nem número no relatório.");
   const inicio = Date.now();
-  const janela = await chrome.windows.create({ url: temId ? `${raiz.origin}/lightning/r/Case/${id}/view` : urlBusca(raiz.origin, num), state: "minimized", focused: false });
+  const idCaso = temId ? id : await idPelaBusca(raiz, num, assunto);
+  const janela = await chrome.windows.create({ url: `${raiz.origin}/lightning/r/Case/${idCaso}/view`, state: "minimized", focused: false });
   const tabId = janela.tabs[0].id;
   try {
     await carregou(tabId, 25000);
-    let idCaso = temId ? id : "";
-    if (!temId) {
-      const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, func: lerResultadosNaPagina, args: [3] });
-      idCaso = (result || [])[0]?.id || "";
-      if (!idCaso) throw new Error(`Não achei o caso ${num} na busca do Salesforce.`);
-      await chrome.tabs.update(tabId, { url: `${raiz.origin}/lightning/r/Case/${idCaso}/view` });
-      await carregou(tabId, 25000);
-    }
     const c = await lerCaso(tabId, 20000);
     if (!c) throw new Error("O caso não carregou a tempo no Salesforce.");
     // O feed desenha depois dos campos: espera um pouco até os comentários pararem de mudar.

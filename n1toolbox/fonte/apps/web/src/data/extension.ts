@@ -102,8 +102,12 @@ export const buscarCasosSalesforce = (termos: string, base: string, ignorar?: st
   pedir<BuscaCasos>("sfBuscar", { termos, base, ignorar, max: 5 }, 110_000);
 
 /** Abre um caso parecido (minimizado) e lê campos de solução e o feed (e-mails/comentários). Só leitura. */
-export const lerCasoSalesforce = (base: string, id: string, numero: string) =>
-  pedir<{ id: string; numero: string; url: string; assunto: string; status: string; solucao: string[]; comentarios: string[] }>("sfCaso", { base, id, numero }, 80_000);
+export const lerCasoSalesforce = (base: string, id: string, numero: string, assunto = "") =>
+  pedir<{ id: string; numero: string; url: string; assunto: string; status: string; solucao: string[]; comentarios: string[] }>("sfCaso", { base, id, numero, assunto }, 100_000);
+
+/** Relatório sem a coluna ID do caso: a extensão acha o ID pela busca (número ou assunto) para abrir o caso certo. */
+export const idCasoSalesforce = (base: string, numero: string, assunto: string) =>
+  pedir<{ id: string; url: string }>("sfIdCaso", { base, numero, assunto }, 60_000);
 
 /** Registro da extensão (etapas, tempos e erros, sem conteúdo de chamados) para o analista copiar. */
 export const diagnosticoExtensao = () =>

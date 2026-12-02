@@ -23,7 +23,10 @@ function textoVisivel(el) {
   const link = copia.querySelector("a");
   // Campos de lookup (link): o valor é o texto do link.
   if (link && limpar(link.textContent) && copia.querySelectorAll("a").length === 1) return limpar(link.textContent);
-  return limpar(copia.textContent);
+  // Texto rico (Descrição): mantém as quebras de linha e parágrafos como no Salesforce.
+  copia.querySelectorAll("br").forEach((x) => x.replaceWith("\n"));
+  copia.querySelectorAll("p, div, li, h1, h2, h3, tr").forEach((x) => x.append("\n"));
+  return limpar(copia.textContent).replace(/\n{3,}/g, "\n\n");
 }
 
 function campos() {
@@ -41,19 +44,32 @@ function campos() {
   return mapa;
 }
 
-// Feed do caso (e-mails, posts, comentários): cada item inteiro, sem botões e sem as linhas de
-// "campo alterado" (ex.: "Status Resolvido para Fechado"), que não dizem como o caso foi resolvido.
-const BOTOES = /^(curtir|comentar|compartilhar|responder|responder a todos|encaminhar|mais a[cç][oõ]es|mostrar mais|ver mais|escrever um coment[aá]rio.*|like|comment|share|reply|reply all|forward|show more)$/i;
-const ALTERACAO = /^(.{0,60}\b(alterou|changed|mudou)\b.{0,120}|.{0,40}(status|propriet[aá]rio|owner|prioridade|fila).{0,60}\bpara\b.{0,60})$/i;
+// Feed do caso: só comentários e e-mails, cada um como "Autor · data" + texto. Fica de fora o que é da
+// interface ("Clique para expandir a publicação", "Ações para esse item de feed", botões) e os eventos do
+// sistema (status alterado, "Resolução do Caso concluído"...), que não dizem como o caso foi resolvido.
+const INTERFACE = /^(clique para (expandir|recolher).*|a[cç][oõ]es para (esse|este) item.*|curtir|comentar|compartilhar|responder|responder a todos|encaminhar|mais a[cç][oõ]es|mostrar (mais|menos)|ver mais|ver menos|escrever um coment[aá]rio.*|coment[aá]rios?|\d+ coment[aá]rios?|\d+ curtidas?|visualiza[cç][aã]o|.*\bon .* at \d{4}-\d{2}-\d{2}t.*|like|comment|share|reply|reply all|forward|show (more|less)|.* - (visualiza[cç][aã]o|preview))$/i;
+const DATA = /^(\d{1,2} de [a-zç]+(?: de \d{4})?(?: [àa]s \d{1,2}:\d{2})?|\d{1,2}\/\d{1,2}\/\d{2,4}(?:,? \d{1,2}:\d{2})?|h[aá] \d+ \w+|ontem.*|hoje.*|yesterday.*|today.*|\w+ \d{1,2}, \d{4}.*)$/i;
+const SISTEMA = /^(sistema|system|automated process|processo automatizado)$/i;
+const EVENTO = /(resolu[cç][aã]o do caso conclu|\balterou\b|\bchanged\b|^.{0,40}(status|propriet[aá]rio|owner|prioridade|fila|unidade).{0,60}\bpara\b.{0,60}$|criou este caso|created this case|marcou como|^caso (fechado|encerrado|criado))/i;
+function itemDoFeed(texto) {
+  const linhas = String(texto || "").split("\n").map((l) => l.trim()).filter((l) => l && !INTERFACE.test(l));
+  const iData = linhas.findIndex((l) => DATA.test(l));
+  const autor = iData > 0 ? linhas[iData - 1] : "";
+  const data = iData >= 0 ? linhas[iData] : "";
+  const corpo = (iData >= 0 ? linhas.slice(iData + 1) : linhas).join("\n").trim();
+  if (!corpo || SISTEMA.test(autor) || (corpo.length < 200 && EVENTO.test(corpo.replace(/\n/g, " ")))) return null;
+  return { autor, data, corpo };
+}
 function comentarios() {
-  const itens = deepAll(document, "article.cuf-feedElement, .cuf-feedItem, li.slds-feed__item, .forceChatterFeedItem, .forceChatterEmailMessage, .cuf-feedBodyText, .feeditemtext, .forceChatterFeedItemBody, .slds-rich-text-editor__output, .emailMessageBody")
-    .map((el) => limpar((el.innerText || el.textContent || "").split("\n").map((l) => l.trim()).filter((l) => l && !BOTOES.test(l)).join("\n")))
-    .filter((t) => t.length > 2 && !(t.length < 200 && ALTERACAO.test(t.replace(/\n/g, " "))));
-  // Itens aninhados aparecem mais de uma vez: fica só o texto mais completo.
+  const sel = "article.cuf-feedElement, li.slds-feed__item, .forceChatterFeedItem, .forceChatterEmailMessage";
+  let blocos = deepAll(document, sel);
+  if (!blocos.length) blocos = deepAll(document, ".cuf-feedItem, .cuf-feedBodyText, .feeditemtext, .forceChatterFeedItemBody, .emailMessageBody");
+  const itens = blocos.map((el) => itemDoFeed(el.innerText || el.textContent)).filter(Boolean)
+    .map((x) => `${[x.autor, x.data].filter(Boolean).join(" · ")}${x.autor || x.data ? "\n" : ""}${x.corpo}`.slice(0, 6000));
+  // Itens aninhados aparecem mais de uma vez: fica só o texto mais completo, na ordem do feed.
   const unicos = [];
   for (const t of [...itens].sort((a, b) => b.length - a.length)) if (!unicos.some((u) => u.includes(t))) unicos.push(t);
-  const ordem = (t) => itens.indexOf(t);
-  return unicos.sort((a, b) => ordem(a) - ordem(b)).slice(0, 30).map((t) => t.slice(0, 4000));
+  return unicos.sort((a, b) => itens.indexOf(a) - itens.indexOf(b)).slice(0, 30);
 }
 
 function pegar(mapa, nomes) {
