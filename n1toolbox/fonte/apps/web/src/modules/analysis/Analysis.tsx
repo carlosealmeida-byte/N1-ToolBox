@@ -119,7 +119,18 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
     });
   }, [caso, jiraOk]);
 
+  // Diagnóstico: aparece num quadro com o texto (a cópia automática pode falhar na janela do app depois de esperar).
+  const [diag, setDiag] = useState<string | null>(null);
+  const copiarTexto = (texto: string) => {
+    const ta = document.getElementById("diag-txt") as HTMLTextAreaElement | null;
+    if (ta) { ta.focus(); ta.select(); }
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch { /* segue para a API */ }
+    if (!ok) void navigator.clipboard?.writeText(texto).catch(() => {});
+    toast("Diagnóstico copiado. Cole na conversa.");
+  };
   const copiarDiagnostico = async () => {
+    setDiag("Coletando o diagnóstico… (até 10 s)");
     const linhas = [`N1 Toolbox · diagnóstico · ${new Date().toLocaleString("pt-BR")}`, `Salesforce configurado: ${sfBase}`,
       `Extensão detectada: ${ext ? "sim" : "não"}`, `Termos: ${busca.split(" ").length}`,
       `Jira: ${jira.erro ?? (jira.issues ? `${jira.issues.length} issues` : jira.carregando ? "carregando" : "-")}`,
@@ -133,7 +144,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
       const d = await diagnosticoExtensao();
       linhas.push(`Extensão ${d.versao} · ${d.navegador}`, `Permissões: ${d.hosts.join(", ")}`, "Registro da extensão:", ...d.log);
     } catch (e) { linhas.push(`Extensão não respondeu ao diagnóstico: ${(e as Error).message}`); }
-    copy(linhas.join("\n"), "Diagnóstico copiado. Cole aqui na conversa.");
+    setDiag(linhas.join("\n"));
   };
 
   const pesquisar = () => {
@@ -217,8 +228,18 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
             <Fonte ok={jiraOk && !jira.erro} label="Jira (jira.linx.com.br · PLUGG)" detalhe={jira.erro ? jira.erro : tokenJira ? "Direto pelo app, com o seu token pessoal." : ext ? "Pela sua sessão no navegador, via extensão." : "Requer a extensão ou o token do Jira (Configurações)."} />
             <Fonte ok={!!ext && !sf.erro} label="Salesforce · casos PLUGG.TO" detalhe={ext ? (sf.erro ? sf.erro : "Automático, pela sua sessão no navegador (janela minimizada).") : "Requer a extensão."} />
             <Fonte ok={false} label="Sugestão de solução por IA" detalhe="Desativada até autorização da empresa." />
-            <div className="row"><button className="btn ghost sm" onClick={copiarDiagnostico}><LuClipboardList /> Copiar diagnóstico</button>
-              <span className="muted small">Se Salesforce ou Jira falharem, copie e mande para o suporte do N1 Toolbox.</span></div>
+            <div className="row"><button className="btn ghost sm" onClick={copiarDiagnostico}><LuClipboardList /> Gerar diagnóstico</button>
+              <span className="muted small">Se Salesforce ou Jira falharem, gere e mande na conversa.</span></div>
+            {diag !== null && (
+              <div className="stack" style={{ gap: 6 }}>
+                <textarea id="diag-txt" className="textarea mono" readOnly style={{ minHeight: 160, fontSize: 11.5 }} value={diag} onFocus={(e) => e.currentTarget.select()} />
+                <div className="row">
+                  <button className="btn primary sm" disabled={diag.startsWith("Coletando")} onClick={() => copiarTexto(diag)}><LuCopy /> Copiar</button>
+                  <button className="btn ghost sm" onClick={() => setDiag(null)}>Fechar</button>
+                  <span className="muted small">Se o Copiar não funcionar: clique no texto, Ctrl+A e Ctrl+C.</span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
