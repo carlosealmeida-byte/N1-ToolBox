@@ -1,48 +1,58 @@
-# N1 Toolbox — Arquitetura e Plano de Desenvolvimento
+# N1 Toolbox — Arquitetura
 
-> Documento vivo. Registra as decisões técnicas do projeto (seção 14 do briefing).
+> Documento vivo. A seção 1 descreve o que está em produção hoje. As seções 3 em diante guardam o plano
+> original (com backend Supabase), que **não foi implementado**: hoje tudo roda no computador do analista.
 
-## 1. Arquitetura recomendada
+## 1. Como funciona hoje
 
 ```
-┌──────────────────────────┐        ┌───────────────────────────────┐
-│  Navegador do analista   │        │  Backend (Supabase)           │
-│                          │        │                               │
-│  ┌────────────────────┐  │  JWT   │  • Auth (e-mail / SSO)        │
-│  │ Web app (React/TS) │──┼───────▶│  • PostgreSQL + RLS           │
-│  └────────▲───────────┘  │        │  • pgvector (busca semântica) │
-│           │ postMessage  │        │  • Edge Functions:            │
-│  ┌────────┴───────────┐  │  JWT   │     - ingest (extensão)       │
-│  │ Extensão MV3       │──┼───────▶│     - import (arquivos)       │
-│  │ (content scripts   │  │        │     - ai (Claude API, opc.)   │
-│  │  SF / Jira)        │  │        │     - connectors (OAuth)      │
-│  └────────────────────┘  │        └──────────┬────────────────────┘
-└──────────────────────────┘                   │ somente leitura
-                                               ▼
-                                 Salesforce API / Jira API (Fase 7,
-                                 apenas após autorização da empresa)
+┌───────────────────────── computador do analista ─────────────────────────┐
+│                                                                          │
+│  N1 Toolbox.exe (instalado, sem admin)                                   │
+│  ├─ janela própria (pywebview / WebView2) ── interface React (index.html) │
+│  └─ motor Python (synchub.ponte) em 127.0.0.1:47615                       │
+│       ├─ pedidos e consultas nos canais (*.plugg.to)                      │
+│       ├─ canal da extensão (long-poll /api/extensao/proximo)              │
+│       ├─ Jira com token pessoal (protegido pelo DPAPI do Windows)          │
+│       ├─ status.plugg.to (páginas públicas, cache e nova tentativa)        │
+│       ├─ saúde das integrações (/api/saude)                               │
+│       └─ dados locais em %LOCALAPPDATA%\N1Toolbox                          │
+│            investigacoes.json, procedimentos.json, casos-salesforce.json, │
+│            kb-imagens/ (prints e imagens da Base de Conhecimento)         │
+│                                                                          │
+│  Extensão Chrome/Edge (MV3) ── lê o caso aberto no Salesforce quando o    │
+│  analista clica; busca no Jira com a sessão do navegador                  │
+└──────────────────────────────────────────────────────────────────────────┘
+        │ atualização: Releases do GitHub (instalador conferido por SHA-256)
 ```
 
-Princípios:
+- **Instalação e atualização.** O GitHub Actions gera `N1Toolbox-Setup.exe` (PyInstaller + Inno Setup) a cada merge no `main` e publica uma Release. Ao abrir, o app consulta a última Release, baixa o instalador só do próprio repositório, confere o SHA-256 que o GitHub publica para o arquivo e só então instala. Sem hash, ou com hash diferente, não instala.
+- **Segurança da ponte.** Só escuta em 127.0.0.1. Recusa páginas de outras origens (inclusive `Origin: null`) e pedidos cujo `Host` não seja `127.0.0.1`/`localhost` na porta do motor (bloqueia DNS rebinding). Não aceita URL pronta: monta as rotas a partir de `config/rotas.json`. Corpo de cada rota tem limite de tamanho e o conteúdo é validado antes de gravar.
+- **Dados.** A interface guarda preferências e a Base de Conhecimento no armazenamento da janela (localStorage, ~5 MB; a Central de Saúde mostra o uso). Investigações, procedimentos, base de casos e imagens ficam com o motor, em `%LOCALAPPDATA%\N1Toolbox`. Nada disso vai para o repositório (público) nem para a nuvem.
+- **IA externa.** Desligada. Nenhum dado de chamado é enviado para fora sem autorização explícita.
+- **Testes.** Motor: `python -m unittest discover tests` (roda no build do instalador). Interface: `bun test packages/core` e `tsc --noEmit` (workflow `Interface`, que também avisa quando o `index.html` não foi gerado de novo).
 
-1. **Funciona sem integrações.** Todas as telas operam com dados locais/importados. Conectores são plugáveis.
-2. **Fontes declaradas.** Todo resultado carrega `source` (`salesforce_api`, `salesforce_page`, `jira_api`, `jira_page`, `import`, `manual`, `ai_suggestion`) e o link original quando houver.
-3. **Confirmado ≠ sugerido.** Campos de solução têm `confidence` (`confirmed` | `hypothesis`). A IA só produz `hypothesis`; somente um analista promove para `confirmed`.
-4. **Somente leitura nos sistemas externos.** Nenhuma escrita em Salesforce/Jira; nenhuma mensagem é enviada automaticamente.
-5. **Sem credenciais no frontend, sem manipulação de cookies.** Tokens OAuth ficam no backend, criptografados.
+### Telas e de onde vêm os dados
+
+| Tela | Fonte |
+|---|---|
+| Integração de Pedidos, Consultas de API | Rotas dos canais pelo motor |
+| Análise de Chamados | Caso do Salesforce (extensão), base de casos, Jira, Base de Conhecimento |
+| Validação para N2 | Preenchido pelo analista |
+| Base de Conhecimento | Documentos importados pelo analista (senhas ocultadas) |
+| Diagnóstico e Recorrências | Base de casos (relatório do Salesforce) e chamados analisados |
+| Investigações | Evidências registradas pelo analista; relatório técnico gerado só com elas |
+| Diagnóstico guiado | Procedimentos escritos pelo time (o app não traz procedimentos prontos) |
+| Status da Plugg.to | status.plugg.to (`/__data.json`, `/rss.xml`, páginas de incidente) |
+| Configurações > Saúde | Verificação feita agora ou no último uso de cada integração |
+
+### Elasticsearch (pendente de acesso)
+
+Ainda sem acesso, então nada foi implementado nem simulado. Desenho previsto: consulta **somente leitura** feita pelo motor (credencial guardada com DPAPI, como o token do Jira), com índices e campos permitidos listados em configuração, filtros por seller, pedido, SKU e intervalo de horário, limite de resultados e de período, e resultado levado para a investigação como evidência com origem (índice, consulta e horário). Entra na Central de Saúde como mais uma integração.
 
 ## 1.1 Um aplicativo só: N1 Toolbox + motor SyncHub
 
-O SyncHub (app Python do suporte) chama as rotas dos canais (`*.plugg.to`) direto. Um navegador não pode fazer o mesmo: as rotas não liberam CORS, então a página não consegue ler o retorno. Por isso:
-
-- **N1 Toolbox = interface. SyncHub = motor.** `synchub/ponte.py` (somente biblioteca padrão) abre um servidor em `127.0.0.1:47615` que reaproveita `core/rotas.py`, `core/integracao.py` e `core/consultas.py` sem duplicar lógica.
-- **Um atalho só.** `Abrir N1 Toolbox.bat` (único launcher; o `Abrir SyncHub.bat` foi removido) prepara o ambiente, sobe o motor e abre a interface numa janela de aplicativo (Edge/Chrome em modo `--app`, sem barra de navegador). O atalho antigo "SyncHub" é substituído por "N1 Toolbox".
-- O motor fecha sozinho 5 minutos depois que a janela é fechada (a janela avisa que está aberta a cada 30 s). Um segundo clique no atalho só abre outra janela.
-- **Pedidos** e **Consultas de API** reproduzem as telas do SyncHub, com os ícones dos canais gerados pelo próprio `synchub/ui/imagens.py` (`scripts/gerar_logos.py`).
-- Consultas: o token é digitado na hora, vai só na requisição ao motor e não é salvo (nem em disco, nem no navegador). "Manter o token" guarda em memória até fechar a janela. Operações que alteram dados exigem confirmação (o motor recusa sem `confirmado: true`).
-- **Segurança:** só escuta em 127.0.0.1; aceita origens `127.0.0.1`/`localhost` e `null` (arquivo aberto do disco); recusa outras origens; não aceita URL pronta — só canal, modo, IDs e pedido, e monta a rota a partir do `config/rotas.json`. Tokens nunca passam pela ponte.
-- **Sem o motor**, a aba continua útil: gera os links das rotas para abrir no navegador, e deixa claro que nada foi integrado.
-- O link publicado no Claude não alcança a ponte (a página roda isolada), então a integração funciona apenas no arquivo local ou pelo atalho.
+O SyncHub (app Python do suporte) chama as rotas dos canais (`*.plugg.to`) direto. Um navegador não pode fazer o mesmo: as rotas não liberam CORS, então a página não consegue ler o retorno. Por isso **N1 Toolbox = interface e SyncHub = motor**: `synchub/ponte.py` (somente biblioteca padrão) reaproveita `core/rotas.py`, `core/integracao.py` e `core/consultas.py` sem duplicar lógica. Consultas: o token é digitado na hora, vai só na requisição ao motor e não é salvo. Operações que alteram dados exigem confirmação (o motor recusa sem `confirmado: true`).
 
 ## 2. Estrutura de pastas
 
@@ -78,7 +88,7 @@ n1-toolbox/
 
 A lógica de negócio fica em `packages/core`, sem dependência de React, para ser reutilizada pela extensão e pelas Edge Functions e testada isoladamente.
 
-## 3. Modelo inicial do banco
+## 3. Modelo inicial do banco (plano original, não implementado)
 
 Schema completo em `supabase/migrations/0001_init.sql`. Entidades:
 
@@ -171,6 +181,9 @@ A extensão **não** replica o programa. Ela fica com poucas funções de atalho
 - **D7 — Modelos oficiais de planilha.** Gerados de forma reprodutível a partir dos .xlsx oficiais (`scripts/gerar_modelos.py`). Regras só do que o arquivo declara: cabeçalho, `(*)` = obrigatório, valores listados no cabeçalho = lista permitida. Cabeçalhos são reconhecidos sem o texto entre parênteses e geram aviso (não erro) quando diferem do oficial. Tipos de dado não declarados ficam livres até serem confirmados.
 - **D8 — Base de conhecimento local.** Este repositório é público, então documentação interna nunca vai para o código: é importada no próprio app (.docx/.md/.txt, lido no navegador) e fica só no computador. Senhas e tokens são ocultados na importação (`packages/core/knowledge.ts: redactSecrets`). A Central de Ajuda pública entra como índice (título + link).
 - **D9 — Salesforce e Jira pela sessão do navegador.** Jira: o processo em segundo plano da extensão chama a API REST do próprio Jira (`pluggto.atlassian.net`) com a sessão do analista — o Jira aplica as permissões dele; nenhum cookie é lido ou guardado. Salesforce: a extensão lê o caso visível na tela (campos e comentários) só quando o analista clica; "casos semelhantes" abre a busca do próprio Salesforce. A busca em volume dentro do app continua dependendo da API oficial.
-- **D10 — Atualização automática.** `synchub/atualizar.py` (rodado pelo .bat) compara o último commit do branch (`config/atualizacao.json`) com `.versao` e aplica o zip do GitHub, preservando `.venv`, `dados/` e configs locais. O .bat em uso é trocado com segurança via `.bat.novo`. Sem internet, abre a versão atual.
+- **D10 — Atualização automática.** O app instalado consulta a última Release do GitHub (`synchub/atualizar_app.py`), baixa o `N1Toolbox-Setup.exe` só do próprio repositório, confere o SHA-256 publicado pelo GitHub e roda o instalador em modo silencioso. Sem internet, abre a versão atual. (O atualizador antigo por zip e .bat, `synchub/atualizar.py`, fica só para quem ainda usa a pasta.)
+- **D11 — Status da Plugg.to sem chave de API.** A API oficial do status pede chave; o motor lê as páginas públicas, guarda o último resultado e tenta de novo com espera crescente. Leitura antiga aparece como "último conhecido", nunca como atual.
+- **D12 — Investigações e procedimentos no motor.** Ficam em arquivos JSON em `%LOCALAPPDATA%\N1Toolbox`, validados campo a campo, e não no localStorage (que já carrega a Base de Conhecimento e tem ~5 MB).
+- **D13 — Relatório técnico sem inventar.** Só usa o que foi registrado, separa evidência direta de hipótese e marca o que ficou em branco como "Não informado".
 - **D5 — Prioridade: o programa, não a extensão.** A extensão (Fase 6) é complemento opcional. O núcleo de valor é a aplicação web, que funciona sozinha com dados alimentados manualmente ou por importação.
 - **D4 — Telas de módulos futuros** mostram claramente “em construção” e nunca simulam conexões ou dados reais.

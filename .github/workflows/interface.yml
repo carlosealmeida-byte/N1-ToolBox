@@ -1,0 +1,49 @@
+# Confere a interface (n1toolbox/fonte) em todo PR e push no main: testes da lógica (Bun) e tipos (tsc).
+# Também avisa quando o n1toolbox/index.html não foi gerado de novo a partir do código.
+name: Interface
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "n1toolbox/**"
+      - ".github/workflows/interface.yml"
+  pull_request:
+    paths:
+      - "n1toolbox/**"
+      - ".github/workflows/interface.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: n1toolbox/fonte
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Dependências
+        run: bun install --frozen-lockfile
+
+      - name: Testes da lógica
+        run: bun test packages/core
+
+      - name: Tipos (tsc)
+        run: bunx tsc --noEmit
+
+      - name: index.html gerado a partir do código
+        continue-on-error: true
+        run: |
+          python3 scripts/build_html.py /tmp/gerado.html
+          if ! cmp -s /tmp/gerado.html ../index.html; then
+            echo "::warning file=n1toolbox/index.html::O index.html não bate com o código. Rode: cd n1toolbox/fonte && python scripts/build_html.py ../index.html"
+            exit 1
+          fi
