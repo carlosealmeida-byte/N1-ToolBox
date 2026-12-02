@@ -35,6 +35,15 @@ class TestCanal(unittest.TestCase):
         except HTTPError as e:
             return e.code, json.loads(e.read())
 
+    def test_get_da_extensao_sem_origin_e_aceito(self):
+        # O Chrome não manda Origin nos GET da extensão; ela se identifica pelo cabeçalho X-N1-Extensao.
+        with urlopen(Request(self.base + "/api/extensao/proximo", headers={"X-N1-Extensao": "9.9.9"}), timeout=40) as r:
+            self.assertEqual(r.status, 200)
+        self.assertEqual(self.servidor.canal.versao, "9.9.9")
+        # Sem o cabeçalho (ou com Origin de site), continua bloqueado.
+        self.assertEqual(self.req("/api/extensao/proximo")[0], 403)
+        self.assertEqual(self.req("/api/extensao/proximo", origem="https://evil.example")[0], 403)
+
     def test_extensao_manda_caso_e_app_recebe_evento(self):
         inicio = self.req("/api/eventos?desde=-1")[1]["ultimo"]
         caso = {"id": "500AAA", "numero": "123", "unidadeNegocio": "PLUGG.TO", "comentarios": ["x" * 3000] * 30}

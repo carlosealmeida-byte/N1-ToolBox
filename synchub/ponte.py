@@ -168,10 +168,17 @@ class Ponte(BaseHTTPRequestHandler):
         self.server.ultimo_contato = time.monotonic()
         origem = self.headers.get("Origin") or ""
         caminho = urlparse(self.path).path
+        # O Chrome NÃO manda Origin nos GET da extensão (ela tem permissão para 127.0.0.1): sem esta regra, a espera
+        # pelos pedidos (/api/extensao/proximo) era recusada e a extensão nunca recebia as buscas do app.
+        # Página da web sempre manda Origin e não consegue mandar o cabeçalho X-N1-Extensao sem passar pelo pré-voo.
+        if not origem and self.headers.get("X-N1-Extensao") and (self.command, caminho) in ROTAS_DA_EXTENSAO:
+            origem = ORIGEM_EXTENSAO
         if origem.startswith("chrome-extension://"):
             # Só a extensão do N1 Toolbox (ID fixo) e só as rotas dela. OPTIONS libera o pré-voo dessas rotas.
-            metodo = "POST" if self.command == "OPTIONS" else self.command
-            if origem == ORIGEM_EXTENSAO and (metodo, caminho) in ROTAS_DA_EXTENSAO:
+            # (a página invisível da extensão passa pelo CORS: o pré-voo vale para GET e POST das rotas dela)
+            permitida = any((m, caminho) in ROTAS_DA_EXTENSAO for m in ("GET", "POST")) if self.command == "OPTIONS" \
+                else (self.command, caminho) in ROTAS_DA_EXTENSAO
+            if origem == ORIGEM_EXTENSAO and permitida:
                 if caminho != "/api/status":
                     self.server.canal.contato(self.headers.get("X-N1-Extensao", ""))
                 return False
@@ -201,6 +208,7 @@ class Ponte(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Methods", "GET, POST")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-N1-Extensao")
         self.send_header("Access-Control-Max-Age", "600")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
         self.end_headers()
 
     def do_GET(self):

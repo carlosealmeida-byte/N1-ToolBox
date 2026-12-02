@@ -1,6 +1,6 @@
 // Processo em segundo plano da extensão N1 Toolbox.
 // - Conversa com o aplicativo N1 Toolbox pelo motor local (127.0.0.1:47615): leva o chamado que o analista
-//   mandou analisar e atende as buscas no Jira que o aplicativo pede. Não abre abas nem janelas.
+//   mandou analisar e atende as buscas que o aplicativo pede (recebidas pela página invisível offscreen.js).
 // - Pesquisa no Jira da Linx (projeto PLUGG) com a SESSÃO do analista: a requisição vai para o próprio Jira,
 //   que aplica as permissões do usuário logado. A extensão não lê, copia nem armazena cookies ou senhas.
 const JIRA = "https://jira.linx.com.br";
@@ -294,55 +294,47 @@ async function conferirVersao(status) {
   chrome.runtime.reload();
 }
 
-async function atender(pedido) {
+async function executar(pedido) {
   const acao = acoes[pedido.acao];
-  let resposta;
+  registrar("pedido:", pedido.acao);
   try {
     if (!acao) throw new Error("Ação não suportada pela extensão. Atualize a extensão (Configurações > Extensão).");
-    resposta = { id: pedido.id, ok: true, data: await acao(pedido.payload || {}) };
+    return { id: pedido.id, ok: true, data: await acao(pedido.payload || {}) };
   } catch (e) {
-    resposta = { id: pedido.id, ok: false, erro: e.message || String(e) };
+    registrar("pedido", pedido.acao, "erro:", e.message || String(e));
+    return { id: pedido.id, ok: false, erro: e.message || String(e) };
   }
-  await motor("/api/extensao/resposta", resposta).catch((e) => registrar("resposta ao app falhou:", e.message));
 }
 
-// Fica esperando pedidos do aplicativo (buscas no Jira) enquanto ele estiver aberto.
-let ouvindo = false;
-async function ouvirAplicativo() {
-  if (ouvindo) return;
-  ouvindo = true;
+// Quem espera os pedidos do app é a página invisível (offscreen.js): o service worker é desligado pelo
+// Chrome quando fica parado e a espera caía junto. Aqui só garantimos que ela exista e conferimos a versão.
+async function garantirConexao() {
   try {
-    await conferirVersao(await motor("/api/status", undefined, 3000));
-  } catch {
-    ouvindo = false;
-    return; // app fechado: o alarme tenta de novo em 1 minuto
-  }
-  // Mantém o service worker vivo enquanto o app está aberto (chamadas de API reiniciam o relógio do Chrome).
-  const vivo = setInterval(() => chrome.runtime.getPlatformInfo(() => {}), 20_000);
-  try {
-    for (;;) {
-      let resp;
-      try {
-        resp = await motor("/api/extensao/proximo", undefined, 35_000);
-      } catch {
-        break; // app fechado: o alarme tenta de novo em 1 minuto
-      }
-      const pedido = resp && resp.pedido;
-      if (!pedido) continue;
-      // Sem "await": a busca no Salesforce demora e não pode segurar as buscas no Jira que chegam depois.
-      atender(pedido);
+    if (!(await chrome.offscreen.hasDocument())) {
+      await chrome.offscreen.createDocument({ url: `offscreen.html?v=${encodeURIComponent(VERSAO)}`, reasons: ["WORKERS"],
+        justification: "Manter a conexão com o aplicativo N1 Toolbox (127.0.0.1) para atender as buscas que ele pede." });
+      registrar("conexão com o app: página invisível criada");
     }
-  } finally {
-    clearInterval(vivo);
-    ouvindo = false;
+  } catch (e) {
+    if (!/single offscreen|only a single/i.test(e.message || "")) registrar("conexão com o app: erro", e.message);
   }
+  try { await conferirVersao(await motor("/api/status", undefined, 3000)); } catch { /* app fechado */ }
 }
+const ouvirAplicativo = garantirConexao; // nome antigo, usado pelo popup
 
 chrome.alarms.create("n1-ouvir", { periodInMinutes: 1 });
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === "n1-ouvir") ouvirAplicativo(); });
-chrome.runtime.onStartup.addListener(ouvirAplicativo);
-chrome.runtime.onInstalled.addListener(ouvirAplicativo);
-ouvirAplicativo();
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "n1-ouvir") garantirConexao(); });
+chrome.runtime.onStartup.addListener(garantirConexao);
+chrome.runtime.onInstalled.addListener(garantirConexao);
+garantirConexao();
+
+// Pedido do app trazido pela página invisível: o service worker acorda, atende e devolve a resposta.
+chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
+  if (msg && msg.tipo === "n1-log") { registrar(String(msg.texto || "").slice(0, 300)); return false; }
+  if (!msg || msg.tipo !== "n1-pedido" || !msg.pedido) return false;
+  executar(msg.pedido).then(responder);
+  return true;
+});
 
 // Pedidos do popup.
 const doPopup = {
