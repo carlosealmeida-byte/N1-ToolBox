@@ -16,11 +16,9 @@ import { OrderIntegration } from "../modules/order-integration/OrderIntegration"
 import { ApiQueries } from "../modules/api-queries/ApiQueries";
 import { N2Validation } from "../modules/n2/N2Validation";
 import { Knowledge } from "../modules/knowledge/Knowledge";
-import { Analysis } from "../modules/analysis/Analysis";
+import { ABA_ANALISE, Analysis } from "../modules/analysis/Analysis";
 import { Diagnostics } from "../modules/diagnostics/Diagnostics";
 import { StatusPlugg } from "../modules/status/StatusPlugg";
-import { Investigacoes } from "../modules/investigations/Investigacoes";
-import { DiagnosticoGuiado } from "../modules/guide/DiagnosticoGuiado";
 import { useAlertasStatus } from "../data/status-plugg";
 import { manterMotorAtivo, statusSyncHub } from "../data/synchub";
 import { ouvirMotor } from "../data/extension";
@@ -28,7 +26,16 @@ import { useTheme } from "../data/theme";
 import { N1_LOGO } from "../data/brand";
 
 function useHashRoute(): [RouteId, (r: RouteId) => void] {
-  const get = () => (window.location.hash.replace(/^#\/?/, "") || "dashboard") as RouteId;
+  const get = () => {
+    const r = window.location.hash.replace(/^#\/?/, "") || "dashboard";
+    // Investigações virou uma aba da Análise de Chamados: o endereço antigo abre a Análise nessa aba.
+    if (r === "investigations") {
+      try { window.sessionStorage.setItem(ABA_ANALISE, "investigacoes"); } catch { /* sem sessionStorage */ }
+      window.history.replaceState(null, "", "#/analysis");
+      return "analysis" as RouteId;
+    }
+    return r as RouteId;
+  };
   const [route, setRoute] = useState<RouteId>(get);
   useEffect(() => {
     const on = () => setRoute(get());
@@ -127,8 +134,6 @@ export function App() {
       case "queries": return <ApiQueries />;
       case "analysis": return <Analysis go={go} />;
       case "diagnostics": return <Diagnostics go={go} />;
-      case "investigations": return <Investigacoes />;
-      case "guide": return <DiagnosticoGuiado />;
       case "status": return <StatusPlugg />;
       case "n2": return <N2Validation />;
       case "knowledge": return <Knowledge />;

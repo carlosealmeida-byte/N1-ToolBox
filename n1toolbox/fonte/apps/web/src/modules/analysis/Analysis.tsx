@@ -10,7 +10,7 @@ import { afinidadeTema, temaDoChamado } from "../../../../../packages/core/tema-
 import { respostaAoSeller, type Tom } from "../../../../../packages/core/resposta-seller";
 import { investigacaoDaAnalise } from "../../../../../packages/core/investigacao-da-analise";
 import { listarInvestigacoes, salvarInvestigacao } from "../../data/investigacoes";
-import { ABRIR } from "../investigations/Investigacoes";
+import { ABRIR, Investigacoes } from "../investigations/Investigacoes";
 import {
   atualizarBaseCasos, buscarCasosSalesforce, idCasoSalesforce, inserirEmailSalesforce, lerCasoSalesforce, buscarJira, carregarBaseCasos, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, urlBuscaSalesforce, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
   type BaseCasos, type BuscaCasos, type CasoParecido, type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
@@ -37,7 +37,19 @@ function solucaoDoCaso(c: CasoParecido): string {
 
 export const SF_PADRAO = "https://suportelinx.lightning.force.com";
 
+/** Pedido de outra tela para abrir a Análise já na aba Investigações (ex.: endereço antigo #/investigations). */
+export const ABA_ANALISE = "n1toolbox:analise.aba";
+
 export function Analysis({ go }: { go: (r: RouteId) => void }) {
+  // Investigações é uma aba desta tela. A aba "Analisar chamado" fica montada (só escondida) para não
+  // perder o chamado, as buscas e a leitura do feed ao trocar de aba.
+  const [aba, setAba] = useState<"analisar" | "investigacoes">(() => {
+    try {
+      const pedida = window.sessionStorage.getItem(ABA_ANALISE);
+      window.sessionStorage.removeItem(ABA_ANALISE);
+      return pedida === "investigacoes" || window.sessionStorage.getItem(ABRIR) ? "investigacoes" : "analisar";
+    } catch { return "analisar"; }
+  });
   const kb = useCollection<KbArticle>("kb.articles", () => []);
   const [, setN2] = useSetting<Record<string, unknown>>("n2.rascunho", {});
   const [sfBase] = useSetting("sf.base", SF_PADRAO);
@@ -240,7 +252,8 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
       }, uid, existente));
       try { window.sessionStorage.setItem(ABRIR, inv.id); } catch { /* sem sessionStorage */ }
       toast(existente ? "Pistas adicionadas à investigação do chamado" : "Investigação criada com as pistas da análise");
-      go("investigations");
+      setAba("investigacoes");
+      window.scrollTo(0, 0);
     } catch (e) { toast(`Não consegui abrir a investigação: ${(e as Error).message}`); } finally { setAbrindoInv(false); }
   };
 
@@ -325,11 +338,20 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
 
   return (
     <>
-      <PageHeader title="Análise de Chamados" subtitle="Encontre casos e bugs semelhantes a partir do chamado aberto no Salesforce."
-        actions={texto.trim() ? <button className="btn sm" disabled={abrindoInv} onClick={() => void abrirInvestigacao()}
-          title="Cria uma investigação com o chamado e as pistas encontradas (caso parecido, Jira, artigo), cada uma com a origem.">
-          {abrindoInv ? <LuLoader className="spin" /> : <LuFolderSearch />} Abrir investigação</button> : undefined} />
-      <div className="hub-grid" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.25fr)" }}>
+      <PageHeader title="Análise de Chamados" subtitle={aba === "analisar" ? "Encontre casos e bugs semelhantes a partir do chamado aberto no Salesforce." : "Evidências com a origem de cada uma, status da Plugg.to e relatório técnico para o N2."}
+        actions={
+          <div className="row">
+            <div className="seg" style={{ marginLeft: 0 }}>
+              <button className={aba === "analisar" ? "on" : ""} onClick={() => setAba("analisar")}>Analisar chamado</button>
+              <button className={aba === "investigacoes" ? "on" : ""} onClick={() => setAba("investigacoes")}><LuFolderSearch style={{ verticalAlign: -2 }} /> Investigações</button>
+            </div>
+            {aba === "analisar" && texto.trim() && <button className="btn sm" disabled={abrindoInv} onClick={() => void abrirInvestigacao()}
+              title="Cria uma investigação com o chamado e as pistas encontradas (caso parecido, Jira, artigo), cada uma com a origem.">
+              {abrindoInv ? <LuLoader className="spin" /> : <LuFolderSearch />} Abrir investigação</button>}
+          </div>
+        } />
+      {aba === "investigacoes" && <Investigacoes embutido />}
+      <div className="hub-grid" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.25fr)", display: aba === "analisar" ? undefined : "none" }}>
         <div className="stack">
           <div className="card stack">
             <div className="row"><h2>Chamado</h2><div className="spacer" />

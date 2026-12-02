@@ -25,7 +25,6 @@ from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import procedimentos
 from . import base_conhecimento
 from . import __version__
 from .caminhos import RAIZ
@@ -276,8 +275,6 @@ class Ponte(BaseHTTPRequestHandler):
             return self._json(200, ler_base_casos())
         if caminho == "/api/investigacoes":
             return self._json(200, {"investigacoes": investigacoes.ler()})
-        if caminho == "/api/procedimentos":
-            return self._json(200, {"procedimentos": procedimentos.ler()})
         if caminho == "/api/kb/artigos":
             return self._json(200, {"existe": base_conhecimento.existe(), "artigos": base_conhecimento.ler()})
         if caminho == "/api/saude":
@@ -327,14 +324,14 @@ class Ponte(BaseHTTPRequestHandler):
         caminho = urlparse(self.path).path
         if caminho not in ("/api/integrar", "/api/consultar", "/api/extensao/pedir", "/api/extensao/instalar", "/api/janela/abrir",
                            "/api/app/atualizar", "/api/jira/token", "/api/sf/base", "/api/kb/imagem",
-                           "/api/investigacoes", "/api/relatorio/exportar", "/api/procedimentos", "/api/kb/artigos") \
+                           "/api/investigacoes", "/api/relatorio/exportar", "/api/kb/artigos") \
                 and ("POST", caminho) not in ROTAS_DA_EXTENSAO:
             return self._json(404, {"erro": "Rota não encontrada."})
         try:
             dados = self._ler_json({"/api/extensao/caso": TAMANHO_MAXIMO_CASO, "/api/extensao/resposta": TAMANHO_MAXIMO_RESPOSTA,
                                     "/api/sf/base": TAMANHO_MAXIMO_BASE, "/api/kb/imagem": TAMANHO_MAXIMO_IMAGEM, "/api/investigacoes": TAMANHO_MAXIMO_INVESTIGACAO,
                                     "/api/relatorio/exportar": TAMANHO_MAXIMO_INVESTIGACAO,
-                                    "/api/procedimentos": TAMANHO_MAXIMO_INVESTIGACAO, "/api/kb/artigos": TAMANHO_MAXIMO_KB}.get(caminho, TAMANHO_MAXIMO_CORPO))
+                                    "/api/kb/artigos": TAMANHO_MAXIMO_KB}.get(caminho, TAMANHO_MAXIMO_CORPO))
         except ValueError as erro:
             return self._json(400, {"erro": str(erro)})
         if caminho == "/api/app/atualizar":
@@ -354,8 +351,6 @@ class Ponte(BaseHTTPRequestHandler):
             return self._json(*salvar_investigacao(dados))
         if caminho == "/api/relatorio/exportar":
             return self._json(*exportar_relatorio(dados))
-        if caminho == "/api/procedimentos":
-            return self._json(*salvar_procedimento(dados))
         if caminho == "/api/kb/artigos":
             return self._json(*salvar_base_conhecimento(dados))
         if caminho == "/api/kb/imagem":
@@ -479,20 +474,6 @@ def salvar_base_conhecimento(dados):
         return 400, {"erro": str(erro)}
     except OSError:
         return 500, {"erro": "Não foi possível gravar a Base de Conhecimento no computador."}
-
-
-def salvar_procedimento(dados):
-    """Procedimentos: {"acao": "salvar", "procedimento": {...}}, {"acao": "apagar", "id": "..."} ou {"acao": "importar", "procedimentos": [...]}."""
-    try:
-        if dados.get("acao") == "apagar":
-            return 200, {"ok": procedimentos.apagar(str(dados.get("id") or ""))}
-        if dados.get("acao") == "importar":
-            return 200, {"importados": procedimentos.importar(dados.get("procedimentos"))}
-        return 200, {"procedimento": procedimentos.salvar(dados.get("procedimento"))}
-    except ValueError as erro:
-        return 400, {"erro": str(erro)}
-    except OSError:
-        return 500, {"erro": "Não foi possível gravar no computador."}
 
 
 def exportar_relatorio(dados):
