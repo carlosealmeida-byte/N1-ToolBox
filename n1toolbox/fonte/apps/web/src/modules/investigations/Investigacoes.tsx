@@ -5,11 +5,13 @@ import {
 import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
 import { uid } from "../../data/storage";
 import { casoCapturado } from "../../data/extension";
+import { consultarStatus } from "../../data/status-plugg";
+import { ESTADO_SERVICO, rotuloEventoEstado, statusDoCanal, type EstadoConsulta } from "../../../../../packages/core/status-plugg";
 import {
   apagarInvestigacao, exportarRelatorio, guardarPrint, listarInvestigacoes, salvarInvestigacao, urlPrint,
 } from "../../data/investigacoes";
 import {
-  buscar, CANAIS, CATEGORIAS, CLASSES, faltando, nomeArquivo, novaEvidencia, novaInvestigacao, recorrencia, relatorioTecnico, SITUACOES, TIPOS,
+  buscar, CANAIS, CATEGORIAS, CLASSES, evidenciaDoStatus, faltando, nomeArquivo, novaEvidencia, novaInvestigacao, recorrencia, relatorioTecnico, SITUACOES, TIPOS,
   type ClasseEvidencia, type Evidencia, type Investigacao, type Situacao, type TipoEvidencia,
 } from "../../../../../packages/core/investigacao";
 
@@ -292,6 +294,8 @@ function Editor({ inicial, onVoltar, onSalva }: { inicial: Investigacao; onVolta
           </div>
 
           <div className="stack" style={{ position: "sticky", top: 96, alignSelf: "start" }}>
+            <StatusCanal canal={inv.marketplace} jaAdicionados={inv.evidencias.filter((e) => e.tipo === "status").map((e) => e.titulo)}
+              onAdicionar={(item, em) => set({ evidencias: [...inv.evidencias, evidenciaDoStatus(uid(), item, em)] })} />
             <div className="card stack" style={{ gap: 10 }}>
               <div className="row">
                 <h2 style={{ fontSize: 17 }}>Relatório técnico</h2><div className="spacer" />
@@ -310,5 +314,44 @@ function Editor({ inicial, onVoltar, onSalva }: { inicial: Investigacao; onVolta
         </div>
       </div>
     </>
+  );
+}
+
+type ItemStatus = { titulo: string; estado: string; link: string; detalhe: string };
+
+/** O que a página de status da Plugg.to diz agora sobre o canal do chamado (só o que ela publica). */
+function StatusCanal({ canal, jaAdicionados, onAdicionar }: { canal: string; jaAdicionados: string[]; onAdicionar: (i: ItemStatus, consultadoEm: string | null) => void }) {
+  const [c, setC] = useState<EstadoConsulta | null>(null);
+  const [erro, setErro] = useState(false);
+  useEffect(() => { consultarStatus().then((r) => { setC(r); setErro(false); }).catch(() => setErro(true)); }, [canal]);
+  const st = statusDoCanal(c, canal);
+  const itens: ItemStatus[] = [
+    ...st.incidentes.map((e) => ({ titulo: e.titulo, estado: `Incidente · ${rotuloEventoEstado(e.estado)}`, link: e.link, detalhe: e.ultimaAtualizacao })),
+    ...st.servicos.map((s) => ({ titulo: s.nome, estado: ESTADO_SERVICO[s.status].rotulo, link: c?.dados?.pagina ?? "", detalhe: s.descricao })),
+  ];
+  return (
+    <div className="card stack" style={{ gap: 8 }}>
+      <div className="row">
+        <h2 style={{ fontSize: 15 }}>Status da Plugg.to{canal ? ` · ${canal}` : ""}</h2><div className="spacer" />
+        {c && !erro && <span className={`badge ${!st.atual ? "" : itens.length ? "amber" : "green"}`}>{!st.atual ? "Desatualizado" : itens.length ? `${itens.length} aviso(s)` : "Nada aberto"}</span>}
+      </div>
+      {erro && <p className="muted small">Não foi possível consultar o status agora (aba Status da Plugg.to).</p>}
+      {c && !st.atual && <p className="muted small">A última consulta não é atual; confira na aba Status da Plugg.to antes de usar.</p>}
+      {c && st.atual && !itens.length && <p className="muted small">{canal ? "Nenhum incidente aberto nem serviço fora do normal para este canal ou para a Plugg.to." : "Escolha o canal para ver os avisos dele. Nenhum incidente geral aberto."}</p>}
+      {itens.map((i) => {
+        const ja = jaAdicionados.includes(i.titulo);
+        return (
+          <div key={i.titulo} className="status-line" style={{ alignItems: "flex-start" }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 500 }}>{i.titulo}</div>
+              <div className="muted small">{i.estado}</div>
+            </div>
+            <button className="btn ghost sm" disabled={ja} title="Entra como informação relacionada: não prova a causa do chamado" onClick={() => onAdicionar(i, st.consultadoEm)}>
+              {ja ? <><LuCircleCheck /> Adicionado</> : <><LuPlus /> Evidência</>}
+            </button>
+          </div>
+        );
+      })}
+    </div>
   );
 }

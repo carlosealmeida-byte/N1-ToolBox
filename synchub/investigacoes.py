@@ -18,7 +18,7 @@ LIMITE_ARQUIVO = 25_000_000
 _trava = threading.Lock()
 
 CLASSES = {"direta", "relacionada", "hipotese", "teste", "resultado"}
-TIPOS = {"log", "api", "payload", "salesforce", "jira", "print", "pedido", "sku", "horario", "teste", "outro"}
+TIPOS = {"log", "api", "payload", "salesforce", "jira", "print", "pedido", "sku", "horario", "teste", "status", "outro"}
 SITUACOES = {"aberta", "encaminhada", "concluida"}
 CAMPOS_TEXTO = ("chamado", "seller", "marketplace", "problema", "categoria", "descricao", "passos", "esperado", "obtido",
                 "hipoteses", "conclusao", "pendencias", "resposta", "identificadores")

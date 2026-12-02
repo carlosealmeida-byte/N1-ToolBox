@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { alertas, incidentesEmAndamento, marcas, textoParaAtendimento, visaoGeral, type DadosStatus, type EstadoConsulta, type EventoStatus } from "./status-plugg";
+import { evidenciaDoStatus } from "./investigacao";
+import { alertas, incidentesEmAndamento, marcas, mesmoCanal, statusDoCanal, textoParaAtendimento, visaoGeral, type DadosStatus, type EstadoConsulta, type EventoStatus } from "./status-plugg";
 
 const evento = (p: Partial<EventoStatus>): EventoStatus => ({
   tipo: "incidente", titulo: "Pedidos com atraso", link: "https://status.plugg.to/incidents/45", id: 45, estado: "INVESTIGATING",
@@ -68,4 +69,42 @@ test("texto para o atendimento não afirma causa", () => {
   expect(t).toContain("Pedidos com atraso");
   expect(t).toContain("Vamos verificar se esse evento tem relação");
   expect(t).not.toMatch(/causa|corrigid|prazo/i);
+});
+
+describe("status para o canal da investigação", () => {
+  const dados = {
+    resumo: "", erroHistorico: "", pagina: "https://status.plugg.to", incidentesAtivos: [], manutencoesAtivas: [], manutencoesProgramadas: [],
+    servicos: [
+      { tag: "shopee", nome: "Shopee", descricao: "", status: "DEGRADED" as const, uptime: 99 },
+      { tag: "meli", nome: "Mercado Livre", descricao: "", status: "UP" as const, uptime: 100 },
+      { tag: "api", nome: "API Plugg.to", descricao: "", status: "DOWN" as const, uptime: 90 },
+      { tag: "amz", nome: "Amazon", descricao: "", status: "DOWN" as const, uptime: 90 },
+    ],
+    eventos: [
+      { tipo: "incidente", titulo: "Shopee lenta", link: "l1", id: 1, estado: "INVESTIGATING", afetados: ["Shopee"], programado: "", atualizadoEm: "", ultimaAtualizacao: "" },
+      { tipo: "incidente", titulo: "Geral", link: "l2", id: 2, estado: "MONITORING", afetados: [], programado: "", atualizadoEm: "", ultimaAtualizacao: "" },
+      { tipo: "incidente", titulo: "Amazon fora", link: "l3", id: 3, estado: "INVESTIGATING", afetados: ["Amazon"], programado: "", atualizadoEm: "", ultimaAtualizacao: "" },
+      { tipo: "incidente", titulo: "Shopee antiga", link: "l4", id: 4, estado: "RESOLVED", afetados: ["Shopee"], programado: "", atualizadoEm: "", ultimaAtualizacao: "" },
+    ],
+  };
+  const consulta = { atual: true, dados, sucessoEm: "2026-12-02T10:00:00Z", tentativaEm: null, erro: "", falhasSeguidas: 0, proximaTentativaEm: null, validade: 120 };
+
+  test("nomes do canal", () => {
+    expect(mesmoCanal("Americanas", "Americanas (B2W)")).toBe(true);
+    expect(mesmoCanal("Magazine Luiza", "Magazine Luiza")).toBe(true);
+    expect(mesmoCanal("Shopee", "Shein")).toBe(false);
+  });
+
+  test("só o canal, a Plugg.to e os incidentes gerais em andamento", () => {
+    const r = statusDoCanal(consulta, "Shopee");
+    expect(r.servicos.map((s) => s.nome)).toEqual(["Shopee", "API Plugg.to"]);
+    expect(r.incidentes.map((e) => e.titulo)).toEqual(["Shopee lenta", "Geral"]);
+    expect(statusDoCanal(null, "Shopee")).toMatchObject({ atual: false, servicos: [], incidentes: [] });
+  });
+
+  test("vira evidência relacionada com a origem", () => {
+    const e = evidenciaDoStatus("x1", { titulo: "Shopee lenta", estado: "Investigando", link: "l1", detalhe: "" }, "2026-12-02T10:00:00Z");
+    expect(e).toMatchObject({ tipo: "status", classe: "relacionada", titulo: "Shopee lenta", link: "l1" });
+    expect(e.origem).toContain("status.plugg.to");
+  });
 });
