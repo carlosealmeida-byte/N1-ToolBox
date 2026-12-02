@@ -47,6 +47,13 @@ const PREVIEWS: Partial<Record<RouteId, ReactNode>> = {
   diagnostics: (
     <div className="pv-bars">{[38, 52, 30, 61, 45, 70, 48, 57, 40, 88].map((h, i) => <i key={i} style={{ height: `${h}%`, "--h": `${h}%` } as React.CSSProperties} />)}</div>
   ),
+  investigations: (
+    <>
+      <div className="pv-ev"><span className="pv-tag">Salesforce</span>Descrição do chamado</div>
+      <div className="pv-ev"><span className="pv-tag">API</span>Pedido sem nota no canal</div>
+      <div className="pv-ev"><span className="pv-tag">Jira</span>Bug parecido em aberto</div>
+    </>
+  ),
   status: (
     <>
       <div className="pv-status"><i className="ok" />API Plugg.to<span>Operacional</span></div>

@@ -633,3 +633,11 @@ button.dg-bar:hover { background: var(--surface-2); }
 .mod:hover .pv-status:nth-child(2) { transform: translateX(4px); }
 .mod:hover .pv-status:nth-child(3) { transform: translateX(8px); }
 .pv-status { transition: transform 0.5s var(--ease); }
+
+/* Dashboard: prévia do cartão Investigações (evidências com a origem) */
+.pv-ev { display: flex; align-items: center; gap: 8px; padding: 5px 9px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font-family: var(--font); font-size: 12px; color: var(--text); white-space: nowrap; transition: transform 0.5s var(--ease); }
+.pv-tag { flex: none; min-width: 64px; text-align: center; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 500; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-strong); }
+.pv-ev:nth-child(2) .pv-tag { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
+.pv-ev:nth-child(3) .pv-tag { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.mod:hover .pv-ev:nth-child(2) { transform: translateX(4px); }
+.mod:hover .pv-ev:nth-child(3) { transform: translateX(8px); }
