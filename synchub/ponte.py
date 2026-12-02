@@ -28,6 +28,7 @@ from urllib.parse import parse_qs, urlparse
 from . import __version__
 from .caminhos import RAIZ
 from . import jira_direto
+from .status_plugg import StatusPlugg
 from .canal_extensao import CanalExtensao
 from .core import consultas as mod_consultas
 from .core.integracao import TIMEOUT_PEDIDO, TIMEOUT_SELLER, chamar_rota
@@ -267,6 +268,16 @@ class Ponte(BaseHTTPRequestHandler):
             return self._json(200, canal.status())
         if caminho == "/api/sf/base":
             return self._json(200, ler_base_casos())
+        if caminho == "/api/status-plugg":
+            return self._json(200, self.server.status_plugg.obter(forcar=(consulta.get("forcar") or [""])[0] == "1"))
+        if caminho == "/api/status-plugg/incidente":
+            try:
+                numero = int((consulta.get("id") or [""])[0])
+                return self._json(200, self.server.status_plugg.incidente(numero))
+            except ValueError:
+                return self._json(400, {"erro": "Incidente inválido."})
+            except Exception:
+                return self._json(502, {"erro": "Não foi possível abrir o incidente na página de status agora."})
         if caminho == "/api/jira/status":
             return self._json(200, {"token": jira_direto.tem_token()})
         if caminho == "/api/caso":
@@ -462,6 +473,7 @@ def criar_servidor(porta=PORTA):
     servidor.daemon_threads = True
     servidor.ultimo_contato = time.monotonic()
     servidor.canal = CanalExtensao()
+    servidor.status_plugg = StatusPlugg()
     servidor.canal.versao_esperada = versao_extensao()
     return servidor
 

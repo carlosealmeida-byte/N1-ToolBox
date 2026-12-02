@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { LuMoon, LuSearch, LuSun } from "react-icons/lu";
 import { ALL_ROUTES, MODULES, type RouteId } from "./routes";
-import { Clock, ToastProvider } from "../components/ui";
+import { Clock, ToastProvider, useToast } from "../components/ui";
 import { Intro } from "../components/Intro";
 import { useSetting } from "../data/storage";
 import { Dashboard } from "../modules/dashboard/Dashboard";
@@ -18,6 +18,8 @@ import { N2Validation } from "../modules/n2/N2Validation";
 import { Knowledge } from "../modules/knowledge/Knowledge";
 import { Analysis } from "../modules/analysis/Analysis";
 import { Diagnostics } from "../modules/diagnostics/Diagnostics";
+import { StatusPlugg } from "../modules/status/StatusPlugg";
+import { useAlertasStatus } from "../data/status-plugg";
 import { manterMotorAtivo, statusSyncHub } from "../data/synchub";
 import { ouvirMotor } from "../data/extension";
 import { useTheme } from "../data/theme";
@@ -48,6 +50,18 @@ function VersaoApp() {
       Versão {v.app === "dev" ? "de desenvolvimento" : v.app}
     </div>
   );
+}
+
+/** Alertas do Status da Plugg.to (configuráveis na própria aba): aviso rápido + ponto no menu até abrir a aba. */
+function AlertaStatus({ rota }: { rota: RouteId }) {
+  const toast = useToast();
+  // relido a cada troca de tela: o botão "Alertas ligados/desligados" fica na própria aba de Status
+  const ligados = useMemo(() => {
+    try { return JSON.parse(window.localStorage.getItem("n1toolbox:status.alertas") ?? "true") !== false; } catch { return true; }
+  }, [rota]);
+  const { pendentes, limpar } = useAlertasStatus(ligados, toast);
+  useEffect(() => { if (rota === "status" && pendentes) limpar(); }, [rota, pendentes, limpar]);
+  return pendentes && rota !== "status" ? <span className="nav-alerta" title={`${pendentes} ${pendentes === 1 ? "mudança" : "mudanças"} no status`} /> : null;
 }
 
 export function App() {
@@ -111,6 +125,7 @@ export function App() {
       case "queries": return <ApiQueries />;
       case "analysis": return <Analysis go={go} />;
       case "diagnostics": return <Diagnostics go={go} />;
+      case "status": return <StatusPlugg />;
       case "n2": return <N2Validation />;
       case "knowledge": return <Knowledge />;
       case "tools": return <QuickTools go={go} />;
@@ -175,6 +190,7 @@ export function App() {
               {MODULES.map((m) => (
                 <button key={m.id} className={`nav-item ${section === m.id ? "active" : ""}`} onClick={() => go(m.id)}>
                   <m.icon /> {m.label}
+                  {m.id === "status" && <AlertaStatus rota={route} />}
                 </button>
               ))}
             </nav>
