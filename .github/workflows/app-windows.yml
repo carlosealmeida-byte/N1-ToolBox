@@ -47,6 +47,8 @@ jobs:
           $v = "{0}.{1}" -f (Get-Date -Format "yyyy.M"), $env:GITHUB_RUN_NUMBER
           "VERSAO_APP = `"$v`"" | Out-File -Encoding utf8 synchub/_versao_app.py
           "versao=$v" >> $env:GITHUB_OUTPUT
+          # A extensão sai com a mesma versão do app: toda versão nova do app traz a extensão nova e ela se recarrega sozinha.
+          python -c "import json,sys; p='extensao/manifest.json'; m=json.load(open(p,encoding='utf-8')); m['version']=sys.argv[1]; json.dump(m,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)" $v
 
       - name: Aplicativo (PyInstaller)
         run: pyinstaller --noconfirm instalador/n1toolbox.spec

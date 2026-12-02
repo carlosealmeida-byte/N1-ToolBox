@@ -40,7 +40,8 @@ function TokenJira() {
   };
   return (
     <div style={{ marginTop: 14, maxWidth: 560 }}>
-      <label className="label" htmlFor="jira-token">Token de acesso pessoal do Jira (opcional, recomendado)</label>
+      <label className="label" htmlFor="jira-token">Token de acesso pessoal do Jira (opcional)</label>
+      <p className="muted small" style={{ margin: "0 0 6px" }}>Hoje o Jira da Linx bloqueia o uso de token pessoal pela API (erro 429 com limite 0). Use a extensão; o campo fica aqui para quando o acesso for liberado.</p>
       {tem ? (
         <div className="row">
           <span className="badge green"><LuCircleCheck /> Token configurado neste computador</span>

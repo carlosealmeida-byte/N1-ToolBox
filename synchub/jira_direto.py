@@ -153,6 +153,10 @@ def _get_uma_vez(caminho, token=None):
             except (TypeError, ValueError):
                 espera = None
             detalhes = _detalhes_limite(e)
+            if (e.headers or {}).get("X-RateLimit-Limit") == "0":
+                raise RuntimeError("A Linx bloqueia o acesso do Jira por token pessoal (limite da API = 0 para o seu "
+                                   "usuário). Não precisa testar de novo: use a extensão, que pesquisa com a sua sessão "
+                                   "do navegador. Você pode revogar o token no Jira.") from None
             raise _Limite(espera, "O Jira recusou por limite de requisições (429)"
                           + (f" e pediu para esperar {espera} s" if espera else "")
                           + ". Se acontece já no primeiro teste, o Jira da Linx provavelmente limita ou bloqueia o uso de "
