@@ -64,6 +64,16 @@ class TestCanal(unittest.TestCase):
         self.assertEqual(r, {"ok": True, "data": {"termos": "estoque"}})
         self.assertTrue(self.req("/api/extensao/status")[1]["conectada"])
 
+    def test_status_informa_versao_da_extensao_do_app(self):
+        _, s = self.req("/api/status", origem=EXT)
+        self.assertRegex(s["extensao"], r"^\d+\.\d+\.\d+$")
+
+    def test_instalar_extensao_so_pelo_app(self):
+        self.assertEqual(self.req("/api/extensao/instalar", {}, origem=EXT)[0], 403)
+        codigo, r = self.req("/api/extensao/instalar", {})
+        self.assertEqual(codigo, 200)
+        self.assertTrue(r["pasta"].endswith("extensao"))
+
     def test_acao_nao_permitida(self):
         _, r = self.req("/api/extensao/pedir", {"acao": "getCookies", "payload": {}})
         self.assertFalse(r["ok"])

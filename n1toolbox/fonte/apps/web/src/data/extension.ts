@@ -57,6 +57,12 @@ async function pedir<T>(acao: string, payload?: unknown): Promise<T> {
 export async function statusExtensao(): Promise<{ conectada: boolean; versao: string } | null> {
   try { return await motorJson("/api/extensao/status", undefined, 2500); } catch { return null; }
 }
+/** Botão "Instalar extensão": o motor abre a página de extensões do navegador e a pasta da extensão. */
+export function prepararInstalacaoExtensao() {
+  return motorJson<{ pasta: string; pagina: string; abriuNavegador: boolean; abriuPasta: boolean; versao: string }>(
+    "/api/extensao/instalar", {}, 8000);
+}
+
 export async function extensaoDisponivel(): Promise<boolean> {
   return Boolean((await statusExtensao())?.conectada);
 }

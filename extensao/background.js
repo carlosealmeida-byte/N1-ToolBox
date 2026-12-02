@@ -92,11 +92,35 @@ async function motor(caminho, corpo, timeoutMs = 8000) {
   }
 }
 
+// Atualização da extensão sem mexer no navegador: o app instalado traz a pasta "extensao" nova;
+// se a versão que veio com o app for mais nova que esta, a extensão se recarrega e passa a usar a pasta nova.
+const numeros = (v) => String(v || "").split(".").map((n) => parseInt(n, 10) || 0);
+function maisNova(a, b) {
+  const x = numeros(a), y = numeros(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+async function conferirVersao(status) {
+  const doApp = status && status.extensao;
+  if (!doApp || !maisNova(doApp, VERSAO)) return;
+  // Só uma tentativa por versão: se esta extensão foi carregada de outra pasta, não fica recarregando.
+  const { recarregadaPara } = await chrome.storage.local.get("recarregadaPara");
+  if (recarregadaPara === doApp) return;
+  await chrome.storage.local.set({ recarregadaPara: doApp });
+  chrome.runtime.reload();
+}
+
 // Fica esperando pedidos do aplicativo (buscas no Jira) enquanto ele estiver aberto.
 let ouvindo = false;
 async function ouvirAplicativo() {
   if (ouvindo) return;
   ouvindo = true;
+  try {
+    await conferirVersao(await motor("/api/status", undefined, 3000));
+  } catch {
+    ouvindo = false;
+    return; // app fechado: o alarme tenta de novo em 1 minuto
+  }
   // Mantém o service worker vivo enquanto o app está aberto (chamadas de API reiniciam o relógio do Chrome).
   const vivo = setInterval(() => chrome.runtime.getPlatformInfo(() => {}), 20_000);
   try {
@@ -137,6 +161,7 @@ const doPopup = {
     try {
       const s = await motor("/api/status", undefined, 1500);
       ouvirAplicativo();
+      conferirVersao(s);
       return { aberto: s.app === "synchub" };
     } catch {
       return { aberto: false };

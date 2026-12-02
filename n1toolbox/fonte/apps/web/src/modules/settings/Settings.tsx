@@ -4,7 +4,7 @@ import { ACCENT_PRESETS, DEFAULT_ACCENT, isValidHex, type ThemeMode, type useThe
 import { Notice, PageHeader, useToast } from "../../components/ui";
 import { useSetting } from "../../data/storage";
 import { instalarAtualizacao, statusSyncHub, verificarAtualizacao, type Atualizacao } from "../../data/synchub";
-import { statusExtensao } from "../../data/extension";
+import { prepararInstalacaoExtensao, statusExtensao } from "../../data/extension";
 import { SF_PADRAO } from "../analysis/Analysis";
 
 type ExtState = "checking" | "found" | "absent";
@@ -20,6 +20,42 @@ function useExtensionHandshake(): ExtState {
     return () => { ativo = false; window.clearInterval(id); };
   }, []);
   return state;
+}
+
+/** Abre a página de extensões e a pasta da extensão; o Chrome não deixa programas instalarem extensões sozinhos. */
+function InstalarExtensao({ conectada }: { conectada: boolean }) {
+  const toast = useToast();
+  const [info, setInfo] = useState<{ pasta: string; pagina: string; abriuNavegador: boolean } | null>(null);
+  const [erro, setErro] = useState("");
+  const instalar = async () => {
+    setErro("");
+    try {
+      const r = await prepararInstalacaoExtensao();
+      setInfo(r);
+      try { await navigator.clipboard.writeText(r.pasta); toast("Caminho da pasta copiado"); } catch { /* sem área de transferência */ }
+    } catch (e) {
+      setErro((e as Error).message);
+    }
+  };
+  return (
+    <div style={{ marginTop: 14 }}>
+      <div className="row">
+        <button className="btn primary" onClick={instalar}><LuPuzzle /> {conectada ? "Reinstalar extensão" : "Instalar extensão"}</button>
+        <span className="muted small">Depois de instalada, a extensão se atualiza sozinha junto com o app.</span>
+      </div>
+      {info && (
+        <div className="notice accent" style={{ marginTop: 10 }}>
+          <LuPuzzle />
+          <div>
+            {info.abriuNavegador ? <>Abri <span className="mono">{info.pagina}</span> e a pasta da extensão.</> : <>Abra <span className="mono">{info.pagina}</span> no navegador.</>}{" "}
+            Ative o <strong>Modo do desenvolvedor</strong>, clique em <strong>Carregar sem compactação</strong> e escolha a pasta
+            (o caminho já está copiado: cole na barra de endereço da janela): <span className="mono">{info.pasta}</span>
+          </div>
+        </div>
+      )}
+      {erro && <div style={{ marginTop: 10 }}><Notice tone="amber">{erro}</Notice></div>}
+    </div>
+  );
 }
 
 function Status({ ok, label, detail, offLabel = "Não configurado" }: { ok: boolean | null; label: string; detail: string; offLabel?: string }) {
@@ -211,11 +247,12 @@ export function Settings({ theme }: { theme: Theme }) {
             <Status ok={ext === "checking" ? null : ext === "found"} offLabel="Não detectada" label="Extensão instalada e conectada" detail={ext === "found" ? "A extensão está conversando com o app." : "A extensão não falou com o app no último minuto. Confira se ela está instalada e o navegador aberto."} />
             <Status ok={ext === "checking" ? null : ext === "found"} offLabel="Indisponível" label="Reconhecimento de chamados no Salesforce" detail="Pelo ícone N1 na barra do navegador, com um chamado (Case) aberto." />
           </div>
+          <InstalarExtensao conectada={ext === "found"} />
           {ext !== "found" && (
             <div style={{ marginTop: 14 }}>
               <span className="label">Como instalar (Chrome ou Edge)</span>
               <ol className="roadmap" style={{ marginTop: 0 }}>
-                <li>Abra <span className="mono">chrome://extensions</span> (no Edge, <span className="mono">edge://extensions</span>).</li>
+                <li>Clique em <strong>Instalar extensão</strong> acima: abre a página de extensões e a pasta certa. Ou abra <span className="mono">chrome://extensions</span> (no Edge, <span className="mono">edge://extensions</span>).</li>
                 <li>Ative o <strong>Modo do desenvolvedor</strong>.</li>
                 <li>Clique em <strong>Carregar sem compactação</strong> e escolha a pasta <span className="mono">extensao</span> do N1 Toolbox (no app instalado: <span className="mono">%LOCALAPPDATA%\Programs\N1 Toolbox\extensao</span>).</li>
                 <li>Fixe o ícone N1 na barra (ícone de quebra-cabeça → alfinete) e volte aqui: o status muda para Conectado.</li>
