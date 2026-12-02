@@ -164,9 +164,9 @@ def _get_uma_vez(caminho, token=None):
                             "e use a extensão. Detalhes: " + (detalhes or "nenhum")) from None
         raise RuntimeError(f"O Jira respondeu {e.code}.") from None
     except URLError as e:
-        raise RuntimeError(f"Sem conexão com o jira.linx.com.br ({e.reason}). Confira a internet/VPN.") from None
+        raise RuntimeError(f"Sem conexão com o jira.linx.com.br ({e.reason}). Confira a internet.") from None
     except TimeoutError:
-        raise RuntimeError("O Jira não respondeu em 15 s. Confira a VPN.") from None
+        raise RuntimeError("O Jira não respondeu em 15 s. Confira se o jira.linx.com.br abre no navegador.") from None
     if "json" not in tipo:
         raise RuntimeError("O Jira não aceitou o token (pediu login). Confira se o token está certo.")
     return json.loads(corpo)

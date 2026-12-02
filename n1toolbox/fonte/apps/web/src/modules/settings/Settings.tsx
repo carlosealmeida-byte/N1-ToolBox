@@ -94,7 +94,9 @@ function BaseCasosSalesforce({ sfBase }: { sfBase: string }) {
           </ol>
         </details>
         {ocupado && <div className="row" style={{ marginTop: 8, gap: 8 }}><LuLoader className="spin" /><span className="small">{etapa || "Começando…"} <span className="muted">· {segundos} s</span></span></div>}
-        {msg && <div style={{ marginTop: 8 }}><Notice tone={msg.tom === "ok" ? undefined : "amber"}>{msg.texto}</Notice></div>}
+        {msg && <div style={{ marginTop: 8 }}><Notice tone={msg.tom === "ok" ? undefined : "amber"}>{msg.texto}
+          {msg.tom === "erro" && /verificar sua identidade/i.test(msg.texto) && /^https:\/\//.test(link.trim()) && (
+            <> <a href={link.trim()} target="_blank" rel="noreferrer" style={{ color: "var(--accent)", fontWeight: 600 }}>Abrir o relatório no navegador ↗</a></>)}</Notice></div>}
       </div>
     </div>
   );
