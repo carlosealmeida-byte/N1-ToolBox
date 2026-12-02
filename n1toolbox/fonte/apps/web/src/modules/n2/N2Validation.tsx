@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { LuCircleCheck, LuCircleX, LuCopy, LuDownload, LuImage, LuLink, LuPlus, LuRotateCcw, LuTrash2, LuTriangleAlert } from "react-icons/lu";
+import { LuCircleCheck, LuCircleX, LuCopy, LuDownload, LuImage, LuLink, LuPlus, LuRotateCcw, LuTrash2, LuTriangleAlert, LuWandSparkles } from "react-icons/lu";
 import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
 import { uid, useCollection, useSetting } from "../../data/storage";
 import { casoCapturado, EVENTO_CASO } from "../../data/extension";
+import { separarTextoN2 } from "../../../../../packages/core/n2-texto";
 
 type TipoEvidencia = "print" | "kibana" | "banco" | "seller" | "link" | "outro";
 const TIPOS: Record<TipoEvidencia, string> = {
@@ -79,6 +80,20 @@ export function N2Validation() {
   const pendRec = regras.filter((x) => x.nivel === "recomendada" && !x.ok);
   const pronto = pendObrig.length === 0;
   const set = (p: Partial<Rascunho>) => setR({ ...r, ...p });
+  const [livre, setLivre] = useState("");
+
+  // Texto livre -> os 3 campos do modelo (+ pedidos, seller, canal e links quando aparecem no texto).
+  const separar = () => {
+    const c = separarTextoN2(livre);
+    const existentes = new Set(r.evidencias.map((e) => e.valor.trim()));
+    set({
+      acontecendo: c.acontecendo || r.acontecendo, esperado: c.esperado || r.esperado, analisado: c.analisado || r.analisado,
+      pedidos: r.pedidos || c.pedidos, seller: r.seller || c.seller, canal: r.canal || c.canal,
+      evidencias: [...r.evidencias, ...c.links.filter((l) => !existentes.has(l.valor)).map((l) => ({ id: uid(), tipo: l.tipo, valor: l.valor }))],
+    });
+    const vazios = [!c.acontecendo && "acontecendo", !c.esperado && "esperado", !c.analisado && "analisado"].filter(Boolean);
+    toast(vazios.length ? `Campos preenchidos. Confira: não achei "${vazios.join('", "')}" no texto.` : "Campos preenchidos. Revise antes de enviar.");
+  };
 
   // Chamado enviado pela extensão ("Preparar para N2"): preenche o que estiver vazio.
   useEffect(() => {
@@ -129,6 +144,15 @@ export function N2Validation() {
         <div className="hub-grid" style={{ gridTemplateColumns: "minmax(0, 1.35fr) minmax(0, 1fr)" }}>
           <div className="card stack">
             {aviso && <div className="notice accent"><LuCircleCheck /><div>{aviso}</div></div>}
+            <div>
+              <label className="label" htmlFor="n2-livre">Texto livre (o app separa nos campos abaixo)</label>
+              <textarea id="n2-livre" className="textarea" style={{ minHeight: 90 }} value={livre} onChange={(e) => setLivre(e.target.value)}
+                placeholder={"Escreva do seu jeito. Ex.: Seller 4521: notas da Shopee não integram desde ontem. Deveriam integrar em até 1 h. Verifiquei no Kibana o pedido 2000012345678 e a API retornou erro 400.\nOu use rótulos: Problema: … / Esperado: … / Análise: …"} />
+              <div className="row" style={{ marginTop: 6 }}>
+                <button className="btn primary sm" disabled={!livre.trim()} onClick={separar}><LuWandSparkles /> Separar nos campos</button>
+                <span className="muted small">Sem IA: separa pelas palavras (deveria, verifiquei…) ou pelos rótulos.</span>
+              </div>
+            </div>
             <div className="grid-2">
               <div><label className="label" htmlFor="n2-ch">Número do chamado</label><input id="n2-ch" className="input" value={r.chamado} onChange={(e) => set({ chamado: e.target.value })} /></div>
               <div><label className="label" htmlFor="n2-sel">ID do seller</label><input id="n2-sel" className="input" value={r.seller} onChange={(e) => set({ seller: e.target.value })} placeholder="ID Plugg" /></div>

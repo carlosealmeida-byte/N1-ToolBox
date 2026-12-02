@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { LuBookOpen, LuCircleAlert, LuCopy, LuExternalLink, LuLightbulb, LuLoader, LuRefreshCw, LuSearch, LuSend, LuShieldCheck } from "react-icons/lu";
+import { LuBookOpen, LuCircleAlert, LuClipboardList, LuCopy, LuExternalLink, LuLightbulb, LuLoader, LuRefreshCw, LuSearch, LuSend, LuShieldCheck } from "react-icons/lu";
 import { searchKb, type KbArticle } from "../../../../../packages/core/knowledge";
 import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
 import { uid, useCollection, useSetting } from "../../data/storage";
 import { HELP_CENTER } from "../../data/help-center";
 import {
-  buscarCasosSalesforce, buscarJira, casoCapturado, detalheJira, EVENTO_CASO, extensaoDisponivel, termosDoChamado,
+  buscarCasosSalesforce, buscarJira, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, extensaoDisponivel, termosDoChamado,
   type BuscaCasos, type CasoParecido, type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
 } from "../../data/extension";
 import type { RouteId } from "../../app/routes";
@@ -41,6 +41,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const [jira, setJira] = useState<{ carregando: boolean; erro?: string; issues?: JiraIssueResumo[]; urlBusca?: string }>({ carregando: false });
   const [aberta, setAberta] = useState<JiraIssueDetalhe | null>(null);
   const [carregandoIssue, setCarregandoIssue] = useState<string | null>(null);
+  const [vinculadas, setVinculadas] = useState<{ carregando: boolean; issues: JiraIssueDetalhe[]; erro?: string }>({ carregando: false, issues: [] });
   const [sf, setSf] = useState<{ carregando: boolean; erro?: string; r?: BuscaCasos; termos?: string }>({ carregando: false });
   const copy = useCopy();
   const toast = useToast();
@@ -95,12 +96,39 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
 
   // Sugestão (sem IA): o caso PLUGG.TO mais parecido + bug do Jira já corrigido + artigo da base mais relevante.
   const sugestao = useMemo(() => {
-    const melhor = casosSf.find((x) => x.p >= 1 && solucaoDoCaso(x.c).trim());
+    const melhor = casosSf.find((x) => x.p >= 2 && solucaoDoCaso(x.c).trim());
+    const vinc = vinculadas.issues[0];
     const bug = jira.issues?.find((i) => i.versoes.length || /resolv|fechad|conclu|done|closed/i.test(`${i.status} ${i.resolucao}`));
-    const artigo = hitsKb[0]?.score === maxScore ? hitsKb[0] : undefined;
-    if (!melhor && !bug && !artigo) return null;
-    return { melhor: melhor?.c, bug, artigo };
-  }, [casosSf, jira.issues, hitsKb, maxScore]);
+    // Documentação só entra se cobrir boa parte dos termos do chamado (evita trazer o artigo errado).
+    const artigo = hitsKb.find((h) => h.cobertura >= 0.6);
+    if (!vinc && !melhor && !bug && !artigo) return null;
+    return { vinc, melhor: melhor?.c, bug: vinc ? undefined : bug, artigo };
+  }, [casosSf, jira.issues, hitsKb, vinculadas.issues]);
+
+  // Issue do Jira já vinculada ao chamado no Salesforce: é a pista mais forte, vem primeiro.
+  useEffect(() => {
+    const chaves = caso ? chavesJiraDoCaso(caso) : [];
+    if (!ext || !chaves.length) { setVinculadas({ carregando: false, issues: [] }); return; }
+    setVinculadas({ carregando: true, issues: [] });
+    Promise.allSettled(chaves.map((k) => detalheJira(k))).then((rs) => {
+      const issues = rs.flatMap((x) => (x.status === "fulfilled" ? [x.value] : []));
+      const falha = rs.find((x): x is PromiseRejectedResult => x.status === "rejected");
+      setVinculadas({ carregando: false, issues, erro: falha ? `${chaves.join(", ")}: ${(falha.reason as Error).message}` : undefined });
+    });
+  }, [caso, ext]);
+
+  const copiarDiagnostico = async () => {
+    const linhas = [`N1 Toolbox · diagnóstico · ${new Date().toLocaleString("pt-BR")}`, `Salesforce configurado: ${sfBase}`,
+      `Extensão detectada: ${ext ? "sim" : "não"}`, `Termos: ${busca.split(" ").length}`,
+      `Jira: ${jira.erro ?? (jira.issues ? `${jira.issues.length} issues` : jira.carregando ? "carregando" : "-")}`,
+      `Jira vinculadas: ${caso ? chavesJiraDoCaso(caso).join(", ") || "nenhuma no chamado" : "-"} ${vinculadas.erro ?? ""}`,
+      `Salesforce: ${sf.erro ?? (sf.r ? `${sf.r.encontrados ?? "?"} na busca, ${sf.r.lidos} lidos, ${sf.r.casos.length} PLUGG.TO` : sf.carregando ? "carregando" : "-")}`];
+    try {
+      const d = await diagnosticoExtensao();
+      linhas.push(`Extensão ${d.versao} · ${d.navegador}`, `Permissões: ${d.hosts.join(", ")}`, "Registro da extensão:", ...d.log);
+    } catch (e) { linhas.push(`Extensão não respondeu ao diagnóstico: ${(e as Error).message}`); }
+    copy(linhas.join("\n"), "Diagnóstico copiado. Cole aqui na conversa.");
+  };
 
   const pesquisar = () => {
     const t = termos.trim() || termosDoChamado(texto);
@@ -146,7 +174,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
             {ext && !caso && <Notice>No Salesforce, abra o caso, clique no ícone N1 da barra do navegador e escolha <strong>Analisar no N1 Toolbox</strong>. Ou cole o texto abaixo.</Notice>}
             {caso && (
               <div className="small" style={{ display: "grid", gap: 4 }}>
-                <div><strong style={{ fontSize: 15 }}>{caso.numero ? `Chamado ${caso.numero}` : caso.id}</strong> {caso.status && <span className="badge" style={{ marginLeft: 6 }}>{caso.status}</span>}</div>
+                <div><strong style={{ fontSize: 15 }}>{caso.numero ? `Chamado ${caso.numero}` : caso.id}</strong> {caso.status && <span className={`badge ${corStatus(caso.status)}`} style={{ marginLeft: 6 }}>{caso.status}</span>}</div>
                 {caso.conta && <div className="muted">{caso.conta}</div>}
                 {caso.unidadeNegocio && <div className="muted small">Unidade de Negócio: {caso.unidadeNegocio}</div>}
                 <div className="muted">{Object.keys(caso.campos).length} campos e {caso.comentarios.length} comentários lidos da tela · {caso.capturadoEm ? new Date(caso.capturadoEm).toLocaleTimeString("pt-BR") : ""}</div>
@@ -183,6 +211,8 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
             <Fonte ok={!!ext && !jira.erro} label="Jira (jira.linx.com.br · PLUGG)" detalhe={ext ? (jira.erro ? jira.erro : "Pela sua sessão no navegador, via extensão.") : "Requer a extensão."} />
             <Fonte ok={!!ext && !sf.erro} label="Salesforce · casos PLUGG.TO" detalhe={ext ? (sf.erro ? sf.erro : "Automático, pela sua sessão no navegador (janela minimizada).") : "Requer a extensão."} />
             <Fonte ok={false} label="Sugestão de solução por IA" detalhe="Desativada até autorização da empresa." />
+            <div className="row"><button className="btn ghost sm" onClick={copiarDiagnostico}><LuClipboardList /> Copiar diagnóstico</button>
+              <span className="muted small">Se Salesforce ou Jira falharem, copie e mande para o suporte do N1 Toolbox.</span></div>
           </div>
         </div>
 
@@ -195,6 +225,15 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                 <div className="card stack" style={{ gap: 8, borderColor: "var(--accent)" }}>
                   <div className="row"><h2><LuLightbulb /> Sugestão</h2><span className="badge amber">Confirmar antes de usar</span></div>
                   <p className="muted small">Montada a partir dos casos e bugs parecidos, sem IA. Confira se é o mesmo problema antes de responder o cliente.</p>
+                  {sugestao.vinc && (
+                    <div className="small stack" style={{ gap: 4 }}>
+                      <strong>Issue vinculada no chamado: <a href={sugestao.vinc.url} target="_blank" rel="noreferrer" style={{ color: "var(--accent)" }}>{sugestao.vinc.key}</a> {sugestao.vinc.titulo}</strong>
+                      <div className="row"><span className={`badge ${corStatus(sugestao.vinc.status)}`}>{sugestao.vinc.status}</span>
+                        {sugestao.vinc.versoes.length > 0 && <span className="badge green">Corrigido em {sugestao.vinc.versoes.join(", ")}</span>}
+                        {sugestao.vinc.resolucao && <span className="muted">{sugestao.vinc.resolucao}</span>}</div>
+                      {sugestao.vinc.comentarios.length > 0 && <div className="output" style={{ whiteSpace: "pre-wrap", wordBreak: "normal" }}><span className="muted">Último comentário · {sugestao.vinc.comentarios.at(-1)!.autor}</span>{"\n"}{sugestao.vinc.comentarios.at(-1)!.texto.slice(0, 1200)}</div>}
+                    </div>
+                  )}
                   {sugestao.melhor && (
                     <div className="small stack" style={{ gap: 4 }}>
                       <strong>Como foi resolvido no chamado {sugestao.melhor.numero || sugestao.melhor.id}{sugestao.melhor.status && ` (${sugestao.melhor.status})`}</strong>
@@ -222,7 +261,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                   {ext && <button className="btn ghost sm" disabled={sf.carregando} onClick={() => buscarSf(busca)}><LuRefreshCw /> Buscar de novo</button>}
                 </div>
                 {!ext && <p className="muted small">Instale a extensão para buscar casos parecidos com a sua sessão do Salesforce.</p>}
-                {sf.carregando && <p className="muted small"><LuLoader className="spin" /> Buscando no Salesforce… uma janela minimizada do navegador abre e fecha sozinha (pode levar até 1 minuto).</p>}
+                {sf.carregando && <p className="muted small"><LuLoader className="spin" /> Buscando no Salesforce… uma janela minimizada do navegador abre e fecha sozinha (até cerca de 1 minuto e meio).</p>}
                 {sf.erro && <Notice tone="amber">{sf.erro}</Notice>}
                 {sf.r && casosSf.length === 0 && (
                   <p className="muted small">Nenhum caso PLUGG.TO parecido{sf.r.lidos ? ` (${sf.r.lidos} lidos, ${sf.r.outrasUnidades} de outras unidades ignorados)` : sf.r.encontrados === 0 ? " — a busca do Salesforce não retornou casos" : ""}. Ajuste os termos e pesquise de novo.</p>
@@ -232,7 +271,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                     <summary className="list-item" style={{ padding: 8, cursor: "pointer" }}>
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <h4><span className="mono" style={{ color: "var(--accent)" }}>{c.numero || c.id}</span> {c.assunto}</h4>
-                        <div className="row small" style={{ marginTop: 4 }}>{c.status && <span className={`badge${FECHADO.test(c.status) ? " green" : ""}`}>{c.status}</span>}</div>
+                        <div className="row small" style={{ marginTop: 4 }}>{c.status && <span className={`badge ${corStatus(c.status)}`}>{c.status}</span>}</div>
                       </div>
                     </summary>
                     <div className="stack small" style={{ gap: 8, padding: "4px 8px 0" }}>
@@ -252,6 +291,17 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                   {jira.urlBusca && <a className="btn ghost sm" href={jira.urlBusca} target="_blank" rel="noreferrer"><LuExternalLink /> Ver no Jira</a>}
                 </div>
                 {!ext && <p className="muted small">Instale a extensão para pesquisar no Jira com a sua sessão.</p>}
+                {vinculadas.carregando && <p className="muted small"><LuLoader className="spin" /> Abrindo a issue vinculada no chamado…</p>}
+                {vinculadas.erro && <Notice tone="amber">Issue vinculada {vinculadas.erro}</Notice>}
+                {vinculadas.issues.map((v) => (
+                  <a key={v.key} className="list-item" href={v.url} target="_blank" rel="noreferrer" style={{ textDecoration: "none", color: "inherit", padding: 8, borderColor: "var(--accent)" }}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <h4><span className="mono" style={{ color: "var(--accent)" }}>{v.key}</span> {v.titulo}</h4>
+                      <div className="row small" style={{ marginTop: 4 }}><span className="tag">Vinculada no chamado</span><span className={`badge ${corStatus(v.status)}`}>{v.status}</span>
+                        {v.versoes.length > 0 && <span className="badge green">Corrigido em {v.versoes.join(", ")}</span>}</div>
+                    </div>
+                  </a>
+                ))}
                 {jira.carregando && <p className="muted small"><LuLoader className="spin" /> Pesquisando no Jira…</p>}
                 {jira.erro && <Notice tone="amber">{jira.erro}</Notice>}
                 {jira.issues?.length === 0 && <p className="muted small">Nenhuma issue encontrada com esses termos.</p>}
@@ -261,7 +311,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <h4><span className="mono" style={{ color: "var(--accent)" }}>{i.key}</span> {i.titulo}</h4>
                         <div className="row small" style={{ marginTop: 4 }}>
-                          <span className="badge">{i.status}</span><span className="muted">{i.tipo}{i.prioridade && ` · ${i.prioridade}`}</span>
+                          <span className={`badge ${corStatus(i.status)}`}>{i.status}</span><span className="muted">{i.tipo}{i.prioridade && ` · ${i.prioridade}`}</span>
                           {i.versoes.length > 0 && <span className="badge green">Corrigido em {i.versoes.join(", ")}</span>}
                           {i.resolucao && <span className="muted">· {i.resolucao}</span>}
                         </div>
