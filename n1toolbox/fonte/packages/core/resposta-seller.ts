@@ -114,6 +114,16 @@ export function erroDoAssunto(assunto: string, canal?: string): string {
   return `o erro ${m[1].toLowerCase()} ${palavras.join(" ")}`.replace(/\s+/g, " ").trim();
 }
 
+// Contatos que são setores ou caixas de e-mail, não pessoas ("Olá, Sac" soa estranho).
+const NAO_PESSOA = /^(sac|suporte|atendimento|financeiro|comercial|contato|loja|equipe|time|marketplaces?|e-?commerce|ti|adm|admin|administrativo|fiscal|log[ií]stica|vendas|compras|estoque|cadastro|operac\w*|faturamento|expedi\w*|n[aã]o|no|noreply|info|geral)$/i;
+
+/** Primeiro nome do contato, em formato de nome ("VINICIUS" → "Vinicius"); vazio se for um setor. */
+export function primeiroNome(contato: string): string {
+  const p = contato.trim().split(/[\s@._-]+/)[0] ?? "";
+  if (p.length < 2 || NAO_PESSOA.test(p) || /\d/.test(p)) return "";
+  return p[0].toUpperCase() + p.slice(1).toLowerCase();
+}
+
 const FECHADO = /resolv|fechad|conclu|done|closed|corrigid/i;
 const ANDAMENTO = /andamento|progress|desenvolv|analis|review|teste|test|fazer|to do|aberto|open|backlog|triag/i;
 
@@ -122,7 +132,7 @@ export function respostaAoSeller(e: EntradaResposta): Resposta {
   const fontes: string[] = [];
   const pendencias = pendenciasDoChamado(e.texto, e.assunto, e.canal);
   const ids = identificadoresDoChamado(e.texto);
-  const nome = (e.contato ?? "").trim().split(/\s+/)[0] ?? "";
+  const nome = primeiroNome(e.contato ?? "");
   const partes: string[] = [];
 
   partes.push(tom === "formal" ? `Olá${nome ? `, ${nome}` : ""}, tudo bem?` : `Oi${nome ? `, ${nome}` : ""}! Tudo bem?`);

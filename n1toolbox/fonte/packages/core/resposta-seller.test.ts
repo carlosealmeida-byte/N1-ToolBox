@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { erroDoAssunto, identificadoresDoChamado, listaCurta, miolo, pendenciasDoChamado, respostaAoSeller } from "./resposta-seller";
+import { erroDoAssunto, identificadoresDoChamado, primeiroNome, listaCurta, miolo, pendenciasDoChamado, respostaAoSeller } from "./resposta-seller";
 
 describe("resposta ao seller", () => {
   test("pede pedido e print quando faltam", () => {
@@ -88,5 +88,20 @@ describe("resposta ao seller · assunto", () => {
     expect(erroDoAssunto("Erro de duplicidade TikTok", "TikTok Shop")).toBe("o erro de duplicidade");
     expect(erroDoAssunto("Erro ao enviar produtos para tiktokshop", "TikTok Shop")).toBe("o erro ao enviar produtos");
     expect(erroDoAssunto("Pedidos parados", "Shopee")).toBe("");
+  });
+});
+
+describe("resposta ao seller · nome do contato", () => {
+  test("setor não vira nome", () => {
+    expect(primeiroNome("SAC")).toBe("");
+    expect(primeiroNome("Suporte Loja")).toBe("");
+    expect(primeiroNome("VINICIUS SOUZA")).toBe("Vinicius");
+    expect(respostaAoSeller({ texto: "x", contato: "Sac" }).texto.startsWith("Olá, tudo bem?")).toBe(true);
+  });
+  test("chamado com lista de SKUs do tipo DEMI064237 não pede SKU", () => {
+    const t = "Vendas excedentes – Divergência de estoque | TikTok Shop x ERP\nForam realizadas 278 vendas acima do estoque.\nExemplos de SKUs afetados: DEMI064237, DEMI064905 e DEMI061100.";
+    const r = respostaAoSeller({ texto: t, assunto: "Estoque", canal: "TikTok Shop" });
+    expect(r.identificadores.skus).toEqual(["DEMI064237", "DEMI064905", "DEMI061100"]);
+    expect(r.pendencias).not.toContain("o SKU de um produto afetado");
   });
 });

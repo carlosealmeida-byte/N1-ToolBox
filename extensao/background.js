@@ -28,22 +28,31 @@ async function jira(path) {
 }
 async function jiraBruto(path) {
   const inicio = Date.now();
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 15000);
   let r;
-  try {
-    r = await fetch(JIRA + path, { credentials: "include", headers: { Accept: "application/json" }, signal: ctrl.signal });
-  } catch (e) {
-    throw new Error(e.name === "AbortError"
-      ? "O Jira (jira.linx.com.br) não respondeu em 15 s. Confira a VPN e se o Jira abre no navegador."
-      : "Sem conexão com o Jira (jira.linx.com.br). Confira a internet/VPN.");
-  } finally {
-    clearTimeout(t);
+  // 429 = o Jira limitou as consultas (muitas seguidas). Espera o que ele pedir (Retry-After) e repete até 2 vezes.
+  for (let tentativa = 0; ; tentativa++) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      r = await fetch(JIRA + path, { credentials: "include", headers: { Accept: "application/json" }, signal: ctrl.signal });
+    } catch (e) {
+      throw new Error(e.name === "AbortError"
+        ? "O Jira (jira.linx.com.br) não respondeu em 15 s. Confira se o Jira abre no navegador."
+        : "Sem conexão com o Jira (jira.linx.com.br). Confira a internet.");
+    } finally {
+      clearTimeout(t);
+    }
+    if (r.status !== 429 || tentativa >= 2) break;
+    const pedido = Number(r.headers.get("retry-after"));
+    const espera = Math.min(Number.isFinite(pedido) && pedido > 0 ? pedido * 1000 : 3000 * (tentativa + 1), 10000);
+    registrar("jira 429: esperando", `${espera}ms`);
+    await esperar(espera);
   }
   registrar("jira", path.split("?")[0], "->", r.status, r.redirected ? `redirecionado p/ ${new URL(r.url).pathname}` : "",
     (r.headers.get("content-type") || "").split(";")[0], `${Date.now() - inicio}ms`);
   if (r.status === 401 || r.status === 403 || (r.redirected && !/\/rest\//.test(r.url)))
     throw new Error("Não foi possível acessar o Jira. Entre no jira.linx.com.br neste navegador e tente de novo.");
+  if (r.status === 429) throw new Error("O Jira respondeu 429: limitou as consultas por excesso de buscas seguidas. Espere um minuto e tente de novo.");
   if (!r.ok) throw new Error(`O Jira respondeu ${r.status}.`);
   const tipo = r.headers.get("content-type") || "";
   if (!tipo.includes("json")) throw new Error("O Jira pediu login. Entre no jira.linx.com.br neste navegador e tente de novo.");
@@ -266,6 +275,76 @@ acoes.sfIdCaso = async function ({ base, numero, assunto }) {
   return { id, url: `${raiz.origin}/lightning/r/Case/${id}/view` };
 };
 
+// Leitura do caso pela página clássica do Salesforce (HTML pronto no servidor): não abre janela e não depende
+// do Lightning desenhar o feed, que numa janela minimizada fica vazio. Só leitura, com a sessão do navegador.
+const decodificar = (h) => String(h || "")
+  .replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|tr)>/gi, "\n").replace(/<[^>]+>/g, "")
+  .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+  .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
+  .replace(/&amp;/g, "&").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+
+/** Pares rótulo → valor das páginas de detalhe clássicas (td.labelCol + td.dataCol). */
+function camposClassicos(html) {
+  const out = {};
+  const re = /<td[^>]*class="[^"]*labelCol[^"]*"[^>]*>([\s\S]*?)<\/td>\s*<td[^>]*class="[^"]*data2?Col[^"]*"[^>]*>([\s\S]*?)<\/td>/gi;
+  for (const m of html.matchAll(re)) {
+    const k = decodificar(m[1]).replace(/\s+/g, " ").trim();
+    if (k && !(k in out)) out[k] = decodificar(m[2]);
+  }
+  return out;
+}
+
+async function paginaClassica(url) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const r = await fetch(url, { credentials: "include", signal: ctrl.signal, cache: "no-store" });
+    const html = await r.text();
+    const verificacao = r.redirected && /identity\/verification|\/login|secur\/frontdoor/i.test(r.url);
+    return { ok: r.ok && !verificacao, html, verificacao, status: r.status };
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function lerCasoClassico(raiz, idCaso) {
+  const classico = raiz.hostname.replace(/\.lightning\.force\.com$/, ".my.salesforce.com");
+  if (!/\.my\.salesforce\.com$/.test(classico)) return null;
+  const caso = await paginaClassica(`https://${classico}/${idCaso}?isdtp=p1`);
+  const ids = [...new Set([...caso.html.matchAll(/\/(02s[a-zA-Z0-9]{12}(?:[a-zA-Z0-9]{3})?)\b/g)].map((m) => m[1]))];
+  registrar("sf caso clássico:", caso.status, caso.verificacao ? "pediu verificação" : "", `${ids.length} e-mails`, `${Math.round(caso.html.length / 1024)}KB`);
+  if (!caso.ok || !ids.length) return null;
+  const campos = camposClassicos(caso.html);
+  const achar = (re) => Object.entries(campos).find(([k]) => re.test(k))?.[1] || "";
+  const feed = [];
+  for (const id of ids.slice(0, 10)) {
+    const p = await paginaClassica(`https://${classico}/${id}?isdtp=p1`).catch(() => null);
+    if (!p?.ok) continue;
+    const f = camposClassicos(p.html);
+    const pegar = (re) => Object.entries(f).find(([k]) => re.test(k))?.[1] || "";
+    const corpo = pegar(/corpo do texto|corpo de texto|text body/i) || pegar(/corpo.*html|html body/i);
+    if (!corpo) continue;
+    feed.push({
+      autor: pegar(/nome do remetente|from name/i) || pegar(/endere[cç]o do remetente|from address|^de$/i),
+      data: pegar(/data da mensagem|message date/i),
+      corpo: corpo.slice(0, 20000),
+      entrada: /marcad|checked|true|sim/i.test(pegar(/^entrada$|incoming/i)),
+    });
+  }
+  registrar("sf caso clássico: lidos", feed.length, "e-mails com texto de", Math.min(ids.length, 10));
+  if (!feed.length) return null;
+  // Mais recentes primeiro, como no feed do Lightning.
+  const quando = (d) => { const m = String(d).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/); return m ? Date.UTC(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0)) : 0; };
+  feed.sort((a, b) => quando(b.data) - quando(a.data));
+  return {
+    id: idCaso, numero: achar(/n[uú]mero do caso|case number/i), status: achar(/^status$/i), assunto: achar(/^assunto$|^subject$/i),
+    responsavel: achar(/propriet[aá]rio do caso|case owner/i).replace(/\s*\[alterar\]|\s*\[change\]/i, "").trim(),
+    solucao: Object.entries(campos).filter(([k]) => CAMPOS_SOLUCAO.test(k)).map(([k, v]) => `${k}: ${v}`),
+    feed: feed.map(({ autor, data, corpo }) => ({ autor, data, corpo })), feedBlocos: ids.length,
+    comentarios: feed.slice(0, 20).map((x) => [x.autor, x.data].filter(Boolean).join(" · ") + "\n" + x.corpo),
+  };
+}
+
 acoes.sfCaso = async function ({ base, id, numero, assunto }) {
   let raiz;
   try { raiz = new URL(base); } catch { throw new Error("Endereço do Salesforce inválido (Configurações > Integrações)."); }
@@ -274,6 +353,12 @@ acoes.sfCaso = async function ({ base, id, numero, assunto }) {
   const num = String(numero || "").replace(/\D/g, "");
   const inicio = Date.now();
   const idCaso = temId ? id : await idPelaBusca(raiz, num, assunto);
+  // 1º: página clássica (sem janela). Se não der (verificação, sem e-mails), abre o caso numa janela minimizada.
+  const classico = await lerCasoClassico(raiz, idCaso).catch((e) => { registrar("sf caso clássico: falhou", e.message); return null; });
+  if (classico) {
+    registrar("sf caso: lido pela página clássica", classico.feed.length, "e-mails", `${Date.now() - inicio}ms`);
+    return { ...classico, url: `${raiz.origin}/lightning/r/Case/${idCaso}/view`, feed: classico.feed.slice(0, 20) };
+  }
   const janela = await chrome.windows.create({ url: `${raiz.origin}/lightning/r/Case/${idCaso}/view`, state: "minimized", focused: false });
   const tabId = janela.tabs[0].id;
   try {
@@ -405,6 +490,9 @@ acoes.sfRelatorio = async function ({ base, relatorio }) {
     registrar("sf relatório:", resumo, `${Math.round(texto.length / 1024)}KB`, `${Date.now() - inicio}ms`);
     if (r.ok && !/html/.test(tipo) && !/^\s*</.test(texto)) return { csv: texto, bytes: texto.length };
   }
+  if (tentativas.some((x) => /identity\/verification|verifi(que|car) sua identidade/i.test(x)))
+    throw new Error("O Salesforce pediu para verificar sua identidade (código do autenticador) antes de exportar o relatório. É uma regra de segurança do Salesforce para a exportação, a mesma que aparece ao clicar em Exportar no navegador. " +
+      `Abra o relatório no navegador, clique em Exportar, confirme o código e depois clique em Atualizar base aqui. Enquanto isso, a Análise usa a base baixada antes.`);
   throw new Error(`O Salesforce não entregou o CSV do relatório (${tentativas.join(" | ")}). Abra o Salesforce neste navegador (logado) e confira se você pode exportar esse relatório.`);
 };
 

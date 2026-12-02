@@ -83,13 +83,14 @@ def verificar(servidor, base_casos, versao_app, forcar=False, tem_token=jira_dir
                               ultima=em, permissoes="Somente leitura: buscar e abrir issues, com as permissões do seu usuário."))
         else:
             itens.append(item("jira", "Jira (jira.linx.com.br · PLUGG)", "erro", "O Jira recusou ou não respondeu ao teste do token.", erro=r["erro"], erro_em=em,
-                              permissoes="Somente leitura.", orientacao="Confira a VPN. Se o token venceu, gere outro no Jira (Perfil > Tokens de acesso pessoal) e salve em Configurações > Jira."))
+                              permissoes="Somente leitura.", orientacao="Se o token venceu, gere outro no Jira (Perfil > Tokens de acesso pessoal) e salve em Configurações > Jira."))
     elif not st["conectada"]:
         itens.append(item("jira", "Jira (jira.linx.com.br · PLUGG)", "inativo", "Sem token pessoal e sem a extensão conectada.", erro=erro, erro_em=erro_em or None,
                           orientacao="Conecte a extensão (pela sua sessão no navegador) ou salve um token pessoal em Configurações > Jira."))
     elif erro:
         itens.append(item("jira", "Jira (jira.linx.com.br · PLUGG)", "erro", "A última busca pela extensão falhou.", ultima=sucesso or None, erro=erro, erro_em=erro_em,
-                          permissoes="Somente leitura, pela sua sessão no navegador.", orientacao="Abra o jira.linx.com.br no navegador (logado, com VPN) e tente de novo."))
+                          permissoes="Somente leitura, pela sua sessão no navegador.", orientacao=("O Jira limitou as consultas por excesso de buscas seguidas (429). Espere um minuto e tente de novo; o app já espera e repete sozinho."
+                                      if "429" in (erro or "") else "Abra o jira.linx.com.br no navegador (logado) e tente de novo.")))
     else:
         itens.append(item("jira", "Jira (jira.linx.com.br · PLUGG)", "ok" if sucesso else "inativo",
                           "Última busca pela extensão deu certo." if sucesso else "Pela sua sessão no navegador. Ainda não usado desde que o app abriu.",
