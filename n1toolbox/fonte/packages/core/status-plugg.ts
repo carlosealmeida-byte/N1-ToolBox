@@ -121,3 +121,32 @@ export function textoParaAtendimento(e: EventoStatus): string {
   ];
   return partes.filter(Boolean).join("\n");
 }
+
+/* ---------- status para um canal (usado nas Investigações) ---------- */
+
+const semAcento = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\(.*?\)/g, "").trim();
+
+/** O nome do serviço/afetado na página bate com o canal escolhido no app? (ex.: "Americanas (B2W)" ↔ "Americanas") */
+export function mesmoCanal(nomeNaPagina: string, canal: string): boolean {
+  const a = semAcento(nomeNaPagina), b = semAcento(canal);
+  return !!a && !!b && (a === b || a.startsWith(`${b} `) || b.startsWith(`${a} `) || a.includes(b) || b.includes(a));
+}
+
+export interface StatusDoCanal {
+  atual: boolean; consultadoEm: string | null;
+  servicos: Servico[];          // serviços do canal ou da própria Plugg.to que não estão operando
+  incidentes: EventoStatus[];   // incidentes em andamento do canal ou gerais (sem serviço afetado)
+}
+
+/**
+ * O que a página de status diz agora sobre o canal do chamado. Só repete o que a página publica;
+ * um incidente aberto não prova que o chamado é causado por ele.
+ */
+export function statusDoCanal(consulta: EstadoConsulta | null, canal: string): StatusDoCanal {
+  const d = consulta?.dados;
+  if (!d) return { atual: false, consultadoEm: null, servicos: [], incidentes: [] };
+  const daPlugg = (s: Servico) => /plugg/i.test(s.nome);
+  const servicos = d.servicos.filter((s) => s.status !== "UP" && (daPlugg(s) || (!!canal && mesmoCanal(s.nome, canal))));
+  const incidentes = incidentesEmAndamento(d).filter((e) => !e.afetados.length || (!!canal && e.afetados.some((a) => mesmoCanal(a, canal))));
+  return { atual: !!consulta?.atual, consultadoEm: consulta?.sucessoEm ?? null, servicos, incidentes };
+}

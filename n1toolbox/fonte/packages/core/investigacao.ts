@@ -8,7 +8,7 @@
 
 export type Situacao = "aberta" | "encaminhada" | "concluida";
 export type ClasseEvidencia = "direta" | "relacionada" | "hipotese" | "teste" | "resultado";
-export type TipoEvidencia = "log" | "api" | "payload" | "salesforce" | "jira" | "print" | "pedido" | "sku" | "horario" | "teste" | "outro";
+export type TipoEvidencia = "log" | "api" | "payload" | "salesforce" | "jira" | "print" | "pedido" | "sku" | "horario" | "teste" | "status" | "outro";
 
 export interface Evidencia {
   id: string; tipo: TipoEvidencia; classe: ClasseEvidencia; titulo: string; origem: string; link: string;
@@ -37,7 +37,7 @@ export const CLASSES: Record<ClasseEvidencia, { nome: string; explica: string }>
 
 export const TIPOS: Record<TipoEvidencia, string> = {
   log: "Log", api: "Retorno de API", payload: "Payload", salesforce: "Chamado do Salesforce", jira: "Issue do Jira", print: "Print",
-  pedido: "Pedido", sku: "SKU / anúncio", horario: "Horário do ocorrido", teste: "Teste realizado", outro: "Outra",
+  pedido: "Pedido", sku: "SKU / anúncio", horario: "Horário do ocorrido", teste: "Teste realizado", status: "Status da Plugg.to", outro: "Outra",
 };
 
 /** Tipos cujo conteúdo é técnico (vai em bloco de código no relatório). */
@@ -53,6 +53,16 @@ export function novaInvestigacao(id: string, agora = new Date()): Investigacao {
 
 export function novaEvidencia(id: string, agora = new Date()): Evidencia {
   return { id, tipo: "log", classe: "direta", titulo: "", origem: "", link: "", conteudo: "", em: agora.toISOString(), imagem: "" };
+}
+
+/**
+ * Incidente ou serviço da página de status como evidência: sempre "Informação relacionada" (um incidente
+ * aberto ajuda a entender, mas não prova sozinho a causa do chamado), com a origem e o horário da consulta.
+ */
+export function evidenciaDoStatus(id: string, item: { titulo: string; estado: string; link: string; detalhe: string }, consultadoEm: string | null, agora = new Date()): Evidencia {
+  const quando = consultadoEm ? new Date(consultadoEm).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  return { ...novaEvidencia(id, agora), tipo: "status", classe: "relacionada", titulo: item.titulo, link: item.link,
+    origem: `status.plugg.to${quando ? ` (consultado em ${quando})` : ""}`, conteudo: [item.estado, item.detalhe].filter(Boolean).join(": ") };
 }
 
 const temConteudo = (e: Evidencia) => !!(e.titulo.trim() || e.conteudo.trim() || e.link.trim() || e.imagem);
