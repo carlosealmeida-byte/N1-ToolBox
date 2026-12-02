@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { LuActivity, LuCircleAlert, LuCircleCheck, LuCircleDashed, LuCircleX, LuLoader, LuRefreshCw } from "react-icons/lu";
 import { BASE_MOTOR } from "../../data/synchub";
+import { useBaseConhecimento, type EstadoBase } from "../../data/base-conhecimento";
 
 /**
  * Central de Saúde das integrações: estado real de cada conexão, vindo do motor (/api/saude) e de
@@ -14,25 +15,26 @@ interface Item {
 
 const LIMITE_LOCAL = 5 * 1024 * 1024; // o armazenamento da janela (localStorage) costuma ter ~5 MB
 
-function armazenamentoLocal(): Item {
+function armazenamentoLocal(base: Pick<EstadoBase, "onde" | "aviso"> & { artigos: number }): Item {
   let bytes = 0;
-  let artigos = 0;
   try {
     for (let i = 0; i < window.localStorage.length; i++) {
       const k = window.localStorage.key(i) ?? "";
       if (!k.startsWith("n1toolbox:")) continue;
       const v = window.localStorage.getItem(k) ?? "";
       bytes += (k.length + v.length) * 2; // UTF-16
-      if (k === "n1toolbox:kb.articles") artigos = (JSON.parse(v) as unknown[]).length;
     }
   } catch { /* leitura bloqueada: segue com o que tiver */ }
   const uso = bytes / LIMITE_LOCAL;
   const mb = (bytes / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+  const ondeBase = base.onde === "motor" ? "guardados pelo motor (kb.json)" : base.onde === "local" ? "nesta janela (motor indisponível)" : "carregando";
+  const estado: Estado = base.onde === "local" || uso > 0.85 ? (uso > 0.85 ? "erro" : "atencao") : uso > 0.6 ? "atencao" : "ok";
   return {
-    chave: "local", nome: "Base de Conhecimento e dados locais", estado: uso > 0.85 ? "erro" : uso > 0.6 ? "atencao" : "ok",
-    resumo: `${artigos} artigos · ${mb} MB usados de cerca de 5 MB (${Math.round(uso * 100)}%).`, ultimaComunicacao: new Date().toISOString(),
-    erroRecente: "", erroEm: null, permissoes: "Fica só neste computador. Nada vai para o repositório nem para fora.",
-    orientacao: uso > 0.6 ? "Perto do limite, novas importações podem não ser salvas. Remova documentos que não usa mais na Base de Conhecimento." : "",
+    chave: "local", nome: "Base de Conhecimento e dados locais", estado,
+    resumo: `${base.artigos} artigos ${ondeBase} · preferências da janela: ${mb} MB de cerca de 5 MB (${Math.round(uso * 100)}%).`, ultimaComunicacao: new Date().toISOString(),
+    erroRecente: base.aviso, erroEm: null, permissoes: "Fica só neste computador. Nada vai para o repositório nem para fora.",
+    orientacao: base.onde === "local" ? "Feche e abra o N1 Toolbox pelo atalho: com o motor de volta, a base é enviada para ele sozinha."
+      : uso > 0.6 ? "O armazenamento da janela está perto do limite. Feche e abra o app para liberar espaço." : "",
   };
 }
 
@@ -43,7 +45,9 @@ const ROTULO: Record<Estado, { texto: string; tom: string }> = {
 const quando = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
 
 export function SaudeIntegracoes() {
-  const [itens, setItens] = useState<Item[] | null>(null);
+  const [itensVerificados, setItens] = useState<Item[] | null>(null);
+  const base = useBaseConhecimento();
+  const itens = itensVerificados && [...itensVerificados, armazenamentoLocal({ artigos: base.items.length, onde: base.onde, aviso: base.aviso })];
   const [verificadoEm, setVerificadoEm] = useState("");
   const [carregando, setCarregando] = useState(false);
 
@@ -71,7 +75,7 @@ export function SaudeIntegracoes() {
       setVerificadoEm(new Date().toISOString());
     }
     const [motor, ...resto] = doMotor;
-    setItens([...(motor ? [motor] : []), ponte, ...resto, armazenamentoLocal()]);
+    setItens([...(motor ? [motor] : []), ponte, ...resto]);
     setCarregando(false);
   }, []);
 
