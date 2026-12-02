@@ -609,3 +609,15 @@ button.dg-bar:hover { background: var(--surface-2); }
 .dg-dia-casos { margin-bottom: 16px; animation: rise 0.5s var(--ease) both; }
 .dg-casos-rolagem { max-height: 420px; overflow: auto; margin-top: 12px; padding-right: 6px; }
 @media (prefers-reduced-motion: reduce) { .dg-dia, .dg-dia-casos { animation: none; } }
+
+/* Prévia do Status da Plugg.to (exemplo fixo) */
+.pv-status { display: flex; align-items: center; gap: 8px; padding: 5px 9px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font-family: var(--font); font-size: 12px; color: var(--text); white-space: nowrap; }
+.pv-status span { margin-left: auto; color: var(--success); }
+.pv-status i { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 18%, transparent); }
+.pv-status i.warn { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 18%, transparent); animation: pv-pulso 1.6s ease-in-out infinite; }
+.pv-status:has(i.warn) span { color: var(--warn); }
+.mod:hover @keyframes pv-pulso { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .pv-status i.warn { animation: none; } }
+.mod:hover .pv-status:nth-child(2) { transform: translateX(4px); }
+.mod:hover .pv-status:nth-child(3) { transform: translateX(8px); }
+.pv-status { transition: transform 0.5s var(--ease); }
