@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuBookOpen, LuCircleAlert, LuClipboardList, LuCopy, LuExternalLink, LuLightbulb, LuLoader, LuMessageSquareText, LuRefreshCw, LuSearch, LuSend, LuShieldCheck } from "react-icons/lu";
+import { LuBookOpen, LuCircleAlert, LuClipboardList, LuCopy, LuExternalLink, LuFolderSearch, LuLightbulb, LuLoader, LuMessageSquareText, LuRefreshCw, LuSearch, LuSend, LuShieldCheck } from "react-icons/lu";
 import { searchKb, type KbArticle } from "../../../../../packages/core/knowledge";
 import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
 import { uid, useCollection, useSetting } from "../../data/storage";
@@ -8,6 +8,9 @@ import { buscarCasosBase, idDoRelatorio } from "../../../../../packages/core/cas
 import { solucaoDoFeed } from "../../../../../packages/core/solucao-feed";
 import { afinidadeTema, temaDoChamado } from "../../../../../packages/core/tema-chamado";
 import { respostaAoSeller, type Tom } from "../../../../../packages/core/resposta-seller";
+import { investigacaoDaAnalise } from "../../../../../packages/core/investigacao-da-analise";
+import { listarInvestigacoes, salvarInvestigacao } from "../../data/investigacoes";
+import { ABRIR } from "../investigations/Investigacoes";
 import {
   atualizarBaseCasos, buscarCasosSalesforce, idCasoSalesforce, inserirEmailSalesforce, lerCasoSalesforce, buscarJira, carregarBaseCasos, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, urlBuscaSalesforce, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
   type BaseCasos, type BuscaCasos, type CasoParecido, type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
@@ -221,6 +224,26 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
     toast("Resposta copiada. Revise antes de enviar.");
   };
 
+  // "Abrir investigação": leva o chamado e as pistas da análise (com a origem de cada uma) para Investigações.
+  // Se já existe uma investigação do mesmo chamado, completa essa em vez de criar outra.
+  const [abrindoInv, setAbrindoInv] = useState(false);
+  const abrirInvestigacao = async () => {
+    setAbrindoInv(true);
+    try {
+      const existente = caso?.numero ? (await listarInvestigacoes()).find((i) => i.chamado === caso.numero) ?? null : null;
+      const inv = await salvarInvestigacao(investigacaoDaAnalise({
+        numero: caso?.numero ?? "", url: caso?.url ?? "", conta: caso?.conta ?? "", assunto, descricao,
+        tema: tema.assuntos[0]?.nome, canal: tema.canais[0]?.nome, vinculadas: vinculadas.issues, bug: sugestao?.bug,
+        casoParecido: sugestao?.melhor ? { numero: sugestao.melhor.numero, assunto: sugestao.melhor.assunto, url: sugestao.melhor.url, solucao: solucaoRef, responsavel: lida.responsavel || sugestao.melhor.responsavel } : undefined,
+        artigo: sugestao?.artigo ? { titulo: sugestao.artigo.article.title, url: sugestao.artigo.article.url } : undefined,
+        resposta: resposta ? textoResposta() : "", pendencias: resposta?.pendencias ?? [],
+      }, uid, existente));
+      try { window.sessionStorage.setItem(ABRIR, inv.id); } catch { /* sem sessionStorage */ }
+      toast(existente ? "Pistas adicionadas à investigação do chamado" : "Investigação criada com as pistas da análise");
+      go("investigations");
+    } catch (e) { toast(`Não consegui abrir a investigação: ${(e as Error).message}`); } finally { setAbrindoInv(false); }
+  };
+
   // Casos da base sem ID: "Abrir no Salesforce" pede à extensão o ID (pela busca) e vira link para o caso.
   const [links, setLinks] = useState<Record<string, { carregando?: boolean; url?: string; erro?: string }>>({});
   const localizar = (c: CasoParecido) => {
@@ -302,7 +325,10 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
 
   return (
     <>
-      <PageHeader title="Análise de Chamados" subtitle="Encontre casos e bugs semelhantes a partir do chamado aberto no Salesforce." />
+      <PageHeader title="Análise de Chamados" subtitle="Encontre casos e bugs semelhantes a partir do chamado aberto no Salesforce."
+        actions={texto.trim() ? <button className="btn sm" disabled={abrindoInv} onClick={() => void abrirInvestigacao()}
+          title="Cria uma investigação com o chamado e as pistas encontradas (caso parecido, Jira, artigo), cada uma com a origem.">
+          {abrindoInv ? <LuLoader className="spin" /> : <LuFolderSearch />} Abrir investigação</button> : undefined} />
       <div className="hub-grid" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.25fr)" }}>
         <div className="stack">
           <div className="card stack">
