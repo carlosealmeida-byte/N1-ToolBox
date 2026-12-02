@@ -101,6 +101,10 @@ export interface BuscaCasos { casos: CasoParecido[]; lidos: number; outrasUnidad
 export const buscarCasosSalesforce = (termos: string, base: string, ignorar?: string) =>
   pedir<BuscaCasos>("sfBuscar", { termos, base, ignorar, max: 5 }, 110_000);
 
+/** Abre um caso parecido (minimizado) e lê campos de solução e o feed (e-mails/comentários). Só leitura. */
+export const lerCasoSalesforce = (base: string, id: string, numero: string) =>
+  pedir<{ id: string; numero: string; url: string; assunto: string; status: string; solucao: string[]; comentarios: string[] }>("sfCaso", { base, id, numero }, 80_000);
+
 /** Registro da extensão (etapas, tempos e erros, sem conteúdo de chamados) para o analista copiar. */
 export const diagnosticoExtensao = () =>
   pedir<{ versao: string; navegador: string; hosts: string[]; log: string[] }>("diagnostico", {}, 10_000);

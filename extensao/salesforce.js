@@ -41,10 +41,19 @@ function campos() {
   return mapa;
 }
 
+// Feed do caso (e-mails, posts, comentários): cada item inteiro, sem botões e sem as linhas de
+// "campo alterado" (ex.: "Status Resolvido para Fechado"), que não dizem como o caso foi resolvido.
+const BOTOES = /^(curtir|comentar|compartilhar|responder|responder a todos|encaminhar|mais a[cç][oõ]es|mostrar mais|ver mais|escrever um coment[aá]rio.*|like|comment|share|reply|reply all|forward|show more)$/i;
+const ALTERACAO = /^(.{0,60}\b(alterou|changed|mudou)\b.{0,120}|.{0,40}(status|propriet[aá]rio|owner|prioridade|fila).{0,60}\bpara\b.{0,60})$/i;
 function comentarios() {
-  const textos = deepAll(document, ".cuf-feedBodyText, .feeditemtext, .forceChatterFeedItemBody, .cuf-feedItem .cuf-body, article.cuf-feedElement .slds-rich-text-editor__output")
-    .map((el) => limpar(el.innerText || el.textContent)).filter((t) => t.length > 2);
-  return [...new Set(textos)].slice(0, 40).map((t) => t.slice(0, 3000));
+  const itens = deepAll(document, "article.cuf-feedElement, .cuf-feedItem, li.slds-feed__item, .forceChatterFeedItem, .forceChatterEmailMessage, .cuf-feedBodyText, .feeditemtext, .forceChatterFeedItemBody, .slds-rich-text-editor__output, .emailMessageBody")
+    .map((el) => limpar((el.innerText || el.textContent || "").split("\n").map((l) => l.trim()).filter((l) => l && !BOTOES.test(l)).join("\n")))
+    .filter((t) => t.length > 2 && !(t.length < 200 && ALTERACAO.test(t.replace(/\n/g, " "))));
+  // Itens aninhados aparecem mais de uma vez: fica só o texto mais completo.
+  const unicos = [];
+  for (const t of [...itens].sort((a, b) => b.length - a.length)) if (!unicos.some((u) => u.includes(t))) unicos.push(t);
+  const ordem = (t) => itens.indexOf(t);
+  return unicos.sort((a, b) => ordem(a) - ordem(b)).slice(0, 30).map((t) => t.slice(0, 4000));
 }
 
 function pegar(mapa, nomes) {

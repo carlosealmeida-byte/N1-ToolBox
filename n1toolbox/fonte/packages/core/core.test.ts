@@ -294,3 +294,9 @@ describe("recorrências", () => {
     expect(p.contasSemana[0]).toEqual({ nome: "Loja A", n: 4 });
   });
 });
+
+import { lerRelatorioLinhas as lerLinhasRel } from "./casos-base";
+test("relatório sem coluna de ID: pega o ID do caso de qualquer célula", () => {
+  const r = lerLinhasRel([["Assunto", "Link", "Status"], ["Erro X", "500AB00000Cdefg", "Fechado"]]);
+  expect(r.casos[0].id).toBe("500AB00000Cdefg");
+});

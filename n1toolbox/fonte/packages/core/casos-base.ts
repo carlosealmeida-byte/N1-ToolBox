@@ -12,8 +12,8 @@ export interface CasoBase {
 }
 
 const COLUNAS: Record<Exclude<keyof CasoBase, "solucao">, RegExp> = {
-  id: /^(id do caso|case id|id)$/,
-  numero: /n[uú]mero do caso|case number|^n[uú]mero$|^caso$/,
+  id: /^(id do caso|case id|id|id do registro|record id)$/,
+  numero: /n[uú]mero do caso|case number|^n[uú]mero$|^caso$|^n[º°o]\.? ?(do )?caso/,
   assunto: /^assunto|^subject/,
   descricao: /descri[cç][aã]o|description/,
   status: /^status/,
@@ -60,8 +60,10 @@ export function lerRelatorioLinhas(linhas: string[][], unidadeEsperada = "PLUGG.
     const chave = numero || `${assunto}|${pegar(r, "abertura")}`;
     if (vistos.has(chave)) continue;
     vistos.add(chave);
+    // Sem a coluna de ID: usa qualquer célula com cara de ID de caso (começa com 500), para o link abrir o caso.
+    const id = pegar(r, "id") || (r.find((c) => /^500[a-zA-Z0-9]{12}([a-zA-Z0-9]{3})?$/.test(c.trim())) ?? "").trim();
     casos.push({
-      id: pegar(r, "id"), numero, assunto, descricao: pegar(r, "descricao").slice(0, 4000), status: pegar(r, "status"), unidade,
+      id, numero, assunto, descricao: pegar(r, "descricao").slice(0, 4000), status: pegar(r, "status"), unidade,
       conta: pegar(r, "conta"), abertura: pegar(r, "abertura"), fechamento: pegar(r, "fechamento"),
       solucao: solucoes.map((i) => [headers[i].trim(), (r[i] ?? "").trim()] as const).filter(([, v]) => v).map(([k, v]) => `${k}: ${v.slice(0, 3000)}`),
     });
