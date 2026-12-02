@@ -37,6 +37,29 @@ def ja_aberto():
         return False
 
 
+def trazer_para_frente():
+    """Traz a janela do app para a frente sem travar nada.
+
+    Não usa os métodos da janela do pywebview: eles esperam a thread da interface responder e, chamados
+    pela ponte (outra thread), deixavam o app "Não está respondendo". As chamadas do Windows abaixo são
+    assíncronas: só pedem ao sistema para mostrar a janela e voltam na hora.
+    """
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        hwnd = user32.FindWindowW(None, TITULO)
+        if not hwnd:
+            return
+        if user32.IsIconic(hwnd):
+            user32.ShowWindowAsync(hwnd, 9)  # SW_RESTORE
+        if not user32.SetForegroundWindow(hwnd):
+            user32.FlashWindow(hwnd, True)  # o Windows pode recusar o foco: pisca na barra de tarefas
+    except Exception:
+        pass
+
+
 def main():
     if ja_aberto():
         return
@@ -53,15 +76,6 @@ def main():
     threading.Thread(target=servidor.serve_forever, daemon=True).start()
 
     janela = webview.create_window(TITULO, f"http://{HOST}:{PORTA}/", width=1320, height=880, min_size=(980, 640))
-
-    def trazer_para_frente():
-        try:
-            janela.restore()
-            janela.show()
-            janela.on_top = True
-            janela.on_top = False
-        except Exception:
-            pass
 
     servidor.canal.ao_abrir = trazer_para_frente
     try:

@@ -78,6 +78,16 @@ class TestCanalSemExtensao(unittest.TestCase):
         self.assertLess(time.monotonic() - t, 1)
 
 
+class TestJanelaNaoTrava(unittest.TestCase):
+    def test_abrir_nao_espera_a_janela(self):
+        """Clicar na extensão não pode esperar a janela (antes isso deixava o app "Não está respondendo")."""
+        c = canal_extensao.CanalExtensao()
+        c.ao_abrir = lambda: time.sleep(5)
+        t = time.monotonic()
+        c.abrir("analysis")
+        self.assertLess(time.monotonic() - t, 0.5)
+
+
 class TestVersaoApp(unittest.TestCase):
     def test_compara_versoes(self):
         self.assertTrue(precisa_atualizar("2026.12.7", "v2026.12.10"))

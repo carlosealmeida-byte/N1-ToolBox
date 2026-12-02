@@ -1,7 +1,6 @@
 // Popup da extensão. Não abre abas nem janelas: manda o pedido para o aplicativo N1 Toolbox,
 // que vem para a frente já na tela certa.
 const $ = (id) => document.getElementById(id);
-const UNIDADE_ESPERADA = "PLUGG.TO";
 const FECHADO = "O N1 Toolbox está fechado. Abra pelo atalho “N1 Toolbox” (menu Iniciar ou Área de Trabalho) e tente de novo.";
 
 const pedir = (acao, payload) =>
@@ -33,8 +32,6 @@ pedir("status").then((r) => {
 $("abrir").onclick = () => abrir("");
 document.querySelectorAll("[data-rota]").forEach((b) => (b.onclick = () => abrir(b.dataset.rota)));
 
-const normal = (s) => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, "").toUpperCase();
-
 function mostrarCaso(c) {
   const box = $("chamado");
   box.className = "caso";
@@ -46,13 +43,13 @@ function mostrarCaso(c) {
   info.textContent = [c.assunto, c.status].filter(Boolean).join(" · ") || "Campos não visíveis na tela — abra a aba Detalhes do caso.";
   box.appendChild(info);
 
-  const un = document.createElement("span");
-  const daPlugg = normal(c.unidadeNegocio) === normal(UNIDADE_ESPERADA);
-  if (!c.unidadeNegocio) { un.className = "unidade warn"; un.textContent = "Unidade de Negócio não visível na tela"; }
-  else if (daPlugg) { un.className = "unidade ok"; un.textContent = `Unidade de Negócio: ${c.unidadeNegocio}`; }
-  else { un.className = "unidade bad"; un.textContent = `Unidade de Negócio: ${c.unidadeNegocio} (não é ${UNIDADE_ESPERADA})`; }
-  box.appendChild(document.createElement("br"));
-  box.appendChild(un);
+  if (c.unidadeNegocio) {
+    const un = document.createElement("small");
+    un.className = "muted";
+    un.textContent = ` Unidade de Negócio: ${c.unidadeNegocio}`;
+    box.appendChild(document.createElement("br"));
+    box.appendChild(un);
+  }
 
   $("chamado-acoes").hidden = false;
   const enviar = async (rota) => {
@@ -61,8 +58,6 @@ function mostrarCaso(c) {
     if (r && r.ok) window.close();
     else avisar(r && r.erro && !/fetch|Failed/i.test(r.erro) ? r.erro : FECHADO);
   };
-  $("enviar-analise").disabled = Boolean(c.unidadeNegocio) && !daPlugg;
-  $("enviar-analise").title = $("enviar-analise").disabled ? `Só chamados da Unidade de Negócio ${UNIDADE_ESPERADA} são analisados.` : "";
   $("enviar-analise").onclick = () => enviar("analysis");
   $("enviar-n2").onclick = () => enviar("n2");
   $("copiar-num").onclick = () => copiar(c.numero || c.id, $("copiar-num"));

@@ -5,7 +5,7 @@ import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
 import { uid, useCollection, useSetting } from "../../data/storage";
 import { HELP_CENTER } from "../../data/help-center";
 import {
-  buscarJira, casoCapturado, detalheJira, EVENTO_CASO, extensaoDisponivel, termosDoChamado, UNIDADE_ESPERADA, unidadeDoCaso, urlBuscaSalesforce,
+  buscarJira, casoCapturado, detalheJira, EVENTO_CASO, extensaoDisponivel, termosDoChamado, urlBuscaSalesforce,
   type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
 } from "../../data/extension";
 import type { RouteId } from "../../app/routes";
@@ -29,8 +29,8 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const copy = useCopy();
   const toast = useToast();
 
-  // Chamado enviado pela extensão ("Analisar no N1 Toolbox"). Só chamados da Unidade de Negócio PLUGG.TO
-  // são pesquisados; os de outra unidade aparecem com o aviso e nada é buscado.
+  // Chamado enviado pela extensão ("Analisar no N1 Toolbox"). O filtro PLUGG.TO vale para os chamados do
+  // Salesforce usados como base de comparação, não para o chamado que está sendo analisado.
   useEffect(() => {
     const carregar = async () => {
       setExt(await extensaoDisponivel());
@@ -39,7 +39,6 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
       setCaso(c);
       setTexto([c.assunto, c.descricao].filter(Boolean).join("\n\n"));
       setJira({ carregando: false }); setAberta(null);
-      if (unidadeDoCaso(c) === "outra") { setTermos(""); setBusca(""); return; }
       const tt = termosDoChamado(`${c.assunto}\n${c.assunto}\n${c.descricao}`);
       setTermos(tt); setBusca(tt);
     };
@@ -47,8 +46,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
     window.addEventListener(EVENTO_CASO, carregar);
     return () => window.removeEventListener(EVENTO_CASO, carregar);
   }, []);
-  const unidade = caso ? unidadeDoCaso(caso) : null;
-  const bloqueado = unidade === "outra";
+
 
   const hitsKb = useMemo(() => (busca ? searchKb([...kb.items, ...HELP], busca, 12) : []), [kb.items, busca]);
   const maxScore = hitsKb[0]?.score ?? 1;
@@ -61,7 +59,6 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   }, [busca, ext]);
 
   const pesquisar = () => {
-    if (bloqueado) return;
     const t = termos.trim() || termosDoChamado(texto);
     setTermos(t); setBusca(t);
   };
@@ -107,9 +104,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
               <div className="small" style={{ display: "grid", gap: 4 }}>
                 <div><strong style={{ fontSize: 15 }}>{caso.numero ? `Chamado ${caso.numero}` : caso.id}</strong> {caso.status && <span className="badge" style={{ marginLeft: 6 }}>{caso.status}</span>}</div>
                 {caso.conta && <div className="muted">{caso.conta}</div>}
-                {unidade === "ok" && <div className="small" style={{ color: "var(--success)" }}>Unidade de Negócio: {caso.unidadeNegocio}</div>}
-                {unidade === "desconhecida" && <div className="small" style={{ color: "var(--warn)" }}>Unidade de Negócio não visível na tela do Salesforce. Confira se o chamado é da {UNIDADE_ESPERADA}.</div>}
-                {unidade === "outra" && <div className="small" style={{ color: "var(--danger)" }}>Unidade de Negócio: {caso.unidadeNegocio}. Só chamados da {UNIDADE_ESPERADA} são analisados.</div>}
+                {caso.unidadeNegocio && <div className="muted small">Unidade de Negócio: {caso.unidadeNegocio}</div>}
                 <div className="muted">{Object.keys(caso.campos).length} campos e {caso.comentarios.length} comentários lidos da tela · {caso.capturadoEm ? new Date(caso.capturadoEm).toLocaleTimeString("pt-BR") : ""}</div>
               </div>
             )}
@@ -129,7 +124,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
               <label className="label" htmlFor="an-q">Termos de busca</label>
               <div className="input-wrap">
                 <input id="an-q" className="input" value={termos} onChange={(e) => setTermos(e.target.value)} onKeyDown={(e) => e.key === "Enter" && pesquisar()} placeholder="Gerados do chamado — ajuste se quiser" />
-                <button className="btn primary" disabled={bloqueado || (!texto.trim() && !termos.trim())} onClick={pesquisar}><LuSearch /> Pesquisar</button>
+                <button className="btn primary" disabled={!texto.trim() && !termos.trim()} onClick={pesquisar}><LuSearch /> Pesquisar</button>
               </div>
             </div>
             <div className="row">
