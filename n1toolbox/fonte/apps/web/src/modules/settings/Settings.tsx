@@ -153,7 +153,7 @@ export function Settings({ theme }: { theme: Theme }) {
             <input id="sf-base" className="input mono" value={sfBase} onChange={(e) => setSfBase(e.target.value.trim())} />
           </div>
           <div className="status-list" style={{ marginTop: 8 }}>
-            <Status ok={syncHub} offLabel="Não encontrado" label="SyncHub — motor de integração de pedidos" detail={syncHub ? "Ponte local ativa em 127.0.0.1:47615." : "Abra o N1 Toolbox pelo atalho “N1 Toolbox” (Abrir N1 Toolbox.bat, na pasta do SyncHub)."} />
+            <Status ok={syncHub} offLabel="Não encontrado" label="SyncHub — motor de integração de pedidos" detail={syncHub ? "Ponte local ativa em 127.0.0.1:47615." : "Abra o N1 Toolbox pelo atalho “N1 Toolbox” (menu Iniciar ou Área de Trabalho)."} />
             <Status ok={ext === "checking" ? null : ext === "found"} offLabel="Requer extensão" label="Jira — pela sua sessão no navegador" detail="Pesquisa de issues e comentários em pluggto.atlassian.net com o seu login, via extensão." />
             <Status ok={ext === "checking" ? null : ext === "found"} offLabel="Requer extensão" label="Salesforce — chamado aberto" detail="A extensão lê o caso que está na tela (campos e comentários visíveis) quando você pede." />
             <Status ok={false} label="Salesforce e Jira — APIs oficiais" detail="Para buscas em volume (casos semelhantes direto no programa). Requer liberação do administrador." />
