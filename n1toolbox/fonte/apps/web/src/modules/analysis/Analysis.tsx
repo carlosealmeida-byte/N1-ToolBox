@@ -39,7 +39,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const [texto, setTexto] = useState("");
   const [termos, setTermos] = useState("");
   const [busca, setBusca] = useState("");
-  const [jira, setJira] = useState<{ carregando: boolean; erro?: string; issues?: JiraIssueResumo[]; urlBusca?: string }>({ carregando: false });
+  const [jira, setJira] = useState<{ carregando: boolean; erro?: string; issues?: JiraIssueResumo[]; urlBusca?: string; tema?: string[] }>({ carregando: false });
   const [aberta, setAberta] = useState<JiraIssueDetalhe | null>(null);
   const [carregandoIssue, setCarregandoIssue] = useState<string | null>(null);
   const [tokenJira, setTokenJira] = useState(false);
@@ -74,8 +74,9 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   useEffect(() => {
     if (!busca || !jiraOk) return;
     setJira({ carregando: true }); setAberta(null);
-    buscarJira(busca).then((r) => setJira({ carregando: false, issues: r.issues, urlBusca: r.urlBusca }))
+    buscarJira(busca, texto, caso?.assunto ?? "").then((r) => setJira({ carregando: false, issues: r.issues, urlBusca: r.urlBusca, tema: r.tema }))
       .catch((e) => setJira({ carregando: false, erro: (e as Error).message }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busca, jiraOk]);
 
   // Casos parecidos no Salesforce: automático. A extensão abre a busca numa janela minimizada, lê os
@@ -358,6 +359,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                     </div>
                   </a>
                 ))}
+                {jira.tema && jira.tema.length > 0 && !jira.carregando && <p className="muted small">Tema do chamado: {jira.tema.join(" · ")}. Só aparecem issues desse tema.</p>}
                 {jira.carregando && <p className="muted small"><LuLoader className="spin" /> Pesquisando no Jira…</p>}
                 {jira.erro && <Notice tone="amber">{jira.erro}</Notice>}
                 {jira.issues?.length === 0 && <p className="muted small">Nenhuma issue encontrada com esses termos.</p>}

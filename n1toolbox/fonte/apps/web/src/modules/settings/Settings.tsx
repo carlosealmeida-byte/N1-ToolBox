@@ -30,23 +30,33 @@ function BaseCasosSalesforce({ sfBase }: { sfBase: string }) {
   const [info, setInfo] = useState<{ total: number; atualizadoEm: string | null } | null>(null);
   const [msg, setMsg] = useState<{ tom: "ok" | "erro"; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [etapa, setEtapa] = useState("");
+  const [inicio, setInicio] = useState(0);
+  const [agora, setAgora] = useState(0);
+  useEffect(() => {
+    if (!ocupado) return;
+    const t = setInterval(() => setAgora(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [ocupado]);
+  const comecar = () => { const t0 = Date.now(); setOcupado(true); setMsg(null); setInicio(t0); setAgora(t0); setEtapa(""); return t0; };
+  const segundos = Math.max(0, Math.round((agora - inicio) / 1000));
   const id = idDoRelatorio(link);
   useEffect(() => { void carregarBaseCasos().then((b) => setInfo({ total: b.casos.length, atualizadoEm: b.atualizadoEm })); }, []);
   const importar = async (arquivo: File) => {
-    setOcupado(true); setMsg(null);
+    comecar();
     try {
-      const r = await importarArquivoBaseCasos(arquivo);
+      const r = await importarArquivoBaseCasos(arquivo, setEtapa);
       setInfo({ total: r.total, atualizadoEm: new Date().toISOString() });
       setMsg({ tom: "ok", texto: `${r.total} casos PLUGG.TO importados do arquivo${r.outrasUnidades ? ` (${r.outrasUnidades} de outras unidades ignorados)` : ""}. Colunas lidas: ${r.colunas.join(", ")}.` });
     } catch (e) { setMsg({ tom: "erro", texto: (e as Error).message }); }
     setOcupado(false);
   };
   const atualizar = async () => {
-    setOcupado(true); setMsg(null);
+    const t0 = comecar();
     try {
-      const r = await atualizarBaseCasos(sfBase, id);
+      const r = await atualizarBaseCasos(sfBase, id, setEtapa);
       setInfo({ total: r.total, atualizadoEm: new Date().toISOString() });
-      setMsg({ tom: "ok", texto: `${r.total} casos PLUGG.TO na base${r.outrasUnidades ? ` (${r.outrasUnidades} de outras unidades ignorados)` : ""}. Colunas lidas: ${r.colunas.join(", ")}.` });
+      setMsg({ tom: "ok", texto: `Base atualizada em ${Math.max(1, Math.round((Date.now() - t0) / 1000))} s: ${r.total} casos PLUGG.TO${r.outrasUnidades ? ` (${r.outrasUnidades} de outras unidades ignorados)` : ""}. Colunas lidas: ${r.colunas.join(", ")}.` });
     } catch (e) { setMsg({ tom: "erro", texto: (e as Error).message }); }
     setOcupado(false);
   };
@@ -82,6 +92,7 @@ function BaseCasosSalesforce({ sfBase }: { sfBase: string }) {
             <li>Salve, abra o relatório e cole o link aqui.</li>
           </ol>
         </details>
+        {ocupado && <div className="row" style={{ marginTop: 8, gap: 8 }}><LuLoader className="spin" /><span className="small">{etapa || "Começando…"} <span className="muted">· {segundos} s</span></span></div>}
         {msg && <div style={{ marginTop: 8 }}><Notice tone={msg.tom === "ok" ? undefined : "amber"}>{msg.texto}</Notice></div>}
       </div>
     </div>
