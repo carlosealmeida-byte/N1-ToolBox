@@ -102,3 +102,13 @@ class TestJiraDireto(unittest.TestCase):
         jira_direto.buscar("notas shopee")
         jira_direto.buscar("notas shopee")
         self.assertEqual(FalsoJira.chamadas, 2)  # estrita + ampla, uma vez só
+
+    def test_limite_zero_e_bloqueio_da_empresa(self):
+        from urllib.error import HTTPError
+        import email.message
+        h = email.message.Message(); h["X-RateLimit-Limit"] = "0"; h["Retry-After"] = "9223372036854775807"
+        erro = HTTPError("http://x", 429, "Too Many", h, None)
+        with mock.patch.object(jira_direto, "urlopen", side_effect=erro):
+            with self.assertRaises(RuntimeError) as e:
+                jira_direto.testar("TokenQualquer1234567890abcdefgh")
+        self.assertIn("bloqueia", str(e.exception))
