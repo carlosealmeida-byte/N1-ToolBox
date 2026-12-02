@@ -616,7 +616,7 @@ button.dg-bar:hover { background: var(--surface-2); }
 .pv-status i { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 18%, transparent); }
 .pv-status i.warn { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 18%, transparent); animation: pv-pulso 1.6s ease-in-out infinite; }
 .pv-status:has(i.warn) span { color: var(--warn); }
-.mod:hover @keyframes pv-pulso { 50% { opacity: 0.45; } }
+@keyframes pv-pulso { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .pv-status i.warn { animation: none; } }
 .mod:hover .pv-status:nth-child(2) { transform: translateX(4px); }
 .mod:hover .pv-status:nth-child(3) { transform: translateX(8px); }
