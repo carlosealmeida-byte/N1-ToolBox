@@ -6,7 +6,7 @@ import { uid, useCollection, useSetting } from "../../data/storage";
 import { HELP_CENTER } from "../../data/help-center";
 import { buscarCasosBase, idDoRelatorio } from "../../../../../packages/core/casos-base";
 import {
-  atualizarBaseCasos, buscarCasosSalesforce, lerCasoSalesforce, buscarJira, carregarBaseCasos, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, urlBuscaSalesforce, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
+  atualizarBaseCasos, buscarCasosSalesforce, idCasoSalesforce, lerCasoSalesforce, buscarJira, carregarBaseCasos, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, urlBuscaSalesforce, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
   type BaseCasos, type BuscaCasos, type CasoParecido, type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
 } from "../../data/extension";
 import type { RouteId } from "../../app/routes";
@@ -127,14 +127,17 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const sugestao = useMemo(() => {
     // Caso parecido de referência: o mais parecido já fechado (é onde a solução está registrada).
     const melhor = casosSf.find((x) => x.p >= 2 && FECHADO.test(x.c.status) && solucaoDoCaso(x.c).trim())
-      ?? casosSf.find((x) => x.p >= 2 && FECHADO.test(x.c.status)) ?? casosSf.find((x) => x.p >= 2 && solucaoDoCaso(x.c).trim());
+      ?? casosSf.find((x) => x.p >= 2 && FECHADO.test(x.c.status)) ?? casosSf.find((x) => x.p >= 2 && solucaoDoCaso(x.c).trim())
+      ?? casosSf.find((x) => x.p >= 2); // relatório sem coluna de status: o mais parecido (a extensão lê o caso)
     const vinc = vinculadas.issues[0];
-    const bug = jira.issues?.find((i) => i.versoes.length || /resolv|fechad|conclu|done|closed/i.test(`${i.status} ${i.resolucao}`));
+    // Bug do Jira só entra se o título tiver pelo menos 2 termos do chamado (evita sugerir bug de outro assunto).
+    const bug = jira.issues?.find((i) => (i.versoes.length || /resolv|fechad|conclu|done|closed/i.test(`${i.status} ${i.resolucao}`))
+      && termosLista.filter((t) => normal(i.titulo).includes(t)).length >= 2);
     // Documentação só entra se cobrir boa parte dos termos do chamado (evita trazer o artigo errado).
     const artigo = hitsKb.find((h) => h.cobertura >= 0.6);
     if (!vinc && !melhor && !bug && !artigo) return null;
     return { vinc, melhor: melhor?.c, bug: vinc ? undefined : bug, artigo };
-  }, [casosSf, jira.issues, hitsKb, vinculadas.issues]);
+  }, [casosSf, jira.issues, hitsKb, vinculadas.issues, termosLista]);
 
   // A solução do caso parecido costuma estar no feed (e-mail de resposta), não no relatório: a extensão abre
   // o caso numa janela minimizada e lê o que está registrado nele.
@@ -144,12 +147,22 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   useEffect(() => {
     if (!ref || !ext || solucaoDoCaso(ref).trim() || lida.chave === chaveRef) return;
     setLida({ chave: chaveRef, carregando: true });
-    lerCasoSalesforce(sfBase, /^500/.test(ref.id) ? ref.id : "", ref.numero)
+    lerCasoSalesforce(sfBase, /^500/.test(ref.id) ? ref.id : "", ref.numero, ref.assunto)
       .then((c) => setLida({ chave: chaveRef, carregando: false, texto: [...c.solucao, ...c.comentarios].join("\n\n———\n\n") }))
       .catch((e) => setLida({ chave: chaveRef, carregando: false, erro: (e as Error).message }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chaveRef, ext]);
   const solucaoRef = ref ? solucaoDoCaso(ref).trim() || (lida.chave === chaveRef ? lida.texto ?? "" : "") : "";
+
+  // Casos da base sem ID: "Abrir no Salesforce" pede à extensão o ID (pela busca) e vira link para o caso.
+  const [links, setLinks] = useState<Record<string, { carregando?: boolean; url?: string; erro?: string }>>({});
+  const localizar = (c: CasoParecido) => {
+    setLinks((m) => ({ ...m, [c.id]: { carregando: true } }));
+    idCasoSalesforce(sfBase, c.numero, c.assunto)
+      .then((r) => setLinks((m) => ({ ...m, [c.id]: { url: r.url } })))
+      .catch((e) => setLinks((m) => ({ ...m, [c.id]: { erro: (e as Error).message } })));
+  };
+  const semId = temBase && casosSf.some(({ c }) => !/^500/.test(c.id) && !c.url.includes("/r/Case/"));
 
   // Issue do Jira já vinculada ao chamado no Salesforce: é a pista mais forte, vem primeiro.
   useEffect(() => {
@@ -237,7 +250,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
               <div className="small" style={{ display: "grid", gap: 4 }}>
                 <div><strong style={{ fontSize: 15 }}>{caso.numero ? `Chamado ${caso.numero}` : caso.id}</strong> {caso.status && <span className={`badge ${corStatus(caso.status)}`} style={{ marginLeft: 6 }}>{caso.status}</span>}</div>
                 {caso.conta && <div className="muted">{caso.conta}</div>}
-                {caso.unidadeNegocio && <div className="muted small">Unidade de Negócio: {caso.unidadeNegocio}</div>}
+                {caso.unidadeNegocio && <div><span className="muted">Unidade de Negócio:</span> <span className={`badge ${/plugg/i.test(caso.unidadeNegocio) ? "green" : "amber"}`}>{caso.unidadeNegocio}</span></div>}
                 <div className="muted">{Object.keys(caso.campos).length} campos e {caso.comentarios.length} comentários lidos da tela · {caso.capturadoEm ? new Date(caso.capturadoEm).toLocaleTimeString("pt-BR") : ""}</div>
               </div>
             )}
@@ -339,6 +352,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                 <p className="muted small">{temBase
                   ? `Base de casos: ${baseCasos!.casos.length} casos PLUGG.TO do relatório${baseCasos!.atualizadoEm ? `, atualizada em ${new Date(baseCasos!.atualizadoEm).toLocaleString("pt-BR")}` : ""}${atualizandoBase ? " (atualizando…)" : ""}.`
                   : "Dica: configure a Base de casos (Configurações) para comparar na hora, sem abrir a busca do Salesforce."}</p>
+                {semId && <Notice tone="amber">O relatório não tem a coluna <strong>ID do caso</strong>, então o link não abre o caso direto. Inclua <strong>ID do caso</strong> e <strong>Número do caso</strong> no relatório e clique em Atualizar base. Até lá, use "Localizar caso no Salesforce".</Notice>}
                 {!ext && <p className="muted small">Instale a extensão para buscar casos parecidos com a sua sessão do Salesforce.</p>}
                 {sf.carregando && <p className="muted small"><LuLoader className="spin" /> Buscando no Salesforce… uma janela minimizada do navegador abre e fecha sozinha (até cerca de 1 minuto e meio).</p>}
                 {sf.erro && <Notice tone="amber">{sf.erro}</Notice>}
@@ -355,7 +369,13 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                       </div>
                     </summary>
                     <div className="stack small" style={{ gap: 8, padding: "4px 8px 0" }}>
-                      <a href={c.url} target="_blank" rel="noreferrer" style={{ color: "var(--accent)" }}>Abrir no Salesforce ↗</a>
+                      {c.url.includes("/r/Case/") || links[c.id]?.url
+                        ? <a href={links[c.id]?.url ?? c.url} target="_blank" rel="noreferrer" style={{ color: "var(--accent)" }}>Abrir no Salesforce ↗</a>
+                        : ext
+                          ? <div className="row"><button className="btn ghost sm" disabled={links[c.id]?.carregando} onClick={() => localizar(c)}>
+                              {links[c.id]?.carregando ? <><LuLoader className="spin" /> Localizando o caso…</> : "Localizar caso no Salesforce"}</button>
+                              {links[c.id]?.erro && <span className="muted">{links[c.id]!.erro} <a href={c.url} target="_blank" rel="noreferrer" style={{ color: "var(--accent)" }}>Abrir a busca</a></span>}</div>
+                          : <a href={c.url} target="_blank" rel="noreferrer" style={{ color: "var(--accent)" }}>Pesquisar no Salesforce ↗</a>}
                       {c.descricao && <div style={{ whiteSpace: "pre-wrap" }}><strong>Descrição</strong>{"\n"}{c.descricao.slice(0, 1000)}</div>}
                       {c.solucao.length > 0 && <div style={{ whiteSpace: "pre-wrap" }}><strong>Solução</strong>{"\n"}{c.solucao.join("\n")}</div>}
                       {c.comentarios.length > 0 && <div><strong>Comentários</strong>
