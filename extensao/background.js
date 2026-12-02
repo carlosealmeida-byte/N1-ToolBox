@@ -229,7 +229,9 @@ acoes.sfRelatorio = async function ({ base, relatorio }) {
   const classico = raiz.hostname.replace(/\.lightning\.force\.com$/, ".my.salesforce.com");
   if (!/\.my\.salesforce\.com$/.test(classico)) throw new Error("Endereço do Salesforce inválido (Configurações > Integrações).");
   if (!/^00O[a-zA-Z0-9]{12}([a-zA-Z0-9]{3})?$/.test(relatorio || "")) throw new Error("Link do relatório inválido (Configurações > Base de casos).");
-  const urls = [`https://${classico}/${relatorio}?isdtp=p1&export=1&enc=UTF-8&xf=csv`, `https://${classico}/${relatorio}?export=1&enc=UTF-8&xf=csv`];
+  const urls = [`https://${classico}/${relatorio}?export=1&enc=UTF-8&xf=csv`, `https://${classico}/${relatorio}?isdtp=p1&export=1&enc=UTF-8&xf=csv`,
+    `https://${raiz.hostname}/${relatorio}?export=1&enc=UTF-8&xf=csv`];
+  const tentativas = [];
   for (const url of urls) {
     const inicio = Date.now();
     const ctrl = new AbortController();
@@ -245,10 +247,16 @@ acoes.sfRelatorio = async function ({ base, relatorio }) {
     }
     const tipo = (r.headers.get("content-type") || "").split(";")[0];
     const texto = await r.text();
-    registrar("sf relatório:", r.status, tipo, `${Math.round(texto.length / 1024)}KB`, r.redirected ? `redirecionado p/ ${new URL(r.url).pathname}` : "", `${Date.now() - inicio}ms`);
+    // O que voltou, sem conteúdo do relatório: status, tipo, para onde redirecionou e o título da página (se HTML).
+    const titulo = /html/.test(tipo) || /^\s*</.test(texto) ? (texto.match(/<title[^>]*>([^<]{0,80})/i)?.[1] || "").trim() : "";
+    const destino = r.redirected ? new URL(r.url).host.split(".")[1] + new URL(r.url).pathname.slice(0, 40) : "";
+    const resumo = `${new URL(url).host.includes("lightning") ? "lightning" : "my"}${url.includes("isdtp") ? "+isdtp" : ""}: ${r.status} ${tipo || "?"}` +
+      `${destino ? ` → ${destino}` : ""}${titulo ? ` "${titulo}"` : ""}`;
+    tentativas.push(resumo);
+    registrar("sf relatório:", resumo, `${Math.round(texto.length / 1024)}KB`, `${Date.now() - inicio}ms`);
     if (r.ok && !/html/.test(tipo) && !/^\s*</.test(texto)) return { csv: texto, bytes: texto.length };
   }
-  throw new Error("O Salesforce não entregou o CSV do relatório. Abra o Salesforce neste navegador (logado) e confira se você pode exportar esse relatório.");
+  throw new Error(`O Salesforce não entregou o CSV do relatório (${tentativas.join(" | ")}). Abra o Salesforce neste navegador (logado) e confira se você pode exportar esse relatório.`);
 };
 
 acoes.diagnostico = async function () {
