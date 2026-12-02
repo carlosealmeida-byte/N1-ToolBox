@@ -7,15 +7,19 @@
   --font: "Geist", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --mono: "Geist Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
 }
-@media (prefers-color-scheme: dark) {
-  :root { color-scheme: dark; --bg: #0d0e11; --surface: #14161a; --s2: #1b1d22; --b: #26292f; --bs: #383c44; --t: #eceef2; --t2: #c5c8d0; --m: #8b8f99; --ink: #15171c; --ok: #5cc98b; --warn: #e0a447; }
-}
+:root[data-tema="escuro"] { color-scheme: dark; --bg: #0d0e11; --surface: #14161a; --s2: #1b1d22; --b: #26292f; --bs: #383c44; --t: #eceef2; --t2: #c5c8d0; --m: #8b8f99; --ink: #15171c; --ok: #5cc98b; --warn: #e0a447; }
 * { box-sizing: border-box; }
 body { width: 340px; margin: 0; font: 13px/1.5 var(--font); background: var(--bg); color: var(--t); -webkit-font-smoothing: antialiased; }
 
 header { display: flex; align-items: center; gap: 10px; padding: 14px 16px; background: var(--surface); border-bottom: 1px solid var(--b); }
 .mark { width: 28px; height: 28px; display: block; border-radius: 7px; box-shadow: 0 0 0 1px var(--b); }
 header strong { font-size: 15px; font-weight: 600; letter-spacing: -.02em; }
+.tema { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border-radius: 50%; color: var(--t); flex: none; }
+.tema svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .5s cubic-bezier(.22, 1, .36, 1); }
+.tema:hover svg { transform: rotate(-20deg); }
+.tema .sol, :root[data-tema="escuro"] .tema .lua { display: none; }
+:root[data-tema="escuro"] .tema .sol { display: block; }
+body { transition: background .3s, color .3s; }
 .pill { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font: 500 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 4px 9px; border-radius: 999px; background: var(--s2); border: 1px solid var(--b); color: var(--m); }
 .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .pill.on { color: var(--ok); } .pill.on::before { animation: pulso 2.4s ease-in-out infinite; }
