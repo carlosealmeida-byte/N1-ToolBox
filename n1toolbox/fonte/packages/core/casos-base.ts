@@ -72,6 +72,30 @@ export function lerRelatorioLinhas(linhas: string[][], unidadeEsperada = "PLUGG.
   return { casos, colunas: headers.map((x) => x.trim()).filter(Boolean), outrasUnidades };
 }
 
+/**
+ * Junta casos lidos da visualização do relatório (só as 2.000 primeiras linhas) com a base que já existe:
+ * o caso que veio agora substitui o antigo de mesmo número; os outros antigos ficam.
+ */
+export function juntarCasos(antigos: CasoBase[], novos: CasoBase[]): { casos: CasoBase[]; novos: number; atualizados: number } {
+  const chave = (c: CasoBase) => c.numero || c.id || `${c.assunto}|${c.abertura}`;
+  const antes = new Map(antigos.map((c) => [chave(c), c]));
+  let novosN = 0, atualizados = 0;
+  const vistos = new Set<string>();
+  const casos: CasoBase[] = [];
+  for (const c of novos) {
+    const k = chave(c);
+    if (vistos.has(k)) continue;
+    vistos.add(k);
+    const velho = antes.get(k);
+    if (!velho) novosN++; else if (JSON.stringify(velho) !== JSON.stringify(c)) atualizados++;
+    // A visualização corta textos longos; se o antigo tinha mais texto, fica o antigo.
+    casos.push(velho ? { ...c, descricao: velho.descricao.length > c.descricao.length ? velho.descricao : c.descricao,
+      solucao: velho.solucao.join("").length > c.solucao.join("").length ? velho.solucao : c.solucao, id: c.id || velho.id } : c);
+  }
+  for (const c of antigos) if (!vistos.has(chave(c))) casos.push(c);
+  return { casos, novos: novosN, atualizados };
+}
+
 /** Casos da base mais parecidos com os termos (mesma regra de relevância da Base de Conhecimento). */
 export function buscarCasosBase(casos: CasoBase[], termos: string, ignorarNumero = "", limite = 8) {
   const lista = casos.filter((c) => !ignorarNumero || c.numero !== ignorarNumero);
