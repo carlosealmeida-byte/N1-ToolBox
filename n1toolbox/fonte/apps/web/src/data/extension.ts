@@ -48,8 +48,8 @@ async function motorJson<T>(caminho: string, corpo?: unknown, timeoutMs = 30_000
   }
 }
 
-async function pedir<T>(acao: string, payload?: unknown): Promise<T> {
-  const r = await motorJson<{ ok: boolean; data?: T; erro?: string }>("/api/extensao/pedir", { acao, payload: payload ?? {} });
+async function pedir<T>(acao: string, payload?: unknown, timeoutMs = 30_000): Promise<T> {
+  const r = await motorJson<{ ok: boolean; data?: T; erro?: string }>("/api/extensao/pedir", { acao, payload: payload ?? {} }, timeoutMs);
   if (!r.ok) throw new Error(r.erro || "Falha na extensão.");
   return r.data as T;
 }
@@ -71,6 +71,15 @@ export async function casoCapturado(): Promise<CasoSalesforce | null> {
 }
 export const buscarJira = (termos: string) => pedir<{ jql: string; urlBusca: string; issues: JiraIssueResumo[] }>("jiraSearch", { termos });
 export const detalheJira = (key: string) => pedir<JiraIssueDetalhe>("jiraIssue", { key });
+
+export interface CasoParecido {
+  id: string; numero: string; url: string; assunto: string; status: string; descricao: string;
+  solucao: string[]; comentarios: string[]; resultado: string;
+}
+export interface BuscaCasos { casos: CasoParecido[]; lidos: number; outrasUnidades: number; encontrados?: number }
+/** Casos parecidos no Salesforce (só Unidade de Negócio PLUGG.TO), lidos pela extensão com a sessão do analista. */
+export const buscarCasosSalesforce = (termos: string, base: string, ignorar?: string) =>
+  pedir<BuscaCasos>("sfBuscar", { termos, base, ignorar, max: 5 }, 160_000);
 
 /** Evento disparado na janela quando a extensão manda um chamado novo. */
 export const EVENTO_CASO = "n1:caso";

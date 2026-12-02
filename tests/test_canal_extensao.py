@@ -107,3 +107,9 @@ class TestVersaoApp(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_busca_salesforce_pode_esperar_mais_que_o_jira():
+    from synchub import canal_extensao as ce
+    assert "sfBuscar" in ce.ACOES_PARA_EXTENSAO
+    assert ce.TEMPO_POR_ACAO["sfBuscar"] > ce.TEMPO_RESPOSTA

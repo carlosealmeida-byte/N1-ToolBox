@@ -124,6 +124,21 @@ describe("base de conhecimento", () => {
     expect(arts[1].redacted).toBe(1);
     expect(searchKb(arts, "fila n2")[0].article.title).toBe("Direcionamento de Chamados");
   });
+  test("títulos que são frases (um por campo da tela) entram no artigo do tópico", () => {
+    const arts = splitDocument([
+      { text: "Filtros da tela de Pedidos", heading: 2, bold: false },
+      { text: "A tela de pedidos tem vários filtros para localizar pedidos rapidamente.", heading: 0, bold: false },
+      { text: "No campo “Data”, permite consultar pedidos dentro de um período específico.", heading: 3, bold: false },
+      { text: "Escolha o início e o fim.", heading: 0, bold: false },
+      { text: "No campo “Tipos de Pagamento”, Filtra pedidos conforme a forma de pagamento utilizada pelo comprador.", heading: 3, bold: false },
+    ], "Doc", () => "x");
+    expect(arts.map((a) => a.title)).toEqual(["Filtros da tela de Pedidos"]);
+    expect(arts[0].body).toContain("Tipos de Pagamento");
+  });
+  test("busca não traz artigo que só bate num termo genérico", () => {
+    const arts = splitDocument(paras, "Doc", () => "y");
+    expect(searchKb(arts, "estoque mercado livre anuncio pedidos sincronizacao").length).toBe(0);
+  });
   test("passos numerados ficam no mesmo artigo", () => {
     const arts = splitDocument([
       { text: "Como trocar os meios logísticos", heading: 1, bold: false },

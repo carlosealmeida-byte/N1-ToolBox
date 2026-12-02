@@ -13,7 +13,9 @@ import itertools
 import threading
 import time
 
-ACOES_PARA_EXTENSAO = {"jiraSearch", "jiraIssue"}
+ACOES_PARA_EXTENSAO = {"jiraSearch", "jiraIssue", "sfBuscar"}
+# A busca no Salesforce abre a pesquisa e alguns casos numa janela minimizada: demora mais que o Jira.
+TEMPO_POR_ACAO = {"sfBuscar": 150}
 ROTAS_PERMITIDAS = {"", "analysis", "n2", "orders", "queries", "tools", "tools/orders", "knowledge", "settings"}
 EXTENSAO_ATIVA_POR = 75  # segundos desde o último contato para considerar a extensão conectada
 ESPERA_EXTENSAO = 25  # segundos de espera longa (pedido da extensão e eventos da janela)
@@ -87,10 +89,12 @@ class CanalExtensao:
                     return {"eventos": novos, "ultimo": self._eventos[-1][0] if self._eventos else 0}
                 self._trava.wait(restante)
 
-    # ----- pedidos da janela para a extensão (Jira) -----
-    def pedir(self, acao, payload, espera=TEMPO_RESPOSTA):
+    # ----- pedidos da janela para a extensão (Jira e casos parecidos no Salesforce) -----
+    def pedir(self, acao, payload, espera=None):
         if acao not in ACOES_PARA_EXTENSAO:
             return {"ok": False, "erro": "Ação não permitida."}
+        if espera is None:
+            espera = TEMPO_POR_ACAO.get(acao, TEMPO_RESPOSTA)
         if not self.status()["conectada"]:
             return {"ok": False, "erro": "A extensão do N1 Toolbox não está conectada. Confira se ela está instalada "
                                          "e se o navegador está aberto (Configurações > Extensão)."}
