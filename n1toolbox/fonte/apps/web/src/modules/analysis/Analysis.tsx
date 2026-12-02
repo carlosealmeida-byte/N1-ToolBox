@@ -10,6 +10,7 @@ import {
   type BaseCasos, type BuscaCasos, type CasoParecido, type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
 } from "../../data/extension";
 import type { RouteId } from "../../app/routes";
+import { registrarAnalise } from "../../data/historico-analises";
 
 const HELP: KbArticle[] = HELP_CENTER.map((h, i) => ({ id: `help-${i}`, title: h.title, body: h.category, category: h.category, source: "central-ajuda", sourceName: "Central de Ajuda Plugg.to", url: h.url, status: "aprovado", updatedAt: "" }));
 
@@ -56,6 +57,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
       setExt(await extensaoDisponivel()); setTokenJira(await statusTokenJira());
       const c = await casoCapturado();
       if (!c) return;
+      registrarAnalise(c);
       setCaso(c);
       setTexto([c.assunto, c.descricao].filter(Boolean).join("\n\n"));
       setJira({ carregando: false }); setAberta(null); setSf({ carregando: false });

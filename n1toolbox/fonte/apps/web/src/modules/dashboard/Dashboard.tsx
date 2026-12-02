@@ -44,6 +44,9 @@ const PREVIEWS: Partial<Record<RouteId, ReactNode>> = {
       <div className="pv-hit">Como reenviar a <mark>nota fiscal</mark> ao canal</div>
     </>
   ),
+  diagnostics: (
+    <div className="pv-bars">{[38, 52, 30, 61, 45, 70, 48, 57, 40, 88].map((h, i) => <i key={i} style={{ height: `${h}%`, "--h": `${h}%` } as React.CSSProperties} />)}</div>
+  ),
   tools: (
     <>
       <div className="pv-row"><span className="pv-chip on">Pedidos</span><span className="pv-chip">Templates</span><span className="pv-chip">Planilhas</span></div>

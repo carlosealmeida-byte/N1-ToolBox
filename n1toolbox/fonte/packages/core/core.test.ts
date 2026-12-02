@@ -247,3 +247,50 @@ describe("tema do chamado (Jira)", () => {
     expect(r.some((x) => /Editor|Lentid|estoque/.test(x))).toBe(false);
   });
 });
+
+import { classificar, diaDoCaso, juntarCasos, painelRecorrencias, temaDoCaso, canalDoCaso, ultimosDias } from "./recorrencias";
+
+describe("recorrências", () => {
+  test("tema pelo assunto", () => {
+    expect(temaDoCaso("Pedido não integrado Shopee").id).toBe("pedido-nao-integrado");
+    expect(temaDoCaso("Pedidos não estão chegando no ERP").id).toBe("pedido-nao-integrado");
+    expect(temaDoCaso("NF-e rejeitada no Mercado Livre").id).toBe("nota-fiscal");
+    expect(temaDoCaso("Estoque divergente").id).toBe("estoque");
+    expect(temaDoCaso("Token expirado Amazon").id).toBe("conexao");
+    expect(temaDoCaso("Dúvida", "o anúncio não aparece publicado").id).toBe("anuncio");
+    expect(temaDoCaso("Olá", "bom dia").id).toBe("outros");
+  });
+  test("canal", () => {
+    expect(canalDoCaso("Pedido Mercado Livre")).toBe("Mercado Livre");
+    expect(canalDoCaso("magazine luiza")).toBe("Magalu");
+    expect(canalDoCaso("nada")).toBe("");
+  });
+  test("datas do Salesforce", () => {
+    expect(diaDoCaso("02/12/2026 10:31")).toBe("2026-12-02");
+    expect(diaDoCaso("2/1/2026")).toBe("2026-01-02");
+    expect(diaDoCaso("2026-12-02")).toBe("2026-12-02");
+    expect(diaDoCaso("")).toBe("");
+    expect(ultimosDias("2026-03-01", 3)).toEqual(["2026-02-27", "2026-02-28", "2026-03-01"]);
+  });
+  test("painel: casos de hoje por tema e pico", () => {
+    const c = (numero: string, assunto: string, abertura: string, conta = "Loja A") =>
+      ({ numero, assunto, descricao: "", status: "Novo", conta, abertura, origem: "base" as const });
+    const base = [
+      c("1", "Pedido não integrado Shopee", "02/12/2026 09:00"),
+      c("2", "Pedido não integrado Magalu", "02/12/2026 10:00"),
+      c("3", "Pedidos não estão integrando", "02/12/2026 11:00", "Loja B"),
+      c("4", "Estoque divergente", "01/12/2026 11:00"),
+      c("5", "Nota fiscal rejeitada", "20/11/2026 11:00"),
+      c("6", "antigo", "01/01/2020"),
+    ];
+    const todos = juntarCasos(base, [{ ...c("3", "duplicado", "02/12/2026"), origem: "analise" }, { ...c("9", "Estoque zerado", "02/12/2026 12:00"), origem: "analise" }]);
+    expect(todos.length).toBe(7);
+    const p = painelRecorrencias(classificar(todos), "2026-12-02");
+    expect(p.hoje).toBe(4);
+    expect(p.temas[0]).toMatchObject({ id: "pedido-nao-integrado", hoje: 3, pico: true });
+    expect(p.temas.find((t) => t.id === "estoque")).toMatchObject({ hoje: 1, periodo: 2, pico: false });
+    expect(p.porDia.at(-1)).toBe(4);
+    expect(p.semana).toBe(5);
+    expect(p.contasSemana[0]).toEqual({ nome: "Loja A", n: 4 });
+  });
+});

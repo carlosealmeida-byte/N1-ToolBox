@@ -25,7 +25,7 @@ export const MODULES: ModuleDef[] = [
   { id: "n2", tone: "teal", label: "Validação para N2", description: "Monte o caso no modelo do N2 e confira os requisitos (com evidência) antes de subir.", icon: LuShieldCheck },
   { id: "knowledge", tone: "purple", label: "Base de Conhecimento", description: "Pesquise soluções, procedimentos e artigos validados pelo time.", icon: LuBookOpen },
   { id: "tools", tone: "cyan", label: "Ferramentas Rápidas", description: "Formatador de pedidos, validador de planilhas e templates de mensagens.", icon: LuZap },
-  { id: "diagnostics", tone: "blue", label: "Diagnóstico e Recorrências", description: "Guias de troubleshooting e identificação de problemas recorrentes.", icon: LuChartColumn, tag: "Planejado" },
+  { id: "diagnostics", tone: "blue", label: "Diagnóstico e Recorrências", description: "Painel com os casos do dia e os temas que mais se repetem, com os bugs do Jira de cada tema.", icon: LuChartColumn },
   { id: "settings", label: "Configurações", description: "Integrações, extensão e preferências.", icon: LuSettings },
 ];
 
