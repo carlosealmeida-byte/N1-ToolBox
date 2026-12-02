@@ -7,6 +7,7 @@ import { BASE_MOTOR } from "./synchub";
 import { lerRelatorioCsv, lerRelatorioLinhas, type CasoBase } from "../../../../packages/core/casos-base";
 import { parseCsv } from "../../../../packages/core/sheet-validator";
 import { readXlsx } from "../../../../packages/core/xlsx-reader";
+import { ranquearPorTema, temaDoChamado, termosJira } from "../../../../packages/core/tema-chamado";
 
 export interface CasoSalesforce {
   id: string; numero: string; url: string; assunto: string; descricao: string; status: string;
@@ -82,7 +83,13 @@ export async function extensaoDisponivel(): Promise<boolean> {
 export async function casoCapturado(): Promise<CasoSalesforce | null> {
   try { return (await motorJson<{ caso: CasoSalesforce | null }>("/api/caso", undefined, 3000)).caso; } catch { return null; }
 }
-export const buscarJira = (termos: string) => pedir<{ jql: string; urlBusca: string; issues: JiraIssueResumo[] }>("jiraSearch", { termos });
+/** Busca no Jira pelo tema do chamado: pede mais resultados e só fica com os do mesmo assunto/canal. */
+export async function buscarJira(termos: string, texto = "", titulo = "") {
+  const tema = temaDoChamado(texto || termos, titulo);
+  const consulta = termosJira(tema, termos);
+  const r = await pedir<{ jql: string; urlBusca: string; issues: JiraIssueResumo[] }>("jiraSearch", { termos: consulta, max: 40 });
+  return { ...r, issues: ranquearPorTema(r.issues, tema, `${consulta} ${termos}`), tema: [...tema.assuntos.slice(0, 1).map((a) => a.nome), ...tema.canais.map((c) => c.nome)] };
+}
 export const detalheJira = (key: string) => pedir<JiraIssueDetalhe>("jiraIssue", { key });
 
 export interface CasoParecido {
@@ -180,16 +187,21 @@ export async function carregarBaseCasos(): Promise<BaseCasos> {
 }
 
 /** A extensão baixa o CSV do relatório (com a sessão do navegador); a janela lê, filtra PLUGG.TO e o motor guarda no computador. */
-export async function atualizarBaseCasos(base: string, relatorio: string): Promise<{ total: number; outrasUnidades: number; colunas: string[] }> {
-  const { csv } = await pedir<{ csv: string; bytes: number }>("sfRelatorio", { base, relatorio }, 100_000);
+export type Etapa = (texto: string) => void;
+export async function atualizarBaseCasos(base: string, relatorio: string, etapa: Etapa = () => {}): Promise<{ total: number; outrasUnidades: number; colunas: string[] }> {
+  etapa("Pedindo à extensão para baixar o relatório do Salesforce (costuma levar de 5 a 40 s; limite de 100 s)");
+  const { csv, bytes } = await pedir<{ csv: string; bytes: number }>("sfRelatorio", { base, relatorio }, 100_000);
+  etapa(`Relatório recebido (${Math.max(1, Math.round((bytes || csv.length) / 1024))} KB). Lendo os casos…`);
   const r = lerRelatorioCsv(csv, UNIDADE_ESPERADA);
   if (!r.casos.length) throw new Error(`O relatório veio sem casos PLUGG.TO (colunas: ${r.colunas.join(", ") || "nenhuma"}).`);
+  etapa(`Salvando ${r.casos.length} casos neste computador…`);
   await motorJson("/api/sf/base", { casos: r.casos, atualizadoEm: new Date().toISOString(), relatorio, colunas: r.colunas }, 30_000);
   return { total: r.casos.length, outrasUnidades: r.outrasUnidades, colunas: r.colunas };
 }
 
 /** Alternativa ao download automático: o analista exporta o relatório (.csv ou .xlsx) e importa o arquivo. */
-export async function importarArquivoBaseCasos(arquivo: File): Promise<{ total: number; outrasUnidades: number; colunas: string[] }> {
+export async function importarArquivoBaseCasos(arquivo: File, etapa: Etapa = () => {}): Promise<{ total: number; outrasUnidades: number; colunas: string[] }> {
+  etapa(`Lendo ${arquivo.name} (${Math.max(1, Math.round(arquivo.size / 1024))} KB)…`);
   let linhas: string[][];
   if (/\.xlsx$/i.test(arquivo.name)) {
     const p = await readXlsx(await arquivo.arrayBuffer(), arquivo.name);
@@ -202,6 +214,7 @@ export async function importarArquivoBaseCasos(arquivo: File): Promise<{ total: 
   }
   const r = lerRelatorioLinhas(linhas, UNIDADE_ESPERADA);
   if (!r.casos.length) throw new Error(`O arquivo veio sem casos PLUGG.TO (colunas: ${r.colunas.join(", ") || "nenhuma"}).`);
+  etapa(`Salvando ${r.casos.length} casos neste computador…`);
   await motorJson("/api/sf/base", { casos: r.casos, atualizadoEm: new Date().toISOString(), relatorio: "arquivo", colunas: r.colunas }, 30_000);
   return { total: r.casos.length, outrasUnidades: r.outrasUnidades, colunas: r.colunas };
 }

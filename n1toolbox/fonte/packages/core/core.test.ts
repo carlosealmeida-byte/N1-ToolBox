@@ -135,6 +135,22 @@ describe("base de conhecimento", () => {
     expect(arts.map((a) => a.title)).toEqual(["Filtros da tela de Pedidos"]);
     expect(arts[0].body).toContain("Tipos de Pagamento");
   });
+  test("documento com títulos de estilo: negrito no meio não quebra e cada seção fica com o seu conteúdo", () => {
+    const arts = splitDocument([
+      { text: "Magalu", heading: 1, bold: true },
+      { text: "Erro na migração para API V3", heading: 2, bold: true },
+      { text: "Quando o seller migrar e der erro, confira o token.", heading: 0, bold: false },
+      { text: "Atenção:", heading: 0, bold: true },
+      { text: "Reenvie o produto", heading: 0, bold: false, list: true },
+      { text: "Tabela de medidas", heading: 2, bold: true },
+      { text: "Selecione o tipo de arquivo e envie a tabela.", heading: 0, bold: false },
+      { text: "Sellers", heading: 1, bold: true },
+      { text: "Loja Exemplo | 1", heading: 0, bold: false, table: true },
+    ], "Doc", () => "z");
+    expect(arts.map((a) => a.title)).toEqual(["Magalu — Erro na migração para API V3", "Magalu — Tabela de medidas", "Sellers"]);
+    expect(arts[0].body).toBe("Quando o seller migrar e der erro, confira o token.\nAtenção:\n• Reenvie o produto");
+    expect(arts[1].body).not.toContain("Loja Exemplo");
+  });
   test("busca não traz artigo que só bate num termo genérico", () => {
     const arts = splitDocument(paras, "Doc", () => "y");
     expect(searchKb(arts, "estoque mercado livre anuncio pedidos sincronizacao").length).toBe(0);
@@ -204,5 +220,30 @@ describe("base de casos por relatório do Salesforce", () => {
   });
   test("ID do relatório a partir do link", () => {
     expect(idDoRelatorio("https://x.lightning.force.com/lightning/r/Report/00O5f000004ABCDEAZ/view")).toBe("00O5f000004ABCDEAZ");
+  });
+});
+
+import { ranquearPorTema, temaDoChamado, termosJira } from "./tema-chamado";
+describe("tema do chamado (Jira)", () => {
+  const texto = "A integração dos pedidos está com problema. As notas da Amazon, Shopee e Mercado Livre foram emitidas e várias notas não integraram.";
+  test("assunto principal é nota fiscal e os canais são reconhecidos", () => {
+    const t = temaDoChamado(texto);
+    expect(t.assuntos[0].nome).toBe("Nota fiscal");
+    expect(t.canais.map((c) => c.nome).sort()).toEqual(["Amazon", "Mercado Livre", "Shopee"]);
+    expect(termosJira(t, "notas integracao pedidos").split(" ").slice(0, 2)).toEqual(["fiscal", "nota"]);
+  });
+  test("issues fora do tema são cortadas", () => {
+    const issues = [
+      "[MERCADO LIVRE]- Lentidão na integração de pedidos",
+      "[Shopee] - Envio de dados fiscais no momento que voltamos para faturado não está ocorrendo",
+      "[Mercado Livre]Pedidos não integrados",
+      "[MERCADOLIVRE] - NF não é enviada e etiqueta não é liberada",
+      "[Mercado Livre] Editor de Famílias e Associação de Condição de Venda a User Products",
+      "[Amazon] Nota fiscal não sobe para o marketplace",
+      "[Netshoes] Erro de estoque",
+    ].map((titulo) => ({ titulo }));
+    const r = ranquearPorTema(issues, temaDoChamado(texto), "notas integracao pedidos").map((i) => i.titulo);
+    expect(r.length).toBe(3);
+    expect(r.some((x) => /Editor|Lentid|estoque/.test(x))).toBe(false);
   });
 });

@@ -67,7 +67,41 @@ function guessCategory(title: string, body: string): string {
 
 const MIN_ARTIGO = 200; // caracteres de conteúdo para uma seção virar artigo próprio
 
+// Título de verdade (estilo Título/Heading do documento) que não é uma frase de conteúdo.
+const tituloDeEstilo = (p: DocParagraph) => p.heading > 0 && !p.table && !PASSO.test(p.text) && p.text.length <= 160 && !/[.;]$/.test(p.text.trim());
+const linha = (p: DocParagraph) => (p.list && !/^\s*([•\-–*]|\d{1,2}[.)])\s/.test(p.text) ? `• ${p.text}` : p.text);
+
+/**
+ * Documento com títulos de verdade (ex.: Google Docs com "Título 1/2/3", exportado como .docx):
+ * cada título vira um artigo com exatamente o conteúdo até o próximo título. Negrito no meio do texto
+ * NÃO quebra o artigo (era isso que misturava pedaços de seções diferentes).
+ */
+function dividirPorTitulos(paragraphs: DocParagraph[], sourceName: string) {
+  const sections: { title: string; lines: string[] }[] = [];
+  const pilha: { nivel: number; titulo: string }[] = [];
+  let atual: { title: string; lines: string[] } | null = null;
+  const fechar = () => { if (atual && atual.lines.join("").trim()) sections.push(atual); };
+  for (const p of paragraphs) {
+    if (tituloDeEstilo(p)) {
+      fechar();
+      while (pilha.length && pilha[pilha.length - 1].nivel >= p.heading) pilha.pop();
+      // Título sem conteúdo próprio logo acima (ex.: "Magalu" > "Erro na migração") vira prefixo do título.
+      const pai = pilha.length ? pilha[pilha.length - 1].titulo : "";
+      const titulo = p.text.replace(/:$/, "").trim();
+      atual = { title: pai && titulo.length < 70 && !titulo.toLowerCase().includes(pai.toLowerCase()) ? `${pai} — ${titulo}` : titulo, lines: [] };
+      pilha.push({ nivel: p.heading, titulo });
+      continue;
+    }
+    if (!atual) atual = { title: sourceName, lines: [] };
+    atual.lines.push(linha(p));
+  }
+  fechar();
+  return sections;
+}
+
 export function splitDocument(paragraphs: DocParagraph[], sourceName: string, makeId: () => string): KbArticle[] {
+  // Com 3+ títulos de estilo, eles mandam. Sem estilos, cai na regra antiga (negrito + heurísticas).
+  if (paragraphs.filter(tituloDeEstilo).length >= 3) return montarArtigos(dividirPorTitulos(paragraphs, sourceName), sourceName, makeId);
   const sections: { title: string; lines: string[] }[] = [];
   let current = { title: sourceName, lines: [] as string[] };
   for (const p of paragraphs) {
@@ -81,7 +115,7 @@ export function splitDocument(paragraphs: DocParagraph[], sourceName: string, ma
     if (isTitle(p)) {
       if (current.lines.length || current.title !== sourceName) sections.push(current);
       current = { title: p.text.replace(/:$/, ""), lines: [] };
-    } else current.lines.push(p.text);
+    } else current.lines.push(linha(p));
   }
   sections.push(current);
 
@@ -101,6 +135,10 @@ export function splitDocument(paragraphs: DocParagraph[], sourceName: string, ma
     merged.push({ ...s });
   }
 
+  return montarArtigos(merged, sourceName, makeId);
+}
+
+function montarArtigos(merged: { title: string; lines: string[] }[], sourceName: string, makeId: () => string): KbArticle[] {
   const now = new Date().toISOString();
   return merged
     .filter((s) => s.lines.join("").trim().length > 0)

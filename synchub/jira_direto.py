@@ -248,7 +248,11 @@ def atender(acao, payload):
     """Atende jiraSearch/jiraIssue no lugar da extensão. Devolve o mesmo formato do canal."""
     try:
         if acao == "jiraSearch":
-            return {"ok": True, "data": buscar(payload.get("termos"))}
+            try:
+                maximo = max(1, min(int(payload.get("max") or 15), 50))
+            except (TypeError, ValueError):
+                maximo = 15
+            return {"ok": True, "data": buscar(payload.get("termos"), maximo)}
         return {"ok": True, "data": issue(payload.get("key"))}
     except RuntimeError as erro:
         return {"ok": False, "erro": f"Jira (token): {erro}"}

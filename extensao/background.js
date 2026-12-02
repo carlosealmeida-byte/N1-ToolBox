@@ -71,6 +71,7 @@ const acoes = {
   // Duas buscas no projeto PLUGG: uma exigindo os 3 termos principais e outra com qualquer um dos 6 primeiros.
   // As issues são ordenadas por quantos termos aparecem no título (mais parecidas primeiro).
   async jiraSearch({ termos, max = 15 }) {
+    max = Math.min(Math.max(Number(max) || 15, 1), 50);
     const lista = [...new Set(String(termos || "").split(/\s+/).map(limparTermo).filter((t) => t.length > 1))];
     if (!lista.length) return { jql: "", urlBusca: `${JIRA}/projects/${PROJETO_JIRA}/issues`, issues: [] };
     const estrita = `project = ${PROJETO_JIRA} AND text ~ "${lista.slice(0, 3).join(" ")}" ORDER BY updated DESC`;

@@ -34,6 +34,10 @@ export function Knowledge() {
   const [erro, setErro] = useState<string | null>(null);
   const [editing, setEditing] = useState<KbArticle | null>(null);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [selecionando, setSelecionando] = useState(false);
+  const [marcados, setMarcados] = useState<Set<string>>(new Set());
+  const [confirmMarcados, setConfirmMarcados] = useState(false);
+  const [confirmArtigo, setConfirmArtigo] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const copy = useCopy();
   const toast = useToast();
@@ -87,6 +91,15 @@ export function Knowledge() {
   };
 
   const removerFonte = (nome: string) => { docs.filter((a) => a.sourceName === nome).forEach((a) => remove(a.id)); setFonte("todas"); setConfirmDel(null); toast("Documento removido da base"); };
+  const removerArtigo = (id: string) => { remove(id); setSelId(null); setConfirmArtigo(null); toast("Artigo excluído"); };
+  const removerMarcados = () => {
+    marcados.forEach((id) => remove(id));
+    toast(`${marcados.size} artigo(s) excluído(s)`);
+    setMarcados(new Set()); setConfirmMarcados(false); setSelecionando(false); setSelId(null);
+  };
+  const marcar = (id: string) => setMarcados((m) => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const doTime = (a: KbArticle) => a.source !== "central-ajuda"; // artigos da Central de Ajuda vêm do app e não são excluídos
+  const qtdFonte = fonte === "todas" ? 0 : docs.filter((a) => a.sourceName === fonte).length;
 
   return (
     <>
@@ -131,6 +144,20 @@ export function Knowledge() {
             </button>
           ))}
         </div>
+        <div className="row">
+          <button className={`btn sm ${selecionando ? "primary" : "ghost"}`} onClick={() => { setSelecionando(!selecionando); setMarcados(new Set()); setConfirmMarcados(false); }}>
+            <LuTrash2 /> {selecionando ? "Cancelar seleção" : "Selecionar para excluir"}</button>
+          {selecionando && <>
+            <button className="btn ghost sm" onClick={() => setMarcados(new Set(lista.map((x) => x.article).filter(doTime).map((a) => a.id)))}>Marcar os {lista.filter((x) => doTime(x.article)).length} da lista</button>
+            {confirmMarcados
+              ? <button className="btn sm" style={{ color: "var(--danger)" }} onClick={removerMarcados}>Confirmar: excluir {marcados.size} artigo(s)</button>
+              : <button className="btn sm" disabled={!marcados.size} onClick={() => setConfirmMarcados(true)}>Excluir {marcados.size} selecionado(s)</button>}
+          </>}
+          <div className="spacer" />
+          {qtdFonte > 0 && (confirmDel === fonte
+            ? <button className="btn sm" style={{ color: "var(--danger)" }} onClick={() => removerFonte(fonte)}><LuTrash2 /> Confirmar: excluir os {qtdFonte} artigos de “{fonte}”</button>
+            : <button className="btn ghost sm" onClick={() => setConfirmDel(fonte)}><LuTrash2 /> Excluir esta fonte inteira</button>)}
+        </div>
       </div>
 
       {editing ? (
@@ -144,7 +171,11 @@ export function Knowledge() {
               </div>
             )}
             {lista.map(({ article: a, snippet }) => (
-              <button key={a.id} className={`list-item ${a.id === selId ? "active" : ""}`} onClick={() => setSelId(a.id)}>
+              <div key={a.id} className="row" style={{ flexWrap: "nowrap", gap: 6, alignItems: "flex-start" }}>
+              {selecionando && (doTime(a)
+                ? <input type="checkbox" aria-label={`Marcar ${a.title}`} style={{ marginTop: 16, flex: "none" }} checked={marcados.has(a.id)} onChange={() => marcar(a.id)} />
+                : <span style={{ width: 13, flex: "none" }} />)}
+              <button className={`list-item ${a.id === selId ? "active" : ""}`} style={{ flex: 1, minWidth: 0 }} onClick={() => (selecionando && doTime(a) ? marcar(a.id) : setSelId(a.id))}>
                 <div style={{ minWidth: 0 }}>
                   <h4>{a.title}</h4>
                   <p>{snippet ?? `${a.category} · ${a.sourceName}`}</p>
@@ -154,6 +185,7 @@ export function Knowledge() {
                   </div>
                 </div>
               </button>
+              </div>
             ))}
           </div>
 
@@ -182,6 +214,9 @@ export function Knowledge() {
                     {sel.status === "revisao" && <button className="btn sm" onClick={() => upsert({ ...sel, status: "rejeitado" })}>Rejeitar</button>}
                     <button className="btn ghost sm" onClick={() => upsert({ ...sel, status: sel.status === "inativo" ? "aprovado" : "inativo" })}>{sel.status === "inativo" ? "Reativar" : "Desativar"}</button>
                     <div className="spacer" />
+                    {confirmArtigo === sel.id
+                      ? <button className="btn sm" style={{ color: "var(--danger)" }} onClick={() => removerArtigo(sel.id)}><LuTrash2 /> Confirmar exclusão</button>
+                      : <button className="btn ghost sm" onClick={() => setConfirmArtigo(sel.id)}><LuTrash2 /> Excluir artigo</button>}
                     {sel.source === "documento" && (confirmDel === sel.sourceName
                       ? <button className="btn sm" style={{ color: "var(--danger)" }} onClick={() => removerFonte(sel.sourceName)}><LuTrash2 /> Remover “{sel.sourceName}” inteiro?</button>
                       : <button className="btn ghost sm" onClick={() => setConfirmDel(sel.sourceName)}><LuTrash2 /> Remover documento</button>)}

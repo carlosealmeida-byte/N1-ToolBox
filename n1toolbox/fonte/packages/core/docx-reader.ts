@@ -4,7 +4,7 @@
  */
 import { unzip } from "./xlsx-reader";
 
-export interface DocParagraph { text: string; heading: number; bold: boolean; table?: boolean }
+export interface DocParagraph { text: string; heading: number; bold: boolean; table?: boolean; list?: boolean }
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
@@ -37,7 +37,8 @@ export async function readDocx(buf: ArrayBuffer): Promise<DocParagraph[]> {
       text += t;
     }
     text = text.replace(/[ \t]+\n/g, "\n").trim();
-    if (text) out.push({ text, heading: m ? Number(m[1]) : /^title$/i.test(style) ? 1 : 0, bold: chars > 0 && boldChars / chars > 0.85, table });
+    const list = p.getElementsByTagNameNS(W, "numPr").length > 0 || /list/i.test(style);
+    if (text) out.push({ text, heading: m ? Number(m[1]) : /^title$/i.test(style) ? 1 : 0, bold: chars > 0 && boldChars / chars > 0.85, table, list: list || undefined });
   };
 
   for (const el of Array.from(body.children)) {
