@@ -11,6 +11,9 @@ function deepAll(root, selector, out = []) {
   root.querySelectorAll("*").forEach((el) => { if (el.shadowRoot) deepAll(el.shadowRoot, selector, out); });
   return out;
 }
+// No console de serviço, cada aba de caso continua na página (escondida). Só conta o que está na tela,
+// para não misturar campos ou comentários de outro chamado aberto em outra aba.
+const visivel = (el) => !!el && el.getClientRects().length > 0;
 const limpar = (t) => (t || "").replace(/\s+\n/g, "\n").replace(/[ \t]+/g, " ").trim();
 
 // Texto que o analista vê: sem os textos escondidos de acessibilidade e de prévia do Lightning
@@ -31,7 +34,7 @@ function textoVisivel(el) {
 
 function campos() {
   const mapa = {};
-  for (const item of deepAll(document, "records-record-layout-item, .slds-form-element")) {
+  for (const item of deepAll(document, "records-record-layout-item, .slds-form-element").filter(visivel)) {
     const label = item.querySelector(".test-id__field-label, .slds-form-element__label") ||
       (item.shadowRoot && item.shadowRoot.querySelector(".test-id__field-label, .slds-form-element__label"));
     const valor = item.querySelector(".test-id__field-value, .slds-form-element__static") ||
@@ -63,8 +66,8 @@ function itemDoFeed(texto) {
 let blocosDoFeed = 0;
 function feed() {
   const sel = "article.cuf-feedElement, li.slds-feed__item, .forceChatterFeedItem, .forceChatterEmailMessage";
-  let blocos = deepAll(document, sel);
-  if (!blocos.length) blocos = deepAll(document, ".cuf-feedItem, .cuf-feedBodyText, .feeditemtext, .forceChatterFeedItemBody, .emailMessageBody");
+  let blocos = deepAll(document, sel).filter(visivel);
+  if (!blocos.length) blocos = deepAll(document, ".cuf-feedItem, .cuf-feedBodyText, .feeditemtext, .forceChatterFeedItemBody, .emailMessageBody").filter(visivel);
   blocosDoFeed = blocos.length;
   const itens = blocos.map((el) => itemDoFeed(el.innerText || el.textContent)).filter(Boolean)
     .map((x) => ({ ...x, corpo: x.corpo.slice(0, 8000) }));

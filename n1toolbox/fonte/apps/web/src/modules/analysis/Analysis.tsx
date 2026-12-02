@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LuBookOpen, LuCircleAlert, LuClipboardList, LuCopy, LuExternalLink, LuLightbulb, LuLoader, LuRefreshCw, LuSearch, LuSend, LuShieldCheck } from "react-icons/lu";
 import { searchKb, type KbArticle } from "../../../../../packages/core/knowledge";
 import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
@@ -6,6 +6,7 @@ import { uid, useCollection, useSetting } from "../../data/storage";
 import { HELP_CENTER } from "../../data/help-center";
 import { buscarCasosBase, idDoRelatorio } from "../../../../../packages/core/casos-base";
 import { solucaoDoFeed } from "../../../../../packages/core/solucao-feed";
+import { afinidadeTema, temaDoChamado } from "../../../../../packages/core/tema-chamado";
 import {
   atualizarBaseCasos, buscarCasosSalesforce, idCasoSalesforce, inserirEmailSalesforce, lerCasoSalesforce, buscarJira, carregarBaseCasos, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, urlBuscaSalesforce, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
   type BaseCasos, type BuscaCasos, type CasoParecido, type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
@@ -43,6 +44,9 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const texto = [assunto, descricao].filter((x) => x.trim()).join("\n\n");
   const [termos, setTermos] = useState("");
   const [busca, setBusca] = useState("");
+  // Cada chamado novo (ou "Pesquisar") é uma rodada: refaz as buscas mesmo com os mesmos termos.
+  const [rodada, setRodada] = useState(0);
+  const ultimaJira = useRef(0);
   const [jira, setJira] = useState<{ carregando: boolean; erro?: string; issues?: JiraIssueResumo[]; urlBusca?: string; tema?: string[] }>({ carregando: false });
   const [aberta, setAberta] = useState<JiraIssueDetalhe | null>(null);
   const [carregandoIssue, setCarregandoIssue] = useState<string | null>(null);
@@ -65,7 +69,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
       setAssunto(c.assunto ?? ""); setDescricao(c.descricao ?? "");
       setJira({ carregando: false }); setAberta(null); setSf({ carregando: false });
       const tt = termosDoChamado(`${c.assunto}\n${c.assunto}\n${c.descricao}`);
-      setTermos(tt); setBusca(tt);
+      setTermos(tt); setBusca(tt); setRodada((n) => n + 1);
     };
     void carregar();
     window.addEventListener(EVENTO_CASO, carregar);
@@ -79,10 +83,12 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   useEffect(() => {
     if (!busca || !jiraOk) return;
     setJira({ carregando: true }); setAberta(null);
-    buscarJira(busca, texto, caso?.assunto ?? "").then((r) => setJira({ carregando: false, issues: r.issues, urlBusca: r.urlBusca, tema: r.tema }))
-      .catch((e) => setJira({ carregando: false, erro: (e as Error).message }));
+    const minha = ++ultimaJira.current; // resposta de uma busca anterior que chegar atrasada é descartada
+    buscarJira(busca, texto, caso?.assunto ?? "")
+      .then((r) => { if (minha === ultimaJira.current) setJira({ carregando: false, issues: r.issues, urlBusca: r.urlBusca, tema: r.tema }); })
+      .catch((e) => { if (minha === ultimaJira.current) setJira({ carregando: false, erro: (e as Error).message }); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busca, jiraOk]);
+  }, [busca, jiraOk, rodada]);
 
   // Casos parecidos no Salesforce: automático. A extensão abre a busca numa janela minimizada, lê os
   // primeiros casos e fica só com os da Unidade de Negócio PLUGG.TO.
@@ -112,8 +118,9 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
     // Com a base de casos, não precisa abrir a busca do Salesforce: a janela minimizada fica só como recurso manual.
     if (busca && ext && baseCasos && !temBase) buscarSf(busca);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busca, ext, temBase, baseCasos === null]);
+  }, [busca, ext, temBase, baseCasos === null, rodada]);
 
+  const tema = useMemo(() => temaDoChamado(descricao, assunto), [descricao, assunto]);
   const termosLista = useMemo(() => [...new Set(normal(busca).split(/\s+/).filter((t) => t.length > 2))], [busca]);
   const casosSf = useMemo(() => {
     const daBase: CasoParecido[] = temBase && busca ? buscarCasosBase(baseCasos!.casos, busca, caso?.numero).map(({ caso: c }) => ({
@@ -123,15 +130,18 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
     })) : [];
     const vistos = new Set(daBase.map((c) => c.numero));
     const todos = [...daBase, ...(sf.r?.casos ?? []).filter((c) => !vistos.has(c.numero))];
-    return todos.map((c) => ({ c, p: pontosCaso(c, termosLista) })).sort((a, b) => b.p - a.p);
-  }, [sf.r, termosLista, temBase, baseCasos, busca, caso?.numero, sfBase]);
+    // Termos em comum + tema: mesmo assunto/canal sobe; caso só de outro canal desce e não vira sugestão.
+    return todos.map((c) => { const af = afinidadeTema(tema, c.assunto); return { c, p: pontosCaso(c, termosLista) + af.pontos, outroCanal: af.outroCanal }; })
+      .sort((a, b) => b.p - a.p);
+  }, [sf.r, termosLista, temBase, baseCasos, busca, caso?.numero, sfBase, tema]);
 
   // Sugestão (sem IA): o caso PLUGG.TO mais parecido + bug do Jira já corrigido + artigo da base mais relevante.
   const sugestao = useMemo(() => {
     // Caso parecido de referência: o mais parecido já fechado (é onde a solução está registrada).
-    const melhor = casosSf.find((x) => x.p >= 2 && FECHADO.test(x.c.status) && solucaoDoCaso(x.c).trim())
-      ?? casosSf.find((x) => x.p >= 2 && FECHADO.test(x.c.status)) ?? casosSf.find((x) => x.p >= 2 && solucaoDoCaso(x.c).trim())
-      ?? casosSf.find((x) => x.p >= 2); // relatório sem coluna de status: o mais parecido (a extensão lê o caso)
+    const candidatos = casosSf.filter((x) => x.p >= 2 && !x.outroCanal);
+    const melhor = candidatos.find((x) => FECHADO.test(x.c.status) && solucaoDoCaso(x.c).trim())
+      ?? candidatos.find((x) => FECHADO.test(x.c.status)) ?? candidatos.find((x) => solucaoDoCaso(x.c).trim())
+      ?? candidatos[0]; // relatório sem coluna de status: o mais parecido (a extensão lê o caso)
     const vinc = vinculadas.issues[0];
     // Bug do Jira só entra se o título tiver pelo menos 2 termos do chamado (evita sugerir bug de outro assunto).
     const bug = jira.issues?.find((i) => (i.versoes.length || /resolv|fechad|conclu|done|closed/i.test(`${i.status} ${i.resolucao}`))
@@ -236,7 +246,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
 
   const pesquisar = () => {
     const t = termos.trim() || termosDoChamado(texto);
-    setTermos(t); setBusca(t);
+    setTermos(t); setBusca(t); setRodada((n) => n + 1);
   };
 
   const abrirIssue = async (key: string) => {

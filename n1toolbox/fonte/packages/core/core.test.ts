@@ -311,3 +311,10 @@ test("solução do feed: resposta mais recente do responsável, sem cabeçalho e
   expect(r?.item.autor).toBe("Analista Um");
   expect(r?.texto).toBe("Olá! Crie o atributo size_chart no produto com o link da imagem e reenvie.");
 });
+
+import { afinidadeTema } from "./tema-chamado";
+test("afinidade do caso parecido com o tema do chamado", () => {
+  const tema = temaDoChamado("Pedidos entregues na Shopee não atualizam o status", "Atualização de status de pedidos - Shopee");
+  expect(afinidadeTema(tema, "Falta de atualização de status de pedidos entregues na Shopee").pontos).toBeGreaterThan(0);
+  expect(afinidadeTema(tema, "Pedidos com status travado na Netshoes").outroCanal).toBe(true);
+});

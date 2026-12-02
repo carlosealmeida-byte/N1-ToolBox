@@ -77,3 +77,16 @@ export function ranquearPorTema<T extends { titulo: string }>(issues: T[], tema:
   const ficam = comPrincipal.length >= 3 ? comPrincipal : pontuadas.filter((p) => p.pontos >= 3);
   return ficam.sort((a, b) => b.pontos - a.pontos || a.ordem - b.ordem).slice(0, limite).map((p) => p.i);
 }
+
+/**
+ * Quanto um texto (ex.: assunto de um caso parecido) combina com o tema do chamado: mesmo assunto principal,
+ * mesmo canal, ou só outro canal (sinal de que é outro problema, ex.: chamado de Shopee x caso de Netshoes).
+ */
+export function afinidadeTema(tema: TemaChamado, texto: string): { assunto: boolean; canal: boolean; outroCanal: boolean; pontos: number } {
+  const t = sem(texto);
+  const principal = tema.assuntos[0];
+  const assunto = principal ? new RegExp(principal.re.source).test(t) : false;
+  const canal = tema.canais.some((c) => c.re.test(t));
+  const outroCanal = tema.canais.length > 0 && !canal && CANAIS.some((c) => c.re.test(t));
+  return { assunto, canal, outroCanal, pontos: (assunto ? 2 : 0) + (canal ? 1 : 0) - (outroCanal ? 2 : 0) };
+}
