@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { LuArrowUpRight, LuClock } from "react-icons/lu";
-import { MODULES, TOOLS, type RouteId } from "../../app/routes";
+import { ALL_ROUTES, MODULES, TOOLS, type RouteId } from "../../app/routes";
 
 function greeting() {
   const h = new Date().getHours();
@@ -51,10 +51,13 @@ const PREVIEWS: Partial<Record<RouteId, ReactNode>> = {
   ),
 };
 
-export function Dashboard({ go, name }: { go: (r: RouteId) => void; name: string }) {
+export function Dashboard({ go, name, recent }: { go: (r: RouteId) => void; name: string; recent: RouteId[] }) {
   const first = name.trim().split(/\s+/)[0];
   const modules = MODULES.filter((m) => m.id !== "dashboard" && m.id !== "settings" && m.tag !== "Planejado");
   const planned = MODULES.filter((m) => m.tag === "Planejado");
+  // atalhos: as 3 últimas telas abertas; sem histórico ainda, as ferramentas rápidas
+  const vistos = recent.map((id) => ALL_ROUTES.find((r) => r.id === id)).filter((r): r is (typeof ALL_ROUTES)[number] => !!r);
+  const atalhos = vistos.length ? vistos : TOOLS;
 
   return (
     <>
@@ -62,9 +65,12 @@ export function Dashboard({ go, name }: { go: (r: RouteId) => void; name: string
         <div>
           <div className="dash-meta">{today()}</div>
           <h1>{greeting()}{first ? <>, <em>{first}</em></> : null}.</h1>
-          <p>Escolha uma ferramenta para começar. Atalhos: {TOOLS.map((t, i) => (
-            <span key={t.id}>{i > 0 && " · "}<a href={`#/${t.id}`}>{t.label}</a></span>
-          ))}</p>
+          <div className="recent">
+            <span className="recent-label">{vistos.length ? "Abertos por último" : "Atalhos"}</span>
+            {atalhos.map((t) => (
+              <button key={t.id} className="recent-item" onClick={() => go(t.id)}><t.icon />{t.label}</button>
+            ))}
+          </div>
         </div>
       </div>
 

@@ -352,6 +352,12 @@ body::after { content: ""; position: fixed; inset: 0; z-index: 100; pointer-even
 .dash-head h1 em { font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -0.015em; color: var(--accent); }
 .dash-head p { color: var(--muted); margin-top: 10px; font-size: 15px; }
 
+.recent { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+.recent-label { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+.recent-item { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px 7px 11px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); cursor: pointer; font-size: 13px; transition: border-color 0.2s, background 0.2s, transform 0.3s var(--ease); }
+.recent-item svg { width: 15px; height: 15px; color: var(--muted); transition: color 0.2s; }
+.recent-item:hover { border-color: var(--text-2); transform: translateY(-1px); }
+.recent-item:hover svg { color: var(--accent); }
 .mods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .mod { display: flex; flex-direction: column; padding: 10px; border-radius: 20px; border: 1px solid var(--border); background: var(--surface); text-align: left; color: inherit; cursor: pointer; transition: border-color 0.3s, transform 0.5s var(--ease), box-shadow 0.5s var(--ease); }
 .mod:hover { border-color: var(--border-strong); transform: translateY(-3px); box-shadow: 0 18px 40px -24px color-mix(in srgb, var(--text) 35%, transparent); }

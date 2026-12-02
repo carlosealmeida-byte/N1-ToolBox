@@ -36,6 +36,12 @@ function useHashRoute(): [RouteId, (r: RouteId) => void] {
 export function App() {
   const [route, go] = useHashRoute();
   const [name] = useSetting("profile.name", "");
+  const [recent, setRecent] = useSetting<RouteId[]>("nav.recent", []);
+  useEffect(() => {
+    // últimas telas abertas (atalhos do Dashboard); o Dashboard em si não conta
+    if (route === "dashboard") return;
+    setRecent((prev) => [route, ...prev.filter((r) => r !== route)].slice(0, 3));
+  }, [route]);
   const [q, setQ] = useState("");
   const theme = useTheme();
   useEffect(() => manterMotorAtivo(), []);
@@ -63,7 +69,7 @@ export function App() {
 
   const page = (() => {
     switch (route) {
-      case "dashboard": return <Dashboard go={go} name={name} />;
+      case "dashboard": return <Dashboard go={go} name={name} recent={recent} />;
       case "orders": return <OrderIntegration />;
       case "queries": return <ApiQueries />;
       case "analysis": return <Analysis go={go} />;
