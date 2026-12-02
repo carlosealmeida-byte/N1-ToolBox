@@ -37,7 +37,8 @@ class CanalExtensao:
         self.versao_esperada = ""  # versão da extensão que veio com o app
         self._entregues = {}  # id -> quando a extensão pegou o pedido
         self.ultimo_proximo = 0.0
-        self.historico = []  # últimas ações (sem conteúdo) para o diagnóstico  # função da janela do app: traz a janela para a frente
+        self.historico = []  # últimas ações (sem conteúdo) para o diagnóstico
+        self.ultimos = {}  # acao -> {"ok", "em" (epoch), "erro"}: última vez que cada busca deu certo ou falhou (Saúde)
 
     # ----- estado da extensão -----
     def contato(self, versao=""):
@@ -62,6 +63,15 @@ class CanalExtensao:
                 return ()
         atual, nova = num(self.versao), num(self.versao_esperada)
         return bool(atual) and bool(nova) and atual < nova
+
+    def _resultado(self, acao, ok, erro=""):
+        atual = self.ultimos.get(acao, {})
+        atual = {**atual, "em": time.time(), "ok": bool(ok)}
+        if ok:
+            atual["sucessoEm"] = atual["em"]
+        else:
+            atual["erro"], atual["erroEm"] = str(erro)[:300], atual["em"]
+        self.ultimos[acao] = atual
 
     def _registrar(self, texto):
         self.historico.append(f"{time.strftime('%H:%M:%S')} {texto}")
@@ -142,10 +152,12 @@ class CanalExtensao:
                         self._registrar(f"{acao}: a extensão pegou após {round(pegou - inicio)}s e não terminou em {espera}s")
                         erro = ("A extensão começou a busca mas não terminou a tempo. Confira se o Jira/Salesforce "
                                 "abrem normalmente neste navegador.")
+                    self._resultado(acao, False, erro)
                     return {"ok": False, "erro": erro}
                 self._trava.wait(restante)
             self._entregues.pop(pid, None)
             resposta = self._respostas.pop(pid)
+            self._resultado(acao, resposta.get("ok"), resposta.get("erro", ""))
             self._registrar(f"{acao}: {'ok' if resposta.get('ok') else 'erro: ' + resposta.get('erro', '')[:120]} "
                             f"em {round(time.monotonic() - inicio)}s")
             return resposta
