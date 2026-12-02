@@ -7,6 +7,7 @@ import { instalarAtualizacao, statusSyncHub, verificarAtualizacao, type Atualiza
 import { atualizarBaseCasos, carregarBaseCasos, importarArquivoBaseCasos, configurarTokenJira, prepararInstalacaoExtensao, statusExtensao, statusTokenJira } from "../../data/extension";
 import { SF_PADRAO } from "../analysis/Analysis";
 import { SaudeIntegracoes } from "./Saude";
+import { configurarIa, statusIa, type StatusIa } from "../../data/ia";
 import { idDoRelatorio } from "../../../../../packages/core/casos-base";
 
 type ExtState = "checking" | "found" | "absent";
@@ -141,6 +142,75 @@ function TokenJira() {
         {msg && <Notice tone={msg.tom === "ok" ? undefined : "amber"}>{msg.texto}</Notice>}
       </div>
     </details>
+  );
+}
+
+/** IA externa (Claude): opcional, desligada por padrão; a chave fica só neste computador. */
+function IaExterna() {
+  const [st, setSt] = useState<StatusIa | null>(null);
+  const [chave, setChave] = useState("");
+  const [msg, setMsg] = useState<{ tom: "ok" | "erro"; texto: string } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  useEffect(() => { void statusIa().then(setSt); }, []);
+  const rodar = async (dados: Parameters<typeof configurarIa>[0], ok: string) => {
+    setOcupado(true); setMsg(null);
+    try { const r = await configurarIa(dados); setSt(r); setChave(""); setMsg({ tom: "ok", texto: ok }); }
+    catch (e) { setMsg({ tom: "erro", texto: (e as Error).message }); }
+    setOcupado(false);
+  };
+  const modelos = st?.modelos ?? [{ id: "claude-opus-5-5", nome: "Claude Opus 5.5" }, { id: "claude-sonnet-5-5", nome: "Claude Sonnet 5.5" }];
+  return (
+    <div className="card" id="ia-externa">
+      <div className="row"><LuSparkles /><h2>IA externa (Claude)</h2>
+        <span className={`badge ${st?.ligada && st.temChave ? "green" : ""}`}>{st?.ligada && st.temChave ? "Ligada" : "Desligada"}</span></div>
+      <p className="card-sub">Opcional, para testar. Com ela ligada, a Análise ganha o botão <strong>Analisar com o Claude</strong>, que monta a análise interna e a resposta ao seller. Sem ela, tudo continua por regras.</p>
+      <div className="stack" style={{ gap: 10, maxWidth: 620 }}>
+        {st?.temChave ? (
+          <div className="row">
+            <span className="badge green"><LuCircleCheck /> Chave salva neste computador</span>
+            <button className="btn sm" disabled={ocupado} onClick={() => rodar({ acao: "testar" }, "A Anthropic aceitou a chave.")}>Testar</button>
+            <button className="btn ghost sm" disabled={ocupado} onClick={() => rodar({ acao: "apagar" }, "Chave apagada e IA desligada.")}>Apagar chave</button>
+          </div>
+        ) : (
+          <div className="row" style={{ flexWrap: "nowrap" }}>
+            <input id="ia-chave" className="input mono" style={{ flex: 1, minWidth: 0 }} type="password" autoComplete="off" value={chave}
+              onChange={(e) => setChave(e.target.value)} placeholder="Cole a chave da API (sk-ant-...)" />
+            <button className="btn" style={{ flex: "none" }} disabled={ocupado || chave.trim().length < 20}
+              onClick={() => rodar({ chave, modelo: st?.modelo }, "Chave aceita e salva. Agora ligue a IA abaixo.")}>{ocupado ? <LuLoader className="spin" /> : null} Salvar e testar</button>
+          </div>
+        )}
+        <div className="row">
+          <label className="small" htmlFor="ia-modelo">Modelo</label>
+          <select id="ia-modelo" className="input" style={{ width: "auto" }} value={st?.modelo ?? "claude-opus-5-5"} disabled={ocupado}
+            onChange={(e) => rodar({ modelo: e.target.value }, "Modelo salvo.")}>
+            {modelos.map((m) => <option key={m.id} value={m.id}>{m.nome}{m.id.includes("opus") ? " (mais capaz)" : " (metade do custo)"}</option>)}
+          </select>
+          <div className="spacer" />
+          <button className={`btn ${st?.ligada ? "ghost" : "primary"} sm`} disabled={ocupado || !st?.temChave}
+            onClick={() => rodar({ ligada: !st?.ligada }, st?.ligada ? "IA desligada. Nada mais é enviado." : "IA ligada. Use em Análise de Chamados.")}>
+            {st?.ligada ? "Desligar" : "Ligar"}</button>
+        </div>
+        <details>
+          <summary className="small" style={{ cursor: "pointer" }}>O que é enviado e para onde</summary>
+          <ul className="small muted" style={{ margin: "8px 0 0", paddingLeft: 18 }}>
+            <li>Só quando você clica em <strong>Analisar com o Claude</strong>, nunca sozinho.</li>
+            <li>Vai para a API da Anthropic (api.anthropic.com): assunto, descrição e comentários do chamado, a solução do caso parecido, as issues do Jira e o trecho do artigo encontrado.</li>
+            <li>Antes de sair do computador, e-mails, telefones, CPF e CNPJ são trocados por [e-mail], [telefone], [CPF] e [CNPJ]. Na Análise você vê o texto exato antes de enviar.</li>
+            <li>Nada é enviado ao seller nem gravado no Salesforce ou no Jira: a resposta volta para você revisar.</li>
+            <li>Confirme com a empresa se pode enviar dados de chamados a um serviço externo antes de usar com casos reais.</li>
+          </ul>
+        </details>
+        <details>
+          <summary className="small" style={{ cursor: "pointer" }}>Como conseguir a chave e quanto custa</summary>
+          <p className="small muted" style={{ margin: "8px 0 0" }}>
+            Entre em <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer" style={{ color: "var(--accent)" }}>platform.claude.com</a> (Console da Anthropic),
+            adicione créditos em <strong>Billing</strong> e crie a chave em <strong>API Keys</strong>. A API é paga por uso, separada da assinatura do Claude.
+            Cada análise custa em torno de US$ 0,05 a 0,10 com o Opus 5.5 e cerca de metade com o Sonnet 5.5.
+          </p>
+        </details>
+        {msg && <Notice tone={msg.tom === "ok" ? undefined : "amber"}>{msg.texto}</Notice>}
+      </div>
+    </div>
   );
 }
 
@@ -390,10 +460,7 @@ export function Settings({ theme }: { theme: Theme }) {
           </div>
         </div>
 
-        <div className="card">
-          <div className="row"><LuSparkles /><h2>Recursos de IA</h2></div>
-          <p className="card-sub">Desativados. Dependem de autorização da empresa para envio de dados a serviço externo (Claude API), com anonimização de dados pessoais.</p>
-        </div>
+        <IaExterna />
 
         <VersaoCard versaoAntiga={versao} />
 

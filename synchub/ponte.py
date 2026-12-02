@@ -29,6 +29,7 @@ from . import base_conhecimento
 from . import __version__
 from .caminhos import RAIZ
 from . import jira_direto
+from . import ia_claude
 from .status_plugg import StatusPlugg
 from . import saude
 from . import investigacoes
@@ -48,6 +49,7 @@ TAMANHO_MAXIMO_KB = 70_000_000  # Base de Conhecimento inteira (artigos importad
 TAMANHO_MAXIMO_INVESTIGACAO = 3_000_000  # investigação com evidências (logs, payloads) ou relatório exportado
 TAMANHO_MAXIMO_RESPOSTA = 30_000_000  # resposta da extensão (issue do Jira com comentários, relatório do Salesforce)
 TAMANHO_MAXIMO_IMAGEM = 16_000_000  # imagem de documento importado na Base de Conhecimento (base64)
+TAMANHO_MAXIMO_IA = 300_000  # chamado + caso parecido + Jira + artigo para a IA externa (o motor ainda corta cada parte)
 TAMANHO_MAXIMO_BASE = 30_000_000  # base de casos do Salesforce (relatório já lido pela janela)
 # ID fixo da extensão do N1 Toolbox (vem da "key" do extensao/manifest.json).
 ID_EXTENSAO = os.environ.get("N1_ID_EXTENSAO", "bnofflgpaapkcdklhdbncoaeohalgmld")
@@ -291,6 +293,8 @@ class Ponte(BaseHTTPRequestHandler):
                 return self._json(502, {"erro": "Não foi possível abrir o incidente na página de status agora."})
         if caminho == "/api/jira/status":
             return self._json(200, {"token": jira_direto.tem_token()})
+        if caminho == "/api/ia/status":
+            return self._json(200, ia_claude.status())
         if caminho == "/api/caso":
             return self._json(200, {"caso": canal.caso, "seq": canal.caso_seq})
         if caminho == "/api/eventos":
@@ -324,14 +328,14 @@ class Ponte(BaseHTTPRequestHandler):
         caminho = urlparse(self.path).path
         if caminho not in ("/api/integrar", "/api/consultar", "/api/extensao/pedir", "/api/extensao/instalar", "/api/janela/abrir",
                            "/api/app/atualizar", "/api/jira/token", "/api/sf/base", "/api/kb/imagem",
-                           "/api/investigacoes", "/api/relatorio/exportar", "/api/kb/artigos") \
+                           "/api/investigacoes", "/api/relatorio/exportar", "/api/kb/artigos", "/api/ia/config", "/api/ia/analisar") \
                 and ("POST", caminho) not in ROTAS_DA_EXTENSAO:
             return self._json(404, {"erro": "Rota não encontrada."})
         try:
             dados = self._ler_json({"/api/extensao/caso": TAMANHO_MAXIMO_CASO, "/api/extensao/resposta": TAMANHO_MAXIMO_RESPOSTA,
                                     "/api/sf/base": TAMANHO_MAXIMO_BASE, "/api/kb/imagem": TAMANHO_MAXIMO_IMAGEM, "/api/investigacoes": TAMANHO_MAXIMO_INVESTIGACAO,
                                     "/api/relatorio/exportar": TAMANHO_MAXIMO_INVESTIGACAO,
-                                    "/api/kb/artigos": TAMANHO_MAXIMO_KB}.get(caminho, TAMANHO_MAXIMO_CORPO))
+                                    "/api/kb/artigos": TAMANHO_MAXIMO_KB, "/api/ia/analisar": TAMANHO_MAXIMO_IA}.get(caminho, TAMANHO_MAXIMO_CORPO))
         except ValueError as erro:
             return self._json(400, {"erro": str(erro)})
         if caminho == "/api/app/atualizar":
@@ -345,6 +349,10 @@ class Ponte(BaseHTTPRequestHandler):
             return self._json(200, {"ok": True})
         if caminho == "/api/jira/token":
             return self._json(*jira_token(dados))
+        if caminho == "/api/ia/config":
+            return self._json(*ia_claude.atender_config(dados))
+        if caminho == "/api/ia/analisar":
+            return self._json(*ia_claude.atender_analise(dados))
         if caminho == "/api/sf/base":
             return self._json(*salvar_base_casos(dados))
         if caminho == "/api/investigacoes":

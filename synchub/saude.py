@@ -129,8 +129,14 @@ def verificar(servidor, base_casos, versao_app, forcar=False, tem_token=jira_dir
         itens.append(item("status", "Página de status da Plugg.to", "inativo", "Ainda não consultada nesta sessão (abra a aba Status da Plugg.to).",
                           permissoes="Página pública, só leitura."))
 
-    itens.append(item("ia", "IA externa", "inativo", "Desligada. Nenhum dado de chamado é enviado para fora.",
-                      orientacao="Só será ligada com autorização."))
+    from . import ia_claude
+    ia = ia_claude.status()
+    if ia["ligada"] and ia["temChave"]:
+        itens.append(item("ia", "IA externa (Claude)", "ok", f"Ligada · {ia_claude.MODELOS[ia['modelo']]}. Só envia quando você clica em Analisar com o Claude.",
+                          permissoes="Envia o texto do chamado (com e-mails, telefones, CPF e CNPJ mascarados) para a API da Anthropic."))
+    else:
+        itens.append(item("ia", "IA externa (Claude)", "inativo", "Desligada. Nenhum dado de chamado é enviado para fora.",
+                          orientacao="Para testar, cole a sua chave da API em Configurações > IA externa e ligue."))
     return {"verificadoEm": _iso(agora), "itens": itens}
 
 
