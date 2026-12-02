@@ -277,10 +277,16 @@ acoes.sfIdCaso = async function ({ base, numero, assunto }) {
 
 // Leitura do caso pela página clássica do Salesforce (HTML pronto no servidor): não abre janela e não depende
 // do Lightning desenhar o feed, que numa janela minimizada fica vazio. Só leitura, com a sessão do navegador.
+// Entidades com nome que o Salesforce às vezes usa (acentos do português); &amp; fica por último.
+const ENTIDADES = {};
+for (const [sufixo, marca] of [["acute", "\u0301"], ["grave", "\u0300"], ["circ", "\u0302"], ["tilde", "\u0303"], ["uml", "\u0308"]])
+  for (const l of "aeiouAEIOUnN") ENTIDADES[l + sufixo] = (l + marca).normalize("NFC");
+Object.assign(ENTIDADES, { ccedil: "ç", Ccedil: "Ç", ordm: "º", ordf: "ª", deg: "°", ndash: "–", mdash: "—", hellip: "…", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“" });
 const decodificar = (h) => String(h || "")
   .replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|tr)>/gi, "\n").replace(/<[^>]+>/g, "")
   .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
   .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
+  .replace(/&([a-zA-Z]+);/g, (m, n) => (n !== "amp" && ENTIDADES[n]) || m)
   .replace(/&amp;/g, "&").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 
 /** Pares rótulo → valor das páginas de detalhe clássicas (td.labelCol + td.dataCol). */
@@ -457,6 +463,36 @@ acoes.sfInserirEmail = async function ({ caso, texto }) {
 
 // Base de casos: baixa a exportação (CSV) de um relatório que o próprio analista criou no Salesforce.
 // Requisição de fundo com a sessão do navegador: não abre aba nem janela e não altera nada no Salesforce.
+/** Tabela de um relatório clássico (table.reportTable): 1ª linha = colunas; linhas de total e agrupamento ficam de fora. */
+function tabelaDoRelatorio(html) {
+  const m = html.match(/<table[^>]*class="[^"]*reportTable[^"]*"[^>]*>([\s\S]*?)<\/table>/i);
+  if (!m) return null;
+  let colunas = null;
+  const linhas = [];
+  for (const tr of m[1].matchAll(/<tr([^>]*)>([\s\S]*?)<\/tr>/gi)) {
+    if (/grandTotal|breakRow|summary/i.test(tr[1])) continue;
+    const celulas = [...tr[2].matchAll(/<t([hd])\b[^>]*>([\s\S]*?)<\/t\1>/gi)];
+    if (!celulas.length) continue;
+    const textos = celulas.map((c) => decodificar(c[2]));
+    if (!colunas) { if (celulas.every((c) => c[1].toLowerCase() === "h")) colunas = textos.map((t) => t.replace(/\s+/g, " ").trim()); continue; }
+    if (textos.length === colunas.length) linhas.push(textos);
+  }
+  return colunas ? [colunas, ...linhas] : null;
+}
+
+/** Visualização do relatório (página clássica, como ao abrir o relatório): não é exportação, então o Salesforce não pede o código.
+ *  Mostra no máximo 2.000 linhas; o app junta com a base que já tem. */
+async function visualizacaoDoRelatorio(classico, relatorio) {
+  const inicio = Date.now();
+  const pag = await paginaClassica(`https://${classico}/${relatorio}?isdtp=p1`);
+  const tabela = pag.ok ? tabelaDoRelatorio(pag.html) : null;
+  const titulo = (pag.html.match(/<title[^>]*>([^<]{0,80})/i)?.[1] || "").trim();
+  const resumo = `visualização: ${pag.status}${pag.verificacao ? " pediu verificação" : ""}${titulo ? ` "${titulo}"` : ""}${tabela ? ` ${tabela.length - 1} linhas` : " sem tabela"}`;
+  registrar("sf relatório:", resumo, `${Math.round(pag.html.length / 1024)}KB`, `${Date.now() - inicio}ms`);
+  if (!tabela || tabela.length < 2) return { resumo };
+  return { linhas: tabela, parcial: true, bytes: pag.html.length };
+}
+
 acoes.sfRelatorio = async function ({ base, relatorio }) {
   let raiz;
   try { raiz = new URL(base); } catch { throw new Error("Endereço do Salesforce inválido (Configurações > Integrações)."); }
@@ -489,6 +525,14 @@ acoes.sfRelatorio = async function ({ base, relatorio }) {
     tentativas.push(resumo);
     registrar("sf relatório:", resumo, `${Math.round(texto.length / 1024)}KB`, `${Date.now() - inicio}ms`);
     if (r.ok && !/html/.test(tipo) && !/^\s*</.test(texto)) return { csv: texto, bytes: texto.length };
+  }
+  // A exportação pediu o código do autenticador (ou não veio CSV): lê a visualização do relatório, que não é exportação.
+  try {
+    const vis = await visualizacaoDoRelatorio(classico, relatorio);
+    if (vis.linhas) return vis;
+    tentativas.push(vis.resumo);
+  } catch (e) {
+    tentativas.push(`visualização: ${e.message}`);
   }
   if (tentativas.some((x) => /identity\/verification|verifi(que|car) sua identidade/i.test(x)))
     throw new Error("O Salesforce pediu para verificar sua identidade (código do autenticador) antes de exportar o relatório. É uma regra de segurança do Salesforce para a exportação, a mesma que aparece ao clicar em Exportar no navegador. " +

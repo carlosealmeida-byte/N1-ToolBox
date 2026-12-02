@@ -4,7 +4,7 @@
  * pelo motor, as buscas no Jira que o app pede.
  */
 import { BASE_MOTOR } from "./synchub";
-import { lerRelatorioCsv, lerRelatorioLinhas, type CasoBase } from "../../../../packages/core/casos-base";
+import { juntarCasos, lerRelatorioCsv, lerRelatorioLinhas, type CasoBase } from "../../../../packages/core/casos-base";
 import { parseCsv } from "../../../../packages/core/sheet-validator";
 import { readXlsx } from "../../../../packages/core/xlsx-reader";
 import { ranquearPorTema, temaDoChamado, termosJira } from "../../../../packages/core/tema-chamado";
@@ -199,12 +199,21 @@ export async function carregarBaseCasos(): Promise<BaseCasos> {
 
 /** A extensão baixa o CSV do relatório (com a sessão do navegador); a janela lê, filtra PLUGG.TO e o motor guarda no computador. */
 export type Etapa = (texto: string) => void;
-export async function atualizarBaseCasos(base: string, relatorio: string, etapa: Etapa = () => {}): Promise<{ total: number; outrasUnidades: number; colunas: string[] }> {
+export interface ResultadoBase { total: number; outrasUnidades: number; colunas: string[]; parcial?: { lidos: number; novos: number; atualizados: number } }
+export async function atualizarBaseCasos(base: string, relatorio: string, etapa: Etapa = () => {}): Promise<ResultadoBase> {
   etapa("Pedindo à extensão para baixar o relatório do Salesforce (costuma levar de 5 a 40 s; limite de 100 s)");
-  const { csv, bytes } = await pedir<{ csv: string; bytes: number }>("sfRelatorio", { base, relatorio }, 100_000);
-  etapa(`Relatório recebido (${Math.max(1, Math.round((bytes || csv.length) / 1024))} KB). Lendo os casos…`);
-  const r = lerRelatorioCsv(csv, UNIDADE_ESPERADA);
+  const d = await pedir<{ csv?: string; linhas?: string[][]; parcial?: boolean; bytes: number }>("sfRelatorio", { base, relatorio }, 100_000);
+  etapa(`Relatório recebido (${Math.max(1, Math.round((d.bytes || d.csv?.length || 0) / 1024))} KB). Lendo os casos…`);
+  const r = d.linhas ? lerRelatorioLinhas(d.linhas, UNIDADE_ESPERADA) : lerRelatorioCsv(d.csv ?? "", UNIDADE_ESPERADA);
   if (!r.casos.length) throw new Error(`O relatório veio sem casos PLUGG.TO (colunas: ${r.colunas.join(", ") || "nenhuma"}).`);
+  if (d.parcial) {
+    // Veio da visualização (sem exportar): só as primeiras linhas. Junta com a base que já existe.
+    const atual = await carregarBaseCasos();
+    const j = juntarCasos(atual.casos, r.casos);
+    etapa(`Juntando ${r.casos.length} casos com a base (${j.novos} novos)…`);
+    await motorJson("/api/sf/base", { casos: j.casos, atualizadoEm: new Date().toISOString(), relatorio, colunas: r.colunas }, 30_000);
+    return { total: j.casos.length, outrasUnidades: r.outrasUnidades, colunas: r.colunas, parcial: { lidos: r.casos.length, novos: j.novos, atualizados: j.atualizados } };
+  }
   etapa(`Salvando ${r.casos.length} casos neste computador…`);
   await motorJson("/api/sf/base", { casos: r.casos, atualizadoEm: new Date().toISOString(), relatorio, colunas: r.colunas }, 30_000);
   return { total: r.casos.length, outrasUnidades: r.outrasUnidades, colunas: r.colunas };

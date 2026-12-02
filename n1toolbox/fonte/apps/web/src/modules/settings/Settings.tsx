@@ -60,7 +60,10 @@ function BaseCasosSalesforce({ sfBase }: { sfBase: string }) {
     try {
       const r = await atualizarBaseCasos(sfBase, id, setEtapa);
       setInfo({ total: r.total, atualizadoEm: new Date().toISOString() });
-      setMsg({ tom: "ok", texto: `Base atualizada em ${Math.max(1, Math.round((Date.now() - t0) / 1000))} s: ${r.total} casos PLUGG.TO${r.outrasUnidades ? ` (${r.outrasUnidades} de outras unidades ignorados)` : ""}. Colunas lidas: ${r.colunas.join(", ")}.` });
+      const seg = Math.max(1, Math.round((Date.now() - t0) / 1000));
+      setMsg({ tom: "ok", texto: r.parcial
+        ? `Base atualizada em ${seg} s sem exportar (o Salesforce pede o código só na exportação): li ${r.parcial.lidos} casos da visualização do relatório, ${r.parcial.novos} ${r.parcial.novos === 1 ? "novo" : "novos"} e ${r.parcial.atualizados} ${r.parcial.atualizados === 1 ? "atualizado" : "atualizados"}. Agora são ${r.total} casos. A visualização mostra até 2.000 linhas: deixe o relatório ordenado pela data de abertura, do mais novo para o mais antigo.`
+        : `Base atualizada em ${seg} s: ${r.total} casos PLUGG.TO${r.outrasUnidades ? ` (${r.outrasUnidades} de outras unidades ignorados)` : ""}. Colunas lidas: ${r.colunas.join(", ")}.` });
     } catch (e) { setMsg({ tom: "erro", texto: (e as Error).message }); }
     setOcupado(false);
   };
