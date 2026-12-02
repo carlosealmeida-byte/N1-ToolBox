@@ -5,6 +5,7 @@ baixa o instalador "N1Toolbox-Setup.exe" e o executa em modo silencioso; o insta
 instala por cima (mantendo os dados do usuário) e abre o app de novo.
 Sem internet, GitHub bloqueado ou qualquer erro: não faz nada e o app abre com a versão atual.
 Versões de desenvolvimento (sem número de build) nunca se atualizam.
+Em Configurações, o botão "Verificar atualização" usa verificar() e atualizar_agora() pela ponte.
 """
 
 import json
@@ -51,14 +52,33 @@ def precisa_atualizar(instalada, publicada):
     return bool(atual) and bool(nova) and nova > atual
 
 
-def atualizar_se_houver():
-    """Devolve True se iniciou o instalador da nova versão (o app deve fechar em seguida)."""
+def pagina_releases(repositorio):
+    return f"https://github.com/{repositorio}/releases/latest"
+
+
+def pode_instalar():
+    """Só o app instalado (.exe no Windows) troca a si mesmo; em desenvolvimento, nunca."""
+    return getattr(sys, "frozen", False) and sys.platform.startswith("win")
+
+
+def verificar():
+    """Consulta a última Release no GitHub. Usado pelo botão "Verificar atualização" em Configurações.
+
+    Levanta exceção se o GitHub não responder (sem internet, bloqueado...).
+    """
     config = ler_config()
-    if not config.get("ativo", True) or not getattr(sys, "frozen", False) or not sys.platform.startswith("win"):
-        return False
     tag, url = ultima_release(config["repositorio"])
-    if not url or not precisa_atualizar(VERSAO_APP, tag):
-        return False
+    return {
+        "instalada": VERSAO_APP,
+        "publicada": tag,
+        "haNova": precisa_atualizar(VERSAO_APP, tag),
+        "podeInstalar": bool(url) and pode_instalar(),
+        "pagina": pagina_releases(config["repositorio"]),
+    }
+
+
+def instalar(url):
+    """Baixa o instalador e o executa em modo silencioso. Devolve True se o instalador foi iniciado."""
     destino = os.path.join(tempfile.gettempdir(), ARQUIVO_INSTALADOR)
     conteudo = _get(url, timeout=120)
     if not conteudo.startswith(b"MZ"):  # precisa ser um executável do Windows
@@ -67,3 +87,24 @@ def atualizar_se_houver():
         f.write(conteudo)
     subprocess.Popen([destino, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/ATUALIZACAO=1"], close_fds=True)
     return True
+
+
+def atualizar_se_houver():
+    """Devolve True se iniciou o instalador da nova versão (o app deve fechar em seguida)."""
+    config = ler_config()
+    if not config.get("ativo", True) or not pode_instalar():
+        return False
+    tag, url = ultima_release(config["repositorio"])
+    if not url or not precisa_atualizar(VERSAO_APP, tag):
+        return False
+    return instalar(url)
+
+
+def atualizar_agora():
+    """Botão "Atualizar agora": confere de novo no GitHub (não confia em URL vinda da tela) e instala."""
+    if not pode_instalar():
+        return False
+    tag, url = ultima_release(ler_config()["repositorio"])
+    if not url or not precisa_atualizar(VERSAO_APP, tag):
+        return False
+    return instalar(url)

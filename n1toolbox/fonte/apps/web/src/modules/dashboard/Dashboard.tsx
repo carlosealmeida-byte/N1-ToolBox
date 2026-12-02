@@ -1,50 +1,101 @@
-import { LuChevronRight, LuZap } from "react-icons/lu";
-import { MODULES, TOOLS, type RouteId } from "../../app/routes";
+import type { ReactNode } from "react";
+import { LuArrowUpRight, LuClock } from "react-icons/lu";
+import { ALL_ROUTES, MODULES, TOOLS, type RouteId } from "../../app/routes";
 
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
 }
 
-export function Dashboard({ go, name }: { go: (r: RouteId) => void; name: string }) {
+function today() {
+  return new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" });
+}
+
+/** Miniatura ilustrativa de cada módulo (exemplos fixos, não são dados reais). */
+const PREVIEWS: Partial<Record<RouteId, ReactNode>> = {
+  orders: (
+    <>
+      <div className="pv-line"><b>2000001234567890</b><span className="pv-ok">integrado</span></div>
+      <div className="pv-line"><b>2000001234567891</b><span className="pv-ok">integrado</span></div>
+      <div className="pv-line"><b>2000001234567892</b><span className="pv-wait">na fila…</span></div>
+    </>
+  ),
+  queries: (
+    <div className="pv-code">{"{\n  "}<span className="k">"status"</span>{": "}<span className="s">"paid"</span>{",\n  "}<span className="k">"channel"</span>{": "}<span className="s">"Shopee"</span>{",\n  "}<span className="k">"total"</span>{": "}<span className="n">189.90</span>{"\n}"}</div>
+  ),
+  analysis: (
+    <div className="pv-case">
+      <span>Case 00482117 · Pedido não integrado</span>
+      <strong>3 casos parecidos · 1 bug no Jira</strong>
+      <div className="pv-bar"><i /></div>
+    </div>
+  ),
+  n2: (
+    <>
+      <div className="pv-check"><i className="on">✓</i>O que está acontecendo</div>
+      <div className="pv-check"><i className="on">✓</i>O que já foi analisado</div>
+      <div className="pv-check"><i />Evidência anexada</div>
+    </>
+  ),
+  knowledge: (
+    <>
+      <div className="pv-search">nota fiscal rejeitada</div>
+      <div className="pv-hit">Como reenviar a <mark>nota fiscal</mark> ao canal</div>
+    </>
+  ),
+  tools: (
+    <>
+      <div className="pv-row"><span className="pv-chip on">Pedidos</span><span className="pv-chip">Templates</span><span className="pv-chip">Planilhas</span></div>
+      <div className="pv-line"><b>123, 456, 789</b><span className="pv-ok">copiado</span></div>
+    </>
+  ),
+};
+
+export function Dashboard({ go, name, recent }: { go: (r: RouteId) => void; name: string; recent: RouteId[] }) {
   const first = name.trim().split(/\s+/)[0];
-  const modules = MODULES.filter((m) => m.id !== "dashboard" && m.id !== "settings");
+  const modules = MODULES.filter((m) => m.id !== "dashboard" && m.id !== "settings" && m.tag !== "Planejado");
+  const planned = MODULES.filter((m) => m.tag === "Planejado");
+  // atalhos: as 3 últimas telas abertas; sem histórico ainda, as ferramentas rápidas
+  const vistos = recent.map((id) => ALL_ROUTES.find((r) => r.id === id)).filter((r): r is (typeof ALL_ROUTES)[number] => !!r);
+  const atalhos = vistos.length ? vistos : TOOLS;
 
   return (
     <>
-      <div className="hero-art" aria-hidden="true"><i /><i /><i /><i /></div>
-      <div className="hero">
-        <h1>{greeting()}{first ? `, ${first}` : ""}!</h1>
-        <p>Sua central de ferramentas para o suporte <b>N1</b>.</p>
+      <div className="dash-head">
+        <div>
+          <div className="dash-meta">{today()}</div>
+          <h1>{greeting()}{first ? <>, <em>{first}</em></> : null}.</h1>
+          <div className="recent">
+            <span className="recent-label">{vistos.length ? "Abertos por último" : "Atalhos"}</span>
+            {atalhos.map((t) => (
+              <button key={t.id} className="recent-item" onClick={() => go(t.id)}><t.icon />{t.label}</button>
+            ))}
+          </div>
+        </div>
       </div>
 
-      <div className="grid-2" style={{ position: "relative" }}>
+      <nav className="mods" aria-label="Módulos">
         {modules.map((m) => (
-          <button key={m.id} className={`card module-card tone-${m.tone ?? "accent"}`} onClick={() => go(m.id)}>
-            <div className={`icon-tile tone-${m.tone ?? "accent"}`}><m.icon /></div>
-            <div style={{ position: "relative", zIndex: 1 }}>
-              <h3>{m.label}</h3>
-              <p>{m.description}</p>
-              {m.tag && <span className={`tag ${m.tag === "Planejado" ? "neutral" : `tone-${m.tone}`}`} style={{ marginTop: 12 }}>{m.tag}</span>}
+          <button key={m.id} className="mod spot" onClick={() => go(m.id)}>
+            <div className="pv" aria-hidden="true">{PREVIEWS[m.id]}</div>
+            <div className="mod-body">
+              <div className="icon-tile"><m.icon /></div>
+              <div>
+                <h3>{m.label}</h3>
+                <p>{m.description}</p>
+              </div>
+              <LuArrowUpRight className="chev" />
             </div>
-            <LuChevronRight className="chev" />
           </button>
         ))}
-      </div>
+      </nav>
 
-      <div className="section-title"><LuZap /> Acesso rápido</div>
-      <div className="card quick">
-        {TOOLS.map((t) => (
-          <button key={t.id} onClick={() => go(t.id)}>
-            <div className={`icon-tile tone-${t.tone ?? "accent"}`}><t.icon /></div>
-            <div>
-              <strong>{t.label}</strong>
-              <span>{t.description}</span>
-            </div>
-            <LuChevronRight className="chev" />
-          </button>
-        ))}
-      </div>
+      {planned.map((m) => (
+        <button key={m.id} className="soon" onClick={() => go(m.id)}>
+          <LuClock />
+          <span><strong>{m.label}</strong> · em construção. {m.description}</span>
+        </button>
+      ))}
     </>
   );
 }

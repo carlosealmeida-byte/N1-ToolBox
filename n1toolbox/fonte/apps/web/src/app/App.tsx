@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { LuMoon, LuSearch, LuSun } from "react-icons/lu";
 import { ALL_ROUTES, MODULES, type RouteId } from "./routes";
-import { ToastProvider } from "../components/ui";
+import { Clock, ToastProvider } from "../components/ui";
 import { useSetting } from "../data/storage";
 import { Dashboard } from "../modules/dashboard/Dashboard";
 import { QuickTools } from "../modules/quick-tools/QuickTools";
@@ -18,6 +18,7 @@ import { Analysis } from "../modules/analysis/Analysis";
 import { manterMotorAtivo } from "../data/synchub";
 import { ouvirMotor } from "../data/extension";
 import { useTheme } from "../data/theme";
+import { N1_LOGO } from "../data/brand";
 
 function useHashRoute(): [RouteId, (r: RouteId) => void] {
   const get = () => (window.location.hash.replace(/^#\/?/, "") || "dashboard") as RouteId;
@@ -37,9 +38,27 @@ function useHashRoute(): [RouteId, (r: RouteId) => void] {
 export function App() {
   const [route, go] = useHashRoute();
   const [name] = useSetting("profile.name", "");
+  const [recent, setRecent] = useSetting<RouteId[]>("nav.recent", []);
+  useEffect(() => {
+    // últimas telas abertas (atalhos do Dashboard); o Dashboard em si não conta
+    if (route === "dashboard") return;
+    setRecent((prev) => [route, ...prev.filter((r) => r !== route)].slice(0, 3));
+  }, [route]);
   const [q, setQ] = useState("");
   const theme = useTheme();
   useEffect(() => manterMotorAtivo(), []);
+  useEffect(() => {
+    // brilho que segue o cursor nos elementos .spot (só visual)
+    const on = (e: PointerEvent) => {
+      const el = (e.target as Element | null)?.closest?.(".spot") as HTMLElement | null;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      el.style.setProperty("--mx", `${e.clientX - r.left}px`);
+      el.style.setProperty("--my", `${e.clientY - r.top}px`);
+    };
+    document.addEventListener("pointermove", on, { passive: true });
+    return () => document.removeEventListener("pointermove", on);
+  }, []);
   useEffect(() => ouvirMotor(), []);
 
   const results = useMemo(() => {
@@ -53,7 +72,7 @@ export function App() {
 
   const page = (() => {
     switch (route) {
-      case "dashboard": return <Dashboard go={go} name={name} />;
+      case "dashboard": return <Dashboard go={go} name={name} recent={recent} />;
       case "orders": return <OrderIntegration />;
       case "queries": return <ApiQueries />;
       case "analysis": return <Analysis go={go} />;
@@ -72,17 +91,18 @@ export function App() {
     <ToastProvider>
       <div className="app">
         <header className="topbar">
-          <button className="brand" style={{ background: "none", border: 0, borderRight: "1px solid rgba(255,255,255,.18)", color: "inherit", cursor: "pointer", textAlign: "left" }} onClick={() => go("dashboard")}>
-            <div className="brand-mark">N1</div>
+          <button className="brand" onClick={() => go("dashboard")}>
+            <img className="brand-mark" src={N1_LOGO} alt="" />
             <div>
               <div className="brand-name">N1 Toolbox</div>
+              <div className="brand-sub">Suporte Plugg.to</div>
             </div>
           </button>
           <div className="top-search">
             <LuSearch />
             <input
               aria-label="Buscar ferramenta"
-              placeholder="Buscar ferramenta… (ex: pedidos, planilha, template)"
+              placeholder="Buscar ferramenta (pedidos, planilha, template…)"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => {
@@ -102,6 +122,7 @@ export function App() {
             )}
           </div>
           <div className="top-actions">
+            <Clock />
             <button className="icon-btn" title={theme.resolved === "dark" ? "Usar tema claro" : "Usar tema escuro"}
               onClick={() => theme.setMode(theme.resolved === "dark" ? "light" : "dark")}>
               {theme.resolved === "dark" ? <LuSun /> : <LuMoon />}
@@ -126,7 +147,16 @@ export function App() {
             </div>
           </aside>
           <div className="main">
-            <main className="content">{page}</main>
+            <main className="content" key={route}>
+              {route !== "dashboard" && (
+                <div className="crumb">
+                  <span>N1 Toolbox</span><i />
+                  {route.includes("/") ? <><span>{ALL_ROUTES.find((r) => r.id === section)?.label}</span><i /></> : null}
+                  <b>{ALL_ROUTES.find((r) => r.id === route)?.label ?? ""}</b>
+                </div>
+              )}
+              {page}
+            </main>
           </div>
         </div>
       </div>

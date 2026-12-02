@@ -39,6 +39,35 @@ export async function statusSyncHub(): Promise<{ versao: string; maxPedidos: num
   }
 }
 
+/* ---------- Atualização do aplicativo (Releases do GitHub) ---------- */
+export interface Atualizacao {
+  instalada: string;
+  publicada: string;
+  haNova: boolean;
+  podeInstalar: boolean;
+  pagina: string;
+}
+
+const REPO = "carlosealmeida-byte/N1-ToolBox";
+
+/** Pergunta ao motor (que sabe a versão instalada). Sem motor, consulta o GitHub direto só para mostrar a última versão. */
+export async function verificarAtualizacao(): Promise<Atualizacao> {
+  try {
+    return await json<Atualizacao>("/api/app/atualizacao", undefined, 15_000);
+  } catch (e) {
+    if ((e as Error).message && !/fetch|Failed|NetworkError|abort/i.test((e as Error).message)) throw e;
+  }
+  const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } });
+  if (!r.ok) throw new Error("Não foi possível consultar o GitHub. Confira a internet e tente de novo.");
+  const d = await r.json();
+  return { instalada: "", publicada: d.tag_name ?? "", haNova: false, podeInstalar: false, pagina: `https://github.com/${REPO}/releases/latest` };
+}
+
+/** Baixa e abre o instalador da nova versão; o app fecha e reabre sozinho. */
+export async function instalarAtualizacao(): Promise<void> {
+  await json<{ ok: boolean }>("/api/app/atualizar", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }, 180_000);
+}
+
 export async function rotasSyncHub(): Promise<Rotas> {
   return (await json<{ rotas: Rotas }>("/api/rotas")).rotas;
 }

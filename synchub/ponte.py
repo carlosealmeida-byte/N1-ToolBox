@@ -220,6 +220,12 @@ class Ponte(BaseHTTPRequestHandler):
                 return self._json(500, {"erro": f"Não foi possível ler o rotas.json: {erro}"})
         if caminho == "/api/consultas":
             return self._json(200, catalogo_consultas())
+        if caminho == "/api/app/atualizacao":
+            from . import atualizar_app
+            try:
+                return self._json(200, atualizar_app.verificar())
+            except Exception:
+                return self._json(502, {"erro": "Não foi possível consultar o GitHub. Confira a internet e tente de novo."})
         canal = self.server.canal
         consulta = parse_qs(urlparse(self.path).query)
         if caminho == "/api/extensao/status":
@@ -253,13 +259,22 @@ class Ponte(BaseHTTPRequestHandler):
         if self._bloqueada():
             return
         caminho = urlparse(self.path).path
-        if caminho not in ("/api/integrar", "/api/consultar", "/api/extensao/pedir", "/api/janela/abrir") \
+        if caminho not in ("/api/integrar", "/api/consultar", "/api/extensao/pedir", "/api/janela/abrir", "/api/app/atualizar") \
                 and ("POST", caminho) not in ROTAS_DA_EXTENSAO:
             return self._json(404, {"erro": "Rota não encontrada."})
         try:
             dados = self._ler_json(TAMANHO_MAXIMO_CASO if caminho == "/api/extensao/caso" else TAMANHO_MAXIMO_CORPO)
         except ValueError as erro:
             return self._json(400, {"erro": str(erro)})
+        if caminho == "/api/app/atualizar":
+            from . import atualizar_app
+            try:
+                iniciou = atualizar_app.atualizar_agora()
+            except Exception:
+                return self._json(502, {"erro": "Não foi possível baixar a nova versão. Confira a internet e tente de novo."})
+            if not iniciou:
+                return self._json(409, {"erro": "Nenhuma versão nova para instalar."})
+            return self._json(200, {"ok": True})
         if caminho.startswith("/api/extensao/") or caminho == "/api/janela/abrir":
             return self._json(*self._canal_post(caminho, dados))
         if caminho == "/api/consultar":

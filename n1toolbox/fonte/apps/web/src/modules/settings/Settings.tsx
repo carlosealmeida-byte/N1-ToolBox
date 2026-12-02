@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { LuCheck, LuCircleCheck, LuCircleX, LuMonitor, LuMoon, LuPalette, LuPlug, LuPuzzle, LuRotateCcw, LuSparkles, LuSun } from "react-icons/lu";
+import { LuCheck, LuDownload, LuLoader, LuRefreshCw, LuCircleCheck, LuCircleX, LuMonitor, LuMoon, LuPalette, LuPlug, LuPuzzle, LuRotateCcw, LuSparkles, LuSun } from "react-icons/lu";
 import { ACCENT_PRESETS, DEFAULT_ACCENT, isValidHex, type ThemeMode, type useTheme } from "../../data/theme";
 import { Notice, PageHeader, useToast } from "../../components/ui";
 import { useSetting } from "../../data/storage";
-import { statusSyncHub } from "../../data/synchub";
+import { instalarAtualizacao, statusSyncHub, verificarAtualizacao, type Atualizacao } from "../../data/synchub";
 import { statusExtensao } from "../../data/extension";
 import { SF_PADRAO } from "../analysis/Analysis";
 
@@ -45,13 +45,13 @@ const MODOS: { id: ThemeMode; nome: string; icon: typeof LuSun; claro: boolean |
 
 function Miniatura({ claro, accent }: { claro: boolean | null; accent: string }) {
   const parte = (c: boolean) => (
-    <i style={{ display: "grid", gridTemplateColumns: "26% 1fr", background: c ? "#f2f6fb" : "#08111f" }}>
-      <i style={{ background: c ? "#fff" : "#0f1b2e", borderRight: `1px solid ${c ? "#e2e9f2" : "#1e3150"}`, padding: 5 }}>
+    <i style={{ display: "grid", gridTemplateColumns: "26% 1fr", background: c ? "#f3f4f6" : "#0d0e11" }}>
+      <i style={{ background: c ? "#fcfcfd" : "#14161a", borderRight: `1px solid ${c ? "#e2e4e9" : "#26292f"}`, padding: 5 }}>
         <i style={{ display: "block", height: 6, borderRadius: 3, background: accent, opacity: 0.9 }} />
       </i>
       <i style={{ padding: 6, display: "grid", gap: 4, alignContent: "start" }}>
-        <i style={{ display: "block", height: 7, width: "60%", borderRadius: 3, background: c ? "#0b1a31" : "#e6edf7" }} />
-        <i style={{ display: "block", height: 16, borderRadius: 4, background: c ? "#fff" : "#13223a", boxShadow: `inset 0 0 0 1px ${c ? "#e2e9f2" : "#1e3150"}` }} />
+        <i style={{ display: "block", height: 7, width: "60%", borderRadius: 3, background: c ? "#111318" : "#eceef2" }} />
+        <i style={{ display: "block", height: 16, borderRadius: 4, background: c ? "#fcfcfd" : "#1b1d22", boxShadow: `inset 0 0 0 1px ${c ? "#e2e4e9" : "#26292f"}` }} />
       </i>
     </i>
   );
@@ -111,6 +111,50 @@ function Aparencia({ theme }: { theme: Theme }) {
         <span className="badge green">Sucesso</span>
         <span className="badge red">Erro</span>
       </div>
+    </div>
+  );
+}
+
+function VersaoCard({ versaoAntiga }: { versaoAntiga: string }) {
+  const [estado, setEstado] = useState<"parado" | "verificando" | "instalando">("parado");
+  const [info, setInfo] = useState<Atualizacao | null>(null);
+  const [erro, setErro] = useState("");
+  const verificar = async () => {
+    setEstado("verificando"); setErro("");
+    try { setInfo(await verificarAtualizacao()); } catch (e) { setErro((e as Error).message); }
+    setEstado("parado");
+  };
+  const instalar = async () => {
+    setEstado("instalando"); setErro("");
+    try { await instalarAtualizacao(); } catch (e) { setErro((e as Error).message); setEstado("parado"); }
+  };
+  const instalada = info?.instalada || versaoAntiga;
+  return (
+    <div className="card">
+      <div className="row"><LuRefreshCw /><h2>Versão e atualização</h2></div>
+      <p className="card-sub">
+        {instalada && instalada !== "dev" ? `Versão instalada: ${instalada}. ` : ""}
+        O app confere sozinho a última versão publicada no GitHub sempre que é aberto. Use o botão para conferir agora.
+      </p>
+      <div className="row" style={{ marginTop: 14 }}>
+        <button className="btn" onClick={verificar} disabled={estado !== "parado"}>
+          <LuRefreshCw className={estado === "verificando" ? "spin" : ""} /> {estado === "verificando" ? "Verificando…" : "Verificar atualização"}
+        </button>
+        {info && info.haNova && info.podeInstalar && (
+          <button className="btn primary" onClick={instalar} disabled={estado !== "parado"}>
+            {estado === "instalando" ? <><LuLoader className="spin" /> Baixando… o app vai fechar e abrir de novo</> : <><LuDownload /> Atualizar agora para {info.publicada}</>}
+          </button>
+        )}
+        {info && !erro && (
+          info.haNova
+            ? !info.podeInstalar && <a className="btn" href={info.pagina} target="_blank" rel="noreferrer"><LuDownload /> Baixar {info.publicada} no GitHub</a>
+            : <span className="badge green"><LuCheck /> {info.instalada ? "Você já está na versão mais nova" : `Última versão publicada: ${info.publicada}`}</span>
+        )}
+      </div>
+      {info && !info.instalada && !erro && (
+        <p className="small muted" style={{ marginTop: 10 }}>Abra pelo aplicativo N1 Toolbox para comparar com a versão instalada. <a href={info.pagina} target="_blank" rel="noreferrer">Ver no GitHub</a></p>
+      )}
+      {erro && <p className="small" style={{ marginTop: 10, color: "var(--danger)" }}>{erro}</p>}
     </div>
   );
 }
@@ -188,10 +232,7 @@ export function Settings({ theme }: { theme: Theme }) {
           <p className="card-sub">Desativados. Dependem de autorização da empresa para envio de dados a serviço externo (Claude API), com anonimização de dados pessoais.</p>
         </div>
 
-        <div className="card">
-          <h2>Versão e atualização</h2>
-          <p className="card-sub">{versao ? `Versão instalada: ${versao}. ` : ""}O N1 Toolbox se atualiza sozinho pelo GitHub sempre que é aberto (com internet). Basta fechar e abrir de novo.</p>
-        </div>
+        <VersaoCard versaoAntiga={versao} />
 
         <div className="card">
           <h2>Dados locais</h2>
