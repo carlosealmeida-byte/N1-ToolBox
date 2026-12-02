@@ -634,6 +634,15 @@ button.dg-bar:hover { background: var(--surface-2); }
 .mod:hover .pv-status:nth-child(3) { transform: translateX(8px); }
 .pv-status { transition: transform 0.5s var(--ease); }
 
+/* Diagnóstico guiado */
+.pr-num { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: var(--surface-2); color: var(--muted); margin-top: 6px; }
+.pr-passo.ok { border-color: var(--accent-border); }
+.pr-passo.problema { border-color: var(--danger); }
+.pr-passo.nao-aplica { opacity: 0.7; }
+.pr-sugestoes { position: absolute; z-index: 5; left: 0; right: 0; margin-top: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12); overflow: hidden; }
+.pr-sugestoes button { display: block; width: 100%; text-align: left; padding: 8px 12px; background: none; border: 0; font: inherit; color: inherit; cursor: pointer; }
+.pr-sugestoes button:hover { background: var(--surface-2); }
+
 /* Dashboard: prévia do cartão Investigações (evidências com a origem) */
 .pv-ev { display: flex; align-items: center; gap: 8px; padding: 5px 9px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font-family: var(--font); font-size: 12px; color: var(--text); white-space: nowrap; transition: transform 0.5s var(--ease); }
 .pv-tag { flex: none; min-width: 64px; text-align: center; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 500; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-strong); }
