@@ -15,7 +15,7 @@ import { ApiQueries } from "../modules/api-queries/ApiQueries";
 import { N2Validation } from "../modules/n2/N2Validation";
 import { Knowledge } from "../modules/knowledge/Knowledge";
 import { Analysis } from "../modules/analysis/Analysis";
-import { manterMotorAtivo } from "../data/synchub";
+import { manterMotorAtivo, statusSyncHub } from "../data/synchub";
 import { ouvirMotor } from "../data/extension";
 import { useTheme } from "../data/theme";
 import { N1_LOGO } from "../data/brand";
@@ -33,6 +33,18 @@ function useHashRoute(): [RouteId, (r: RouteId) => void] {
     window.scrollTo(0, 0);
   };
   return [ALL_ROUTES.some((m) => m.id === route) ? route : "dashboard", go];
+}
+
+/** Versão do app (e da extensão que veio com ele), discreta no rodapé do menu. */
+function VersaoApp() {
+  const [v, setV] = useState<{ app?: string; ext?: string } | null>(null);
+  useEffect(() => { statusSyncHub().then((s) => setV(s ? { app: s.versaoApp, ext: s.extensao } : null)); }, []);
+  if (!v?.app) return null;
+  return (
+    <div className="mono" style={{ marginTop: 8, fontSize: 11, opacity: 0.65 }} title={v.ext ? `Extensão ${v.ext}` : undefined}>
+      Versão {v.app === "dev" ? "de desenvolvimento" : v.app}
+    </div>
+  );
 }
 
 export function App() {
@@ -144,6 +156,7 @@ export function App() {
             <div className="sidebar-foot">
               <strong><span className="dot green" /> Modo local</strong>
               Dados salvos neste navegador. Salesforce e Jira ainda não configurados.
+              <VersaoApp />
             </div>
           </aside>
           <div className="main">

@@ -30,9 +30,9 @@ async function json<T>(caminho: string, init?: RequestInit, timeoutMs = 4000): P
   }
 }
 
-export async function statusSyncHub(): Promise<{ versao: string; maxPedidos: number; versaoInstalada?: string } | null> {
+export async function statusSyncHub(): Promise<{ versao: string; maxPedidos: number; versaoInstalada?: string; versaoApp?: string; extensao?: string } | null> {
   try {
-    const s = await json<{ app: string; versao: string; maxPedidos: number; versaoInstalada?: string }>("/api/status", undefined, 1500);
+    const s = await json<{ app: string; versao: string; maxPedidos: number; versaoInstalada?: string; versaoApp?: string; extensao?: string }>("/api/status", undefined, 1500);
     return s.app === "synchub" ? s : null;
   } catch {
     return null;
