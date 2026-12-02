@@ -601,3 +601,11 @@ button.dg-bar:hover { background: var(--surface-2); }
 .st-linha li { position: relative; }
 .st-linha li::before { content: ""; position: absolute; left: -19px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); }
 .st-linha li:first-child::before { background: var(--accent); }
+.dg-dia { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: -8px 0 16px; padding: 10px 10px 10px 16px; border-radius: var(--radius); border: 1px solid var(--accent-border); background: var(--accent-softer); font-size: 13.5px; animation: rise 0.4s var(--ease) both; }
+.dg-dia b { font-weight: 500; }
+.dg-col { cursor: pointer; }
+.dg-col.sel i { background: var(--text); }
+.dg-col.sel::after { content: ""; position: absolute; left: 50%; bottom: -9px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--text); }
+.dg-dia-casos { margin-bottom: 16px; animation: rise 0.5s var(--ease) both; }
+.dg-casos-rolagem { max-height: 420px; overflow: auto; margin-top: 12px; padding-right: 6px; }
+@media (prefers-reduced-motion: reduce) { .dg-dia, .dg-dia-casos { animation: none; } }
