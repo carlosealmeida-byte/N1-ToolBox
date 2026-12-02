@@ -6,6 +6,7 @@ import { useSetting } from "../../data/storage";
 import { instalarAtualizacao, statusSyncHub, verificarAtualizacao, type Atualizacao } from "../../data/synchub";
 import { atualizarBaseCasos, carregarBaseCasos, importarArquivoBaseCasos, configurarTokenJira, prepararInstalacaoExtensao, statusExtensao, statusTokenJira } from "../../data/extension";
 import { SF_PADRAO } from "../analysis/Analysis";
+import { SaudeIntegracoes } from "./Saude";
 import { idDoRelatorio } from "../../../../../packages/core/casos-base";
 
 type ExtState = "checking" | "found" | "absent";
@@ -334,6 +335,7 @@ export function Settings({ theme }: { theme: Theme }) {
     <>
       <PageHeader title="Configurações" subtitle="Aparência, perfil, integrações e extensão de navegador." />
       <div className="stack">
+        <SaudeIntegracoes />
         <Aparencia theme={theme} />
         <div className="card">
           <h2>Perfil</h2>

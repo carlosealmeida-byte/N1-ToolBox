@@ -29,6 +29,8 @@ from . import __version__
 from .caminhos import RAIZ
 from . import jira_direto
 from .status_plugg import StatusPlugg
+from . import saude
+from . import investigacoes
 from .canal_extensao import CanalExtensao
 from .core import consultas as mod_consultas
 from .core.integracao import TIMEOUT_PEDIDO, TIMEOUT_SELLER, chamar_rota
@@ -41,6 +43,7 @@ VERSAO_API = "2"
 PAGINA_N1 = os.path.join(RAIZ, "n1toolbox", "index.html")
 TAMANHO_MAXIMO_CORPO = 20_000
 TAMANHO_MAXIMO_CASO = 400_000  # chamado com comentários, enviado pela extensão
+TAMANHO_MAXIMO_INVESTIGACAO = 3_000_000  # investigação com evidências (logs, payloads) ou relatório exportado
 TAMANHO_MAXIMO_RESPOSTA = 30_000_000  # resposta da extensão (issue do Jira com comentários, relatório do Salesforce)
 TAMANHO_MAXIMO_IMAGEM = 16_000_000  # imagem de documento importado na Base de Conhecimento (base64)
 TAMANHO_MAXIMO_BASE = 30_000_000  # base de casos do Salesforce (relatório já lido pela janela)
@@ -268,6 +271,10 @@ class Ponte(BaseHTTPRequestHandler):
             return self._json(200, canal.status())
         if caminho == "/api/sf/base":
             return self._json(200, ler_base_casos())
+        if caminho == "/api/investigacoes":
+            return self._json(200, {"investigacoes": investigacoes.ler()})
+        if caminho == "/api/saude":
+            return self._json(200, saude.verificar(self.server, ler_base_casos, versao_app(), forcar=(consulta.get("forcar") or [""])[0] == "1"))
         if caminho == "/api/status-plugg":
             return self._json(200, self.server.status_plugg.obter(forcar=(consulta.get("forcar") or [""])[0] == "1"))
         if caminho == "/api/status-plugg/incidente":
@@ -312,12 +319,14 @@ class Ponte(BaseHTTPRequestHandler):
             return
         caminho = urlparse(self.path).path
         if caminho not in ("/api/integrar", "/api/consultar", "/api/extensao/pedir", "/api/extensao/instalar", "/api/janela/abrir",
-                           "/api/app/atualizar", "/api/jira/token", "/api/sf/base", "/api/kb/imagem") \
+                           "/api/app/atualizar", "/api/jira/token", "/api/sf/base", "/api/kb/imagem",
+                           "/api/investigacoes", "/api/relatorio/exportar") \
                 and ("POST", caminho) not in ROTAS_DA_EXTENSAO:
             return self._json(404, {"erro": "Rota não encontrada."})
         try:
             dados = self._ler_json({"/api/extensao/caso": TAMANHO_MAXIMO_CASO, "/api/extensao/resposta": TAMANHO_MAXIMO_RESPOSTA,
-                                    "/api/sf/base": TAMANHO_MAXIMO_BASE, "/api/kb/imagem": TAMANHO_MAXIMO_IMAGEM}.get(caminho, TAMANHO_MAXIMO_CORPO))
+                                    "/api/sf/base": TAMANHO_MAXIMO_BASE, "/api/kb/imagem": TAMANHO_MAXIMO_IMAGEM, "/api/investigacoes": TAMANHO_MAXIMO_INVESTIGACAO,
+                                    "/api/relatorio/exportar": TAMANHO_MAXIMO_INVESTIGACAO}.get(caminho, TAMANHO_MAXIMO_CORPO))
         except ValueError as erro:
             return self._json(400, {"erro": str(erro)})
         if caminho == "/api/app/atualizar":
@@ -333,6 +342,10 @@ class Ponte(BaseHTTPRequestHandler):
             return self._json(*jira_token(dados))
         if caminho == "/api/sf/base":
             return self._json(*salvar_base_casos(dados))
+        if caminho == "/api/investigacoes":
+            return self._json(*salvar_investigacao(dados))
+        if caminho == "/api/relatorio/exportar":
+            return self._json(*exportar_relatorio(dados))
         if caminho == "/api/kb/imagem":
             return self._json(*salvar_imagem_kb(dados))
         if caminho.startswith("/api/extensao/") or caminho == "/api/janela/abrir":
@@ -372,7 +385,9 @@ class Ponte(BaseHTTPRequestHandler):
             if caminho == "/api/extensao/pedir":
                 acao, payload = dados.get("acao"), dados.get("payload")
                 if acao in ("jiraSearch", "jiraIssue") and jira_direto.tem_token():
-                    return 200, jira_direto.atender(acao, payload if isinstance(payload, dict) else {})
+                    resposta = jira_direto.atender(acao, payload if isinstance(payload, dict) else {})
+                    canal._resultado(acao, resposta.get("ok"), resposta.get("erro", ""))
+                    return 200, resposta
                 return 200, canal.pedir(acao, payload)
             if caminho == "/api/extensao/resposta":
                 canal.responder(dados)
@@ -427,6 +442,35 @@ def salvar_imagem_kb(dados):
         with open(caminho, "wb") as f:
             f.write(conteudo)
     return 200, {"nome": nome}
+
+
+def salvar_investigacao(dados):
+    """Investigações: {"acao": "salvar", "investigacao": {...}} ou {"acao": "apagar", "id": "..."}."""
+    try:
+        if dados.get("acao") == "apagar":
+            return 200, {"ok": investigacoes.apagar(str(dados.get("id") or ""))}
+        return 200, {"investigacao": investigacoes.salvar(dados.get("investigacao"))}
+    except ValueError as erro:
+        return 400, {"erro": str(erro)}
+    except OSError:
+        return 500, {"erro": "Não foi possível gravar no computador."}
+
+
+def exportar_relatorio(dados):
+    try:
+        caminho = investigacoes.exportar(dados.get("nome"), dados.get("conteudo"))
+    except ValueError as erro:
+        return 400, {"erro": str(erro)}
+    except OSError:
+        return 500, {"erro": "Não foi possível gravar o arquivo em Downloads."}
+    abriu = False
+    if sys.platform.startswith("win"):
+        try:
+            subprocess.Popen(["explorer", "/select,", caminho], close_fds=True)  # mostra o arquivo na pasta
+            abriu = True
+        except OSError:
+            pass
+    return 200, {"caminho": caminho, "abriuPasta": abriu}
 
 
 def ler_base_casos():
