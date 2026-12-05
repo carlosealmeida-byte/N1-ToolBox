@@ -1,9 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { LuDownload, LuLoader, LuMoon, LuSearch, LuSun } from "react-icons/lu";
+import { LuDownload, LuLoader, LuMenu, LuMoon, LuPanelLeftClose, LuPanelLeftOpen, LuPlus, LuSearch, LuSun } from "react-icons/lu";
 import { ALL_ROUTES, GRUPOS, MODULES, type RouteId } from "./routes";
-import { useSaude, item, type EstadoConexao } from "../data/saude";
-import { Clock, ToastProvider, useToast } from "../components/ui";
+import { conexoesDe, ROTULO_ESTADO, useSaude } from "../data/saude";
+import { Clock, Kbd, ToastProvider, useToast } from "../components/ui";
+import { CommandPalette } from "../components/CommandPalette";
+import { Tooltips } from "../components/Tooltips";
+import { pedirSessao } from "../data/sessoes-analise";
 import { Intro } from "../components/Intro";
 import { useSetting } from "../data/storage";
 import { Dashboard } from "../modules/dashboard/Dashboard";
@@ -81,8 +84,8 @@ function VersaoApp() {
   useEffect(() => { statusSyncHub().then((s) => setV(s ? { app: s.versaoApp, ext: s.extensao } : null)); }, []);
   if (!v?.app) return null;
   return (
-    <div className="mono" style={{ marginTop: 8, fontSize: 11, opacity: 0.65 }} title={v.ext ? `Extensão ${v.ext}` : undefined}>
-      Versão {v.app === "dev" ? "de desenvolvimento" : v.app}
+    <div className="sb-versao mono" title={v.ext ? `Extensão ${v.ext}` : undefined}>
+      {v.app === "dev" ? "dev" : `v${v.app}`}
     </div>
   );
 }
@@ -99,62 +102,47 @@ function AlertaStatus({ rota }: { rota: RouteId }) {
   return pendentes && rota !== "status" ? <span className="nav-alerta" title={`${pendentes} ${pendentes === 1 ? "mudança" : "mudanças"} no status`} /> : null;
 }
 
-const ROTULO_ESTADO: Record<EstadoConexao, string> = { ok: "ok", atencao: "atenção", erro: "erro", inativo: "inativo" };
-
-/** Rodapé do menu: estado real do motor, da extensão e do Jira (o mesmo da Central de Saúde). */
-function StatusMenu({ go }: { go: (r: RouteId) => void }) {
-  const s = useSaude();
-  const linhas: { nome: string; estado: EstadoConexao | "verificando"; titulo: string }[] = [
-    { nome: "Motor local", estado: s.motor === "verificando" ? "verificando" : s.motor === "ok" ? "ok" : "erro", titulo: s.erro || "Respondendo em 127.0.0.1" },
-    ...(["extensao", "jira", "salesforce"] as const).map((k) => {
-      const i = item(s, k);
-      const nome = k === "extensao" ? "Extensão" : k === "jira" ? "Jira" : "Salesforce";
-      if (s.motor === "verificando") return { nome, estado: "verificando" as const, titulo: "Verificando…" };
-      if (!i) return { nome, estado: "inativo" as const, titulo: "Indisponível: o motor não respondeu." };
-      return { nome, estado: i.estado, titulo: i.resumo };
-    }),
-  ];
+/** Rodapé do menu: os sinais reais das cinco conexões (o mesmo estado do Dashboard e da Central de Saúde). */
+function SinaisMenu({ go }: { go: (r: RouteId) => void }) {
+  const conexoes = conexoesDe(useSaude());
+  const ok = conexoes.filter((c) => c.estado === "ok").length;
   return (
-    <div className="sb-status">
-      {linhas.map((l) => (
-        <button key={l.nome} title={l.titulo} onClick={() => go("settings")}>
-          <span className={`pt ${l.estado}`} /> {l.nome}
-          <small>{l.estado === "verificando" ? "…" : ROTULO_ESTADO[l.estado]}</small>
-        </button>
-      ))}
-    </div>
+    <button className="sb-sinais" onClick={() => go("settings")} title="Abrir a Central de Saúde (Configurações)">
+      <span className="sb-sinais-tit"><span>Conexões</span><small className="mono">{conexoes.some((c) => c.estado === "verificando") ? "…" : `${ok}/${conexoes.length}`}</small></span>
+      <span className="sb-sinais-lista">
+        {conexoes.map((c) => (
+          <span key={c.chave} className="sb-sinal" aria-label={`${c.nome}: ${ROTULO_ESTADO[c.estado]}`}>
+            <span className={`pt ${c.estado}`} /><span className="sb-sinal-nome">{c.nome}</span>
+          </span>
+        ))}
+      </span>
+    </button>
   );
 }
+
+const ehCampo = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName));
 
 export function App() {
   const [route, go] = useHashRoute();
   const [name] = useSetting("profile.name", "");
   const [recent, setRecent] = useSetting<RouteId[]>("nav.recent", []);
+  const [recolhido, setRecolhido] = useSetting("nav.recolhido", false);
+  const [gaveta, setGaveta] = useState(false); // menu em telas estreitas
+  const [paleta, setPaleta] = useState(false);
   const [entrada, setEntrada] = useState(0); // remonta o conteúdo quando a abertura sai, para ele entrar junto
   useEffect(() => {
     // últimas telas abertas (atalhos do Dashboard); o Dashboard em si não conta
     if (route === "dashboard") return;
     setRecent((prev) => [route, ...prev.filter((r) => r !== route)].slice(0, 3));
   }, [route]);
-  const [q, setQ] = useState("");
+  useEffect(() => setGaveta(false), [route]);
   const theme = useTheme();
+  const saude = useSaude();
   useEffect(() => manterMotorAtivo(), []);
-  useEffect(() => {
-    // brilho que segue o cursor nos elementos .spot (só visual)
-    const on = (e: PointerEvent) => {
-      const el = (e.target as Element | null)?.closest?.(".spot") as HTMLElement | null;
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      el.style.setProperty("--mx", `${e.clientX - r.left}px`);
-      el.style.setProperty("--my", `${e.clientY - r.top}px`);
-    };
-    document.addEventListener("pointermove", on, { passive: true });
-    return () => document.removeEventListener("pointermove", on);
-  }, []);
   useEffect(() => ouvirMotor(), []);
 
   // tema: troca com um círculo que se abre a partir do botão (View Transitions, quando o navegador tem)
-  const trocarTema = (x: number, y: number) => {
+  const trocarTema = (x = window.innerWidth - 80, y = 28) => {
     const novo = theme.resolved === "dark" ? "light" : "dark";
     const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
     if (!doc.startViewTransition || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return theme.setMode(novo);
@@ -162,6 +150,22 @@ export function App() {
     document.documentElement.style.setProperty("--vy", `${y}px`);
     doc.startViewTransition(() => flushSync(() => theme.setMode(novo)));
   };
+  const alternarMenu = () => {
+    if (window.matchMedia?.("(max-width: 860px)").matches) setGaveta((v) => !v); else setRecolhido((v) => !v);
+  };
+
+  // atalhos globais: Ctrl+K (buscar/executar), Ctrl+B (menu), Alt+N (nova investigação)
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); setPaleta((v) => !v); return; }
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b" && !ehCampo(e.target)) { e.preventDefault(); alternarMenu(); return; }
+      if (e.altKey && !mod && e.code === "KeyN") { e.preventDefault(); setPaleta(false); pedirSessao("nova", go); return; }
+      if (e.key === "Escape") setGaveta(false);
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  });
 
   // menu: um único destaque que desliza até o item ativo
   const navRef = useRef<HTMLElement>(null);
@@ -169,16 +173,12 @@ export function App() {
   useLayoutEffect(() => {
     const el = navRef.current?.querySelector<HTMLElement>(".nav-item.active");
     setInd(el ? { top: el.offsetTop, height: el.offsetHeight } : null);
-  }, [route]);
-
-  const results = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (!s) return [];
-    return ALL_ROUTES.filter((m) => m.id !== "dashboard" && `${m.label} ${m.description}`.toLowerCase().includes(s)).slice(0, 6);
-  }, [q]);
+  }, [route, recolhido]);
 
   const initials = name.trim() ? name.trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase() : "N1";
   const section = route.split("/")[0] as RouteId;
+  const workspace = route === "analysis";
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 
   const page = (() => {
     switch (route) {
@@ -202,84 +202,75 @@ export function App() {
   return (
     <ToastProvider>
       <Intro onSai={() => setEntrada(1)} />
-      <div className="app">
-        <header className="topbar">
-          <button className="brand" onClick={() => go("dashboard")}>
-            <img className="brand-mark" src={N1_LOGO} alt="" />
-            <div>
-              <div className="brand-name">N1 Toolbox</div>
-              <div className="brand-sub">Suporte Plugg.to</div>
-            </div>
-          </button>
-          <div className="top-search">
-            <LuSearch />
-            <input
-              aria-label="Buscar ferramenta"
-              placeholder="Buscar ferramenta (pedidos, planilha, template…)"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && results[0]) { go(results[0].id); setQ(""); }
-                if (e.key === "Escape") setQ("");
-              }}
-            />
-            {results.length > 0 && (
-              <div className="search-results">
-                {results.map((r) => (
-                  <button key={r.id} onClick={() => { go(r.id); setQ(""); }}>
-                    <span>{r.label}</span>
-                    <small>{r.id.startsWith("tools/") ? "Ferramenta rápida" : "Módulo"}</small>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="top-actions">
-            <Clock />
-            <button className="icon-btn" title={theme.resolved === "dark" ? "Usar tema claro" : "Usar tema escuro"}
-              onClick={(e) => trocarTema(e.clientX, e.clientY)}>
-              {theme.resolved === "dark" ? <LuSun /> : <LuMoon />}
+      <Tooltips />
+      <a className="pular" href="#conteudo" onClick={(e) => { e.preventDefault(); document.getElementById("conteudo")?.focus(); }}>Pular para o conteúdo</a>
+      <div className={`app ${recolhido ? "recolhido" : ""} ${gaveta ? "gaveta" : ""} ${workspace ? "modo-workspace" : ""}`}>
+        <aside className="sidebar" aria-label="Menu principal">
+          <div className="sb-topo">
+            <button className="brand" onClick={() => go("dashboard")} title={recolhido ? "N1 Toolbox · Dashboard" : undefined}>
+              <img className="brand-mark" src={N1_LOGO} alt="" />
+              <span className="brand-txt">
+                <span className="brand-name">N1 Toolbox</span>
+                <span className="brand-sub">Central de operações</span>
+              </span>
             </button>
-            <span className="top-sep" />
-            <button className="avatar" title="Perfil e configurações" onClick={() => go("settings")}>{initials}</button>
           </div>
-        </header>
-
-        <div className="shell">
-          <aside className="sidebar">
-            <nav className="nav" ref={navRef}>
-              <span className="nav-ind" style={ind ?? { opacity: 0 }} aria-hidden="true" />
-              {GRUPOS.map((g) => [
-                <div key={`g-${g}`} className="nav-grupo">{g}</div>,
-                ...MODULES.filter((m) => m.grupo === g).map((m) => (
-                  <button key={m.id} className={`nav-item ${section === m.id ? "active" : ""}`} onClick={() => go(m.id)}>
-                    <m.icon /> {m.label}
-                    {m.id === "status" && <AlertaStatus rota={route} />}
-                  </button>
-                )),
-              ])}
-            </nav>
-            <div className="sidebar-foot">
-              <strong>Conexões</strong>
-              <StatusMenu go={go} />
+          <button className="sb-nova" onClick={() => pedirSessao("nova", go)} title="Nova investigação (Alt+N)">
+            <LuPlus /><span>Nova investigação</span><span className="sb-kbd"><Kbd>Alt</Kbd><Kbd>N</Kbd></span>
+          </button>
+          <nav className="nav" ref={navRef}>
+            <span className="nav-ind" style={ind ?? { opacity: 0 }} aria-hidden="true" />
+            {GRUPOS.map((g) => [
+              <div key={`g-${g}`} className="nav-grupo">{g}</div>,
+              ...MODULES.filter((m) => m.grupo === g).map((m) => (
+                <button key={m.id} className={`nav-item ${section === m.id ? "active" : ""}`} onClick={() => go(m.id)}
+                  aria-current={section === m.id ? "page" : undefined} title={recolhido ? m.label : undefined}>
+                  <m.icon /> <span className="nav-txt">{m.label}</span>
+                  {m.id === "status" && <AlertaStatus rota={route} />}
+                </button>
+              )),
+            ])}
+          </nav>
+          <div className="sidebar-foot">
+            <SinaisMenu go={go} />
+            <div className="sb-rodape">
               <VersaoApp />
+              <button className="icon-btn sm" onClick={alternarMenu} title={recolhido ? "Expandir menu (Ctrl+B)" : "Recolher menu (Ctrl+B)"}>
+                {recolhido ? <LuPanelLeftOpen /> : <LuPanelLeftClose />}
+              </button>
             </div>
-          </aside>
-          <div className="main">
-            <AvisoAtualizacao />
-            <main className="content" key={`${route}-${entrada}`}>
-              {route !== "dashboard" && (
-                <div className="crumb">
-                  <span>N1 Toolbox</span><i />
-                  {route.includes("/") ? <><span>{ALL_ROUTES.find((r) => r.id === section)?.label}</span><i /></> : null}
-                  <b>{ALL_ROUTES.find((r) => r.id === route)?.label ?? ""}</b>
-                </div>
-              )}
-              {page}
-            </main>
           </div>
+        </aside>
+        <div className="sb-veu" onClick={() => setGaveta(false)} aria-hidden="true" />
+
+        <div className="main">
+          <header className="topbar">
+            <button className="icon-btn so-estreito" onClick={() => setGaveta(true)} title="Abrir menu"><LuMenu /></button>
+            <nav className="crumb" aria-label="Você está em">
+              <span>N1</span><i />
+              {route.includes("/") ? <><button onClick={() => go(section)}>{ALL_ROUTES.find((r) => r.id === section)?.label}</button><i /></> : null}
+              <b>{ALL_ROUTES.find((r) => r.id === route)?.label ?? ""}</b>
+            </nav>
+            <button className="cmd-gatilho" onClick={() => setPaleta(true)} aria-label="Buscar ou executar (Ctrl+K)">
+              <LuSearch /><span>Buscar ou executar…</span><span className="cmd-kbd"><Kbd>{mac ? "⌘" : "Ctrl"}</Kbd><Kbd>K</Kbd></span>
+            </button>
+            <div className="top-actions">
+              <Clock />
+              <button className="icon-btn" title={theme.resolved === "dark" ? "Usar tema claro" : "Usar tema escuro"}
+                onClick={(e) => trocarTema(e.clientX, e.clientY)}>
+                {theme.resolved === "dark" ? <LuSun /> : <LuMoon />}
+              </button>
+              <button className="avatar" title="Perfil e configurações" onClick={() => go("settings")}>{initials}</button>
+            </div>
+          </header>
+          <AvisoAtualizacao />
+          <main className="content" id="conteudo" tabIndex={-1} key={`${route}-${entrada}`}>
+            {page}
+          </main>
         </div>
       </div>
+      <CommandPalette aberta={paleta} fechar={() => setPaleta(false)} go={go} rota={route} tema={theme.resolved}
+        alternarTema={() => trocarTema()} alternarMenu={alternarMenu} verificarConexoes={() => void saude.verificar(true)} />
     </ToastProvider>
   );
 }
