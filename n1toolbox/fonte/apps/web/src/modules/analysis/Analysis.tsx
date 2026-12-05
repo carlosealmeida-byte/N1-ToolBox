@@ -566,57 +566,42 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
         <>
           <div className="ws-faixa">
             <div className="seg ws-seg" role="tablist" aria-label="Área">
-              <button role="tab" aria-selected={false} onClick={() => setAba("analisar")}><LuScanSearch /> Análise</button>
-              <button role="tab" aria-selected className="on"><LuFolderSearch /> Investigações</button>
+              <button role="tab" aria-selected={false} onClick={() => setAba("analisar")}>Análise</button>
+              <button role="tab" aria-selected className="on">Investigações</button>
             </div>
-            <span className="ws-eyebrow">Evidências com a origem de cada uma, status da Plugg.to e relatório técnico para o N2</span>
+            <span className="muted small">Evidências com a origem de cada uma e relatório técnico para o N2.</span>
           </div>
           <Investigacoes embutido />
         </>
       )}
       <div className="ws" ref={wsRef} style={{ display: aba === "analisar" ? undefined : "none" }}>
         <header className="ws-head" ref={wsHeadRef}>
-          <div className="ws-faixa">
-            <div className="seg ws-seg" role="tablist" aria-label="Área">
-              <button role="tab" aria-selected className="on"><LuScanSearch /> Análise</button>
-              <button role="tab" aria-selected={false} onClick={() => setAba("investigacoes")}><LuFolderSearch /> Investigações</button>
-            </div>
-            <span className="ws-eyebrow">Workspace de investigação</span>
-            <span className={`ws-origem ${origem}`}>{origem === "extensao" ? "Recebido da extensão" : origem === "consulta" ? "Consultado no Salesforce" : "Entrada manual"}</span>
-            {caso?.capturadoEm && <span className="ws-eyebrow mono" title="Hora em que a extensão leu o chamado">{new Date(caso.capturadoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>}
-            <div className="spacer" />
-            {entrada.url && <a className="btn ghost sm" href={entrada.url} target="_blank" rel="noreferrer" title="Abrir o chamado no Salesforce"><LuExternalLink /> Salesforce</a>}
-            <button className="btn ghost sm" onClick={novaAnalise} title="Começa uma análise em branco (a atual fica salva). Atalho: Alt+N"><LuPlus /> Nova</button>
-          </div>
           <div className="ws-id">
-            <div className="ws-id-txt">
-              <div className="ws-num mono">{numero.trim() ? `#${numero.trim()}` : <span className="muted">sem número</span>}</div>
-              <h1 className="ws-assunto" title={assunto}>{assunto.trim() || (descricao.trim() ? descricao.trim().split("\n")[0].slice(0, 140) : <span className="muted">Novo chamado: preencha o contexto ao lado</span>)}</h1>
-              <div className="ws-meta">
-                <span className="ws-campo"><small>Status</small><span className="estado neutral">{statusCaso || "não informado"}</span></span>
-                <span className="ws-campo"><small>Prioridade</small><span className={`estado ${prioridade ? tomPrioridade : "neutral"}`}>{prioridade || "não informada"}</span></span>
-                {texto.trim() && <span className="ws-campo"><small>Tipo</small><b>{analise.tipo.nome}</b></span>}
-                {(seller.trim() || conta) && <span className="ws-campo"><small>{seller.trim() ? "Seller" : "Conta"}</small><b className={seller.trim() ? "mono" : ""}>{seller.trim() || conta}</b></span>}
-              </div>
+            <div className="seg ws-seg" role="tablist" aria-label="Área">
+              <button role="tab" aria-selected className="on">Análise</button>
+              <button role="tab" aria-selected={false} onClick={() => setAba("investigacoes")}>Investigações</button>
             </div>
-            <div className="ws-estado">
-              <button className="ws-prog" onClick={() => setSub("checklist")} title="Abrir o checklist">
-                <small>Checklist</small>
-                <span className="ws-prog-num mono">{progresso.resolvidos}<i>/{progresso.total}</i></span>
-                <span className="barra"><i style={{ width: `${(progresso.resolvidos / Math.max(1, progresso.total)) * 100}%` }} /></span>
-              </button>
-              {analise.suficiente && (
-                <button className="ws-decisao" onClick={() => setSub("resultado")} title="Ver a recomendação no Resultado">
-                  <small>Recomendação</small><span className={`estado ${DECISAO_TOM[escalonamento.decisao] ?? "neutral"}`}>{escalonamento.titulo}</span>
-                </button>
-              )}
-            </div>
+            <span className="ws-num mono">{numero.trim() ? `#${numero.trim()}` : "sem número"}</span>
+            <h2 className="ws-assunto" title={assunto}>{assunto.trim() || (descricao.trim() ? descricao.trim().split("\n")[0].slice(0, 140) : <span className="muted">Novo chamado</span>)}</h2>
+            <div className="spacer" />
+            {entrada.url && <a className="icon-btn" href={entrada.url} target="_blank" rel="noreferrer" title="Abrir o chamado no Salesforce"><LuExternalLink /></a>}
+            <button className="icon-btn" onClick={novaAnalise} title="Nova análise em branco; a atual fica salva (Alt+N)"><LuPlus /></button>
+          </div>
+          <div className="ws-meta">
+            <span>Status <b>{statusCaso || "—"}</b></span>
+            <span>Prioridade <b className={prioridade ? `pri-${tomPrioridade}` : ""}>{prioridade || "—"}</b></span>
+            {texto.trim() && <span>Tipo <b>{analise.tipo.nome}</b></span>}
+            {(seller.trim() || conta) && <span>{seller.trim() ? "Seller" : "Conta"} <b className={seller.trim() ? "mono" : ""}>{seller.trim() || conta}</b></span>}
+            <span>Origem <b>{origem === "extensao" ? "extensão" : origem === "consulta" ? "consulta no Salesforce" : "manual"}</b></span>
+            <button className="ws-meta-btn" onClick={() => setSub("checklist")} title="Abrir o checklist">Checklist <b className="mono">{progresso.resolvidos}/{progresso.total}</b>
+              <span className="barra"><i style={{ width: `${(progresso.resolvidos / Math.max(1, progresso.total)) * 100}%` }} /></span></button>
+            {analise.suficiente && <button className="ws-meta-btn" onClick={() => setSub("resultado")} title="Ver a recomendação no Resultado">Recomendação <b className={`dec-${DECISAO_TOM[escalonamento.decisao] ?? "neutral"}`}>{escalonamento.titulo}</b></button>}
           </div>
           <div className="ws-barra">
             <nav className="tabs ws-tabs" role="tablist" aria-label="Etapas da análise">
               {abas.map((t, i) => (
                 <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={sub === t.id} aria-controls="ws-painel" className={sub === t.id ? "on" : ""} onClick={() => setSub(t.id)} title={`${t.nome} (Alt+${i + 1})`}>
-                  <t.icon /> {t.nome}{t.cont && <span className="cont" title={t.dica}>{t.cont}</span>}
+                  {t.nome}{t.cont && <span className="cont" title={t.dica}>{t.cont}</span>}
                 </button>
               ))}
             </nav>
@@ -633,7 +618,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
         <div className="ws-corpo" style={{ ["--ctx-w" as string]: `${largura}px` }}>
         <aside className="ws-contexto" aria-label="Contexto do chamado">
           <div className="stack ws-ctx" style={{ gap: 14 }}>
-            <div className="ws-ctx-tit"><span>Contexto</span>{caso && <small className="mono">{Object.keys(caso.campos).length} campos · {caso.comentarios.length} comentários lidos</small>}</div>
+            <div className="ws-ctx-tit"><span>Chamado</span>{caso && <small className="mono">{Object.keys(caso.campos).length} campos · {caso.comentarios.length} comentários lidos</small>}</div>
             {ext === false && (
               <Notice tone="amber">Extensão não detectada: receber o chamado e consultar pelo número ficam indisponíveis. Preencha os dados abaixo (a análise funciona igual). Para instalar: Configurações → Extensão.</Notice>
             )}

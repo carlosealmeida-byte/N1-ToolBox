@@ -14,11 +14,11 @@ with tempfile.TemporaryDirectory() as tmp:
 tema = open(os.path.join(raiz, "apps/web/src/data/theme.ts"), encoding="utf-8").read()
 default = re.search(r'DEFAULT_ACCENT = "(#[0-9a-fA-F]{6})"', tema).group(1)
 prepaint = re.search(r"PREPAINT_SCRIPT = `(.*)`;", tema).group(1).replace("${DEFAULT_ACCENT}", default)
-# Fontes do visual (Geist, Geist Mono, Instrument Serif). Sem internet, o CSS cai para Segoe UI/Consolas/Georgia.
+# Fontes do visual (Geist e Geist Mono, só fora do Windows: lá o visual usa Segoe UI e Cascadia Mono, que já vêm no sistema).
 FONTES = ('<link rel="preconnect" href="https://fonts.googleapis.com"/>'
           '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>'
           '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700'
-          '&family=Geist+Mono:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap"/>')
+          '&family=Geist+Mono:wght@400;500;600&display=swap"/>')
 html = ('<!DOCTYPE html>\n<html lang="pt-BR"><head><meta charset="UTF-8"/>'
         '<meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>N1 Toolbox</title>'
         f'{FONTES}'
