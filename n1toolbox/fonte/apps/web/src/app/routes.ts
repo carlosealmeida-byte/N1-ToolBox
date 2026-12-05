@@ -15,19 +15,24 @@ export interface ModuleDef {
   icon: IconType;
   tag?: string;
   tone?: "blue" | "teal" | "purple" | "cyan" | "green" | "indigo";
+  /** grupo do menu lateral */
+  grupo?: Grupo;
 }
 
+export type Grupo = "Operação" | "Ferramentas" | "Conhecimento" | "Sistema";
+export const GRUPOS: Grupo[] = ["Operação", "Ferramentas", "Conhecimento", "Sistema"];
+
 export const MODULES: ModuleDef[] = [
-  { id: "dashboard", label: "Dashboard", description: "", icon: LuHouse },
-  { id: "orders", tone: "green", label: "Integração de Pedidos", description: "Integre pedidos nos canais (Shopee, Magalu, Mercado Livre e outros) pelo motor do SyncHub.", icon: LuRefreshCw },
-  { id: "queries", tone: "indigo", label: "Consultas de API", description: "Pedidos, produtos e imagens direto nas APIs dos canais e da Plugg.to, sem Postman.", icon: LuDatabase },
-  { id: "analysis", tone: "blue", label: "Análise de Chamados", description: "Receba o chamado do Salesforce e encontre casos, bugs no Jira e artigos semelhantes.", icon: LuMessagesSquare },
-  { id: "n2", tone: "teal", label: "Validação para N2", description: "Monte o caso no modelo do N2 e confira os requisitos (com evidência) antes de subir.", icon: LuShieldCheck },
-  { id: "knowledge", tone: "purple", label: "Base de Conhecimento", description: "Pesquise soluções, procedimentos e artigos validados pelo time.", icon: LuBookOpen },
-  { id: "tools", tone: "cyan", label: "Ferramentas Rápidas", description: "Formatador de pedidos, validador de planilhas e templates de mensagens.", icon: LuZap },
-  { id: "diagnostics", tone: "blue", label: "Diagnóstico e Recorrências", description: "Painel com os casos do dia e os temas que mais se repetem, com os bugs do Jira de cada tema.", icon: LuChartColumn },
-  { id: "status", tone: "green", label: "Status da Plugg.to", description: "Estado dos serviços e incidentes da página oficial de status, sem abrir o navegador.", icon: LuActivity },
-  { id: "settings", label: "Configurações", description: "Integrações, extensão e preferências.", icon: LuSettings },
+  { id: "dashboard", grupo: "Operação", label: "Dashboard", description: "", icon: LuHouse },
+  { id: "analysis", grupo: "Operação", tone: "blue", label: "Análise de Chamados", description: "Analise o chamado (extensão, consulta ou digitado): diagnóstico, checklist, referências e resultado para o N2.", icon: LuMessagesSquare },
+  { id: "n2", grupo: "Operação", tone: "teal", label: "Validação para N2", description: "Monte o caso no modelo do N2 e confira os requisitos (com evidência) antes de subir.", icon: LuShieldCheck },
+  { id: "diagnostics", grupo: "Operação", tone: "blue", label: "Diagnóstico e Recorrências", description: "Painel com os casos do dia e os temas que mais se repetem, com os bugs do Jira de cada tema.", icon: LuChartColumn },
+  { id: "orders", grupo: "Ferramentas", tone: "green", label: "Integração de Pedidos", description: "Integre pedidos nos canais (Shopee, Magalu, Mercado Livre e outros) pelo motor do SyncHub.", icon: LuRefreshCw },
+  { id: "queries", grupo: "Ferramentas", tone: "indigo", label: "Consultas de API", description: "Pedidos, produtos e imagens direto nas APIs dos canais e da Plugg.to, sem Postman.", icon: LuDatabase },
+  { id: "tools", grupo: "Ferramentas", tone: "cyan", label: "Ferramentas Rápidas", description: "Formatador de pedidos, validador de planilhas e templates de mensagens.", icon: LuZap },
+  { id: "knowledge", grupo: "Conhecimento", tone: "purple", label: "Base de Conhecimento", description: "Pesquise soluções, procedimentos e artigos validados pelo time.", icon: LuBookOpen },
+  { id: "status", grupo: "Sistema", tone: "green", label: "Status da Plugg.to", description: "Estado dos serviços e incidentes da página oficial de status, sem abrir o navegador.", icon: LuActivity },
+  { id: "settings", grupo: "Sistema", label: "Configurações", description: "Integrações, extensão e preferências.", icon: LuSettings },
 ];
 
 export const TOOLS: ModuleDef[] = [

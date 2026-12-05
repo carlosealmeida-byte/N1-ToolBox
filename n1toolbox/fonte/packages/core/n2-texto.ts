@@ -72,3 +72,30 @@ export function separarTextoN2(texto: string): CamposN2 {
     links: urls.map((u) => ({ tipo: /kibana|elastic|_dashboards|\/app\/discover/i.test(u) ? "kibana" as const : "link" as const, valor: u })),
   };
 }
+
+/* Modelo do N2 (texto para colar no caso) ------------------------------------- */
+
+export type TipoEvidenciaN2 = "print" | "kibana" | "banco" | "seller" | "link" | "outro";
+export const TIPOS_EVIDENCIA_N2: Record<TipoEvidenciaN2, string> = {
+  print: "Print / imagem", kibana: "Link do Kibana", banco: "Consulta de banco", seller: "Evidência enviada pelo seller", link: "Outro link", outro: "Outra evidência",
+};
+
+export interface RascunhoN2 {
+  chamado: string; seller: string; canal: string; pedidos: string;
+  acontecendo: string; esperado: string; analisado: string;
+  evidencias: { tipo: TipoEvidenciaN2; valor: string; imagem?: string; nome?: string }[];
+}
+
+/** Texto no modelo do time (o mesmo da Validação para N2 e do resultado da Análise). */
+export function textoModeloN2(r: RascunhoN2): string {
+  const ev = r.evidencias.filter((e) => e.valor.trim() || e.imagem).map((e) =>
+    `- ${TIPOS_EVIDENCIA_N2[e.tipo]}: ${e.imagem ? `${e.nome || "imagem"} (anexada ao caso)` : ""}${e.imagem && e.valor ? " — " : ""}${e.valor.trim()}`);
+  const ident = [r.chamado && `Chamado: ${r.chamado}`, r.seller && `ID do seller: ${r.seller}`, r.canal && `Canal: ${r.canal}`, r.pedidos && `Pedido(s)/SKU: ${r.pedidos}`].filter(Boolean);
+  return [
+    ...(ident.length ? [ident.join(" | "), ""] : []),
+    "O que está acontecendo?", r.acontecendo.trim(), "",
+    "O que era esperado acontecer?", r.esperado.trim(), "",
+    "O que já foi analisado?", r.analisado.trim(), "",
+    "Evidências:", ...ev,
+  ].join("\n");
+}

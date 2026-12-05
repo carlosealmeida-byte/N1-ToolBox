@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { LuDownload, LuLoader, LuMoon, LuSearch, LuSun } from "react-icons/lu";
-import { ALL_ROUTES, MODULES, type RouteId } from "./routes";
+import { ALL_ROUTES, GRUPOS, MODULES, type RouteId } from "./routes";
+import { useSaude, item, type EstadoConexao } from "../data/saude";
 import { Clock, ToastProvider, useToast } from "../components/ui";
 import { Intro } from "../components/Intro";
 import { useSetting } from "../data/storage";
@@ -96,6 +97,33 @@ function AlertaStatus({ rota }: { rota: RouteId }) {
   const { pendentes, limpar } = useAlertasStatus(ligados, toast);
   useEffect(() => { if (rota === "status" && pendentes) limpar(); }, [rota, pendentes, limpar]);
   return pendentes && rota !== "status" ? <span className="nav-alerta" title={`${pendentes} ${pendentes === 1 ? "mudança" : "mudanças"} no status`} /> : null;
+}
+
+const ROTULO_ESTADO: Record<EstadoConexao, string> = { ok: "ok", atencao: "atenção", erro: "erro", inativo: "inativo" };
+
+/** Rodapé do menu: estado real do motor, da extensão e do Jira (o mesmo da Central de Saúde). */
+function StatusMenu({ go }: { go: (r: RouteId) => void }) {
+  const s = useSaude();
+  const linhas: { nome: string; estado: EstadoConexao | "verificando"; titulo: string }[] = [
+    { nome: "Motor local", estado: s.motor === "verificando" ? "verificando" : s.motor === "ok" ? "ok" : "erro", titulo: s.erro || "Respondendo em 127.0.0.1" },
+    ...(["extensao", "jira", "salesforce"] as const).map((k) => {
+      const i = item(s, k);
+      const nome = k === "extensao" ? "Extensão" : k === "jira" ? "Jira" : "Salesforce";
+      if (s.motor === "verificando") return { nome, estado: "verificando" as const, titulo: "Verificando…" };
+      if (!i) return { nome, estado: "inativo" as const, titulo: "Indisponível: o motor não respondeu." };
+      return { nome, estado: i.estado, titulo: i.resumo };
+    }),
+  ];
+  return (
+    <div className="sb-status">
+      {linhas.map((l) => (
+        <button key={l.nome} title={l.titulo} onClick={() => go("settings")}>
+          <span className={`pt ${l.estado}`} /> {l.nome}
+          <small>{l.estado === "verificando" ? "…" : ROTULO_ESTADO[l.estado]}</small>
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function App() {
@@ -221,16 +249,19 @@ export function App() {
           <aside className="sidebar">
             <nav className="nav" ref={navRef}>
               <span className="nav-ind" style={ind ?? { opacity: 0 }} aria-hidden="true" />
-              {MODULES.map((m) => (
-                <button key={m.id} className={`nav-item ${section === m.id ? "active" : ""}`} onClick={() => go(m.id)}>
-                  <m.icon /> {m.label}
-                  {m.id === "status" && <AlertaStatus rota={route} />}
-                </button>
-              ))}
+              {GRUPOS.map((g) => [
+                <div key={`g-${g}`} className="nav-grupo">{g}</div>,
+                ...MODULES.filter((m) => m.grupo === g).map((m) => (
+                  <button key={m.id} className={`nav-item ${section === m.id ? "active" : ""}`} onClick={() => go(m.id)}>
+                    <m.icon /> {m.label}
+                    {m.id === "status" && <AlertaStatus rota={route} />}
+                  </button>
+                )),
+              ])}
             </nav>
             <div className="sidebar-foot">
-              <strong><span className="dot green" /> Modo local</strong>
-              Dados salvos neste navegador. Salesforce e Jira ainda não configurados.
+              <strong>Conexões</strong>
+              <StatusMenu go={go} />
               <VersaoApp />
             </div>
           </aside>

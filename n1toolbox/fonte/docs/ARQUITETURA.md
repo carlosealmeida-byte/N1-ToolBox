@@ -37,8 +37,9 @@
 | Tela | Fonte |
 |---|---|
 | Integração de Pedidos, Consultas de API | Rotas dos canais pelo motor |
-| Análise de Chamados | Caso do Salesforce (extensão), base de casos, Jira, Base de Conhecimento |
-| Validação para N2 | Preenchido pelo analista |
+| Análise de Chamados | Chamado pela extensão, consulta pelo número ou entrada manual; diagnóstico por regras (`analise-chamado.ts`), checklist e resultado (`resultado-analise.ts`); referências: base de casos, Jira, Base de Conhecimento |
+| Dashboard | Sessões de análise (localStorage), investigações e devoluções do N2, `/api/saude` |
+| Validação para N2 | Preenchido pelo analista ou a partir do resultado da Análise |
 | Base de Conhecimento | Documentos importados pelo analista (senhas ocultadas) |
 | Diagnóstico e Recorrências | Base de casos (relatório do Salesforce) e chamados analisados |
 | Análise de Chamados > Investigações | Evidências registradas pelo analista; relatório técnico gerado só com elas |
@@ -185,4 +186,6 @@ A extensão **não** replica o programa. Ela fica com poucas funções de atalho
 - **D12 — Investigações e Base de Conhecimento no motor.** Ficam em arquivos JSON em `%LOCALAPPDATA%\N1Toolbox`, validados campo a campo, e não no localStorage (que já carrega a Base de Conhecimento e tem ~5 MB).
 - **D13 — Relatório técnico sem inventar.** Só usa o que foi registrado, separa evidência direta de hipótese e marca o que ficou em branco como "Não informado".
 - **D5 — Prioridade: o programa, não a extensão.** A extensão (Fase 6) é complemento opcional. O núcleo de valor é a aplicação web, que funciona sozinha com dados alimentados manualmente ou por importação.
+- **D14 — Análise de chamados por regras.** O motor (`packages/core/analise-chamado.ts`) separa fato (o que está escrito, com a origem) de hipótese (sempre "a verificar"), aponta o que falta e nunca preenche com suposição. Usa a taxonomia de temas de `recorrencias.ts`. O resultado (`resultado-analise.ts`) só cita referências que as buscas devolveram e diz quais fontes não foram consultadas. Sessões de análise ficam no localStorage (até 40). Detalhes: `docs/evolucao-analise-2026-12.md`.
+- **D15 — Visual 2.** Tema escuro grafite como padrão e destaque roxo com azul de apoio (`--accent-2`); migração única de quem estava no padrão antigo. Bloco "Visual 2" no fim de `app.css`.
 - **D4 — Telas de módulos futuros** mostram claramente “em construção” e nunca simulam conexões ou dados reais.

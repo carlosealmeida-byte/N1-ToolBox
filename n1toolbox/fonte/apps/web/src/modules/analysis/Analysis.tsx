@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuBookOpen, LuCircleAlert, LuClipboardList, LuCopy, LuExternalLink, LuFolderSearch, LuLightbulb, LuLoader, LuMessageSquareText, LuRefreshCw, LuSearch, LuSend, LuShieldCheck } from "react-icons/lu";
+import { LuBookOpen, LuCircleAlert, LuClipboardCheck, LuFileCheck, LuLibrary, LuPlus, LuScanSearch, LuTrash2, LuClipboardList, LuCopy, LuExternalLink, LuFolderSearch, LuLightbulb, LuLoader, LuMessageSquareText, LuRefreshCw, LuSearch, LuSend, LuShieldCheck } from "react-icons/lu";
 import { searchKb, type KbArticle } from "../../../../../packages/core/knowledge";
 import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
 import { uid, useCollection, useSetting } from "../../data/storage";
@@ -12,11 +12,17 @@ import { investigacaoDaAnalise } from "../../../../../packages/core/investigacao
 import { listarInvestigacoes, salvarInvestigacao } from "../../data/investigacoes";
 import { ABRIR, Investigacoes } from "../investigations/Investigacoes";
 import {
-  atualizarBaseCasos, buscarCasosSalesforce, idCasoSalesforce, inserirEmailSalesforce, lerCasoSalesforce, buscarJira, carregarBaseCasos, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, urlBuscaSalesforce, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
+  atualizarBaseCasos, buscarCasosSalesforce, type CasoSalesforce as CasoSf, idCasoSalesforce, inserirEmailSalesforce, lerCasoSalesforce, buscarJira, carregarBaseCasos, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, urlBuscaSalesforce, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
   type BaseCasos, type BuscaCasos, type CasoParecido, type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
 } from "../../data/extension";
 import type { RouteId } from "../../app/routes";
 import { registrarAnalise } from "../../data/historico-analises";
+import { analisarChamado, checklistPadrao, mesclarChecklist, progressoChecklist, type EntradaChamado, type EvidenciaChamado, type ItemChecklist, type OrigemEntrada } from "../../../../../packages/core/analise-chamado";
+import { aplicarEdicoes, camposN2DaAnalise, montarResultado, recomendarEscalonamento, type Referencias, type SecaoId } from "../../../../../packages/core/resultado-analise";
+import { ABRIR_SESSAO, CAPTURA_VISTA, SESSAO_ATIVA, lerSessoes, salvarSessao, sessaoDoChamado, type SessaoAnalise } from "../../data/sessoes-analise";
+import { Diagnostico } from "./Diagnostico";
+import { ChecklistTecnico } from "./ChecklistTecnico";
+import { Resultado } from "./Resultado";
 
 const HELP: KbArticle[] = HELP_CENTER.map((h, i) => ({ id: `help-${i}`, title: h.title, body: h.category, category: h.category, source: "central-ajuda", sourceName: "Central de Ajuda Plugg.to", url: h.url, status: "aprovado", updatedAt: "" }));
 
@@ -34,6 +40,9 @@ function solucaoDoCaso(c: CasoParecido): string {
   if (c.solucao.length) return c.solucao.join("\n");
   return c.comentarios.slice(0, 2).join("\n\n");
 }
+
+/** Separador dos itens do histórico no campo de texto (um comentário por bloco). */
+const SEP = "\n---\n";
 
 export const SF_PADRAO = "https://suportelinx.lightning.force.com";
 
@@ -57,6 +66,23 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const [caso, setCaso] = useState<CasoSalesforce | null>(null);
   const [assunto, setAssunto] = useState("");
   const [descricao, setDescricao] = useState("");
+  // Demais dados do chamado (entrada manual, consulta pelo número ou extensão) e a sessão da análise.
+  const [numero, setNumero] = useState("");
+  const [statusCaso, setStatusCaso] = useState("");
+  const [prioridade, setPrioridade] = useState("");
+  const [conta, setConta] = useState("");
+  const [seller, setSeller] = useState("");
+  const [historicoTxt, setHistoricoTxt] = useState("");
+  const [evidencias, setEvidencias] = useState<EvidenciaChamado[]>([]);
+  const [origem, setOrigem] = useState<OrigemEntrada>("manual");
+  const [urlCaso, setUrlCaso] = useState("");
+  const [sessaoId, setSessaoId] = useState(() => uid());
+  const [criadaEm, setCriadaEm] = useState(() => new Date().toISOString());
+  const [checklist, setChecklist] = useState<ItemChecklist[]>(() => checklistPadrao("outros"));
+  const [edicoes, setEdicoes] = useState<Partial<Record<SecaoId, string>>>({});
+  const [concluida, setConcluida] = useState(false);
+  const [sub, setSub] = useState<"diagnostico" | "checklist" | "referencias" | "resultado">("diagnostico");
+  const [consulta, setConsulta] = useState<{ carregando: boolean; erro?: string; aviso?: string }>({ carregando: false });
   const texto = [assunto, descricao].filter((x) => x.trim()).join("\n\n");
   const [termos, setTermos] = useState("");
   const [busca, setBusca] = useState("");
@@ -73,25 +99,93 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const copy = useCopy();
   const toast = useToast();
 
-  // Chamado enviado pela extensão ("Analisar no N1 Toolbox"). O filtro PLUGG.TO vale para os chamados do
-  // Salesforce usados como base de comparação, não para o chamado que está sendo analisado.
+  // Abrir uma análise: a sessão salva (Dashboard), uma nova, ou o chamado enviado pela extensão
+  // ("Analisar no N1 Toolbox"). O filtro PLUGG.TO vale para os chamados do Salesforce usados como base de
+  // comparação, não para o chamado que está sendo analisado.
+  const iniciarBusca = (as: string, ds: string) => {
+    setJira({ carregando: false }); setAberta(null); setSf({ carregando: false });
+    if (!`${as}${ds}`.trim()) { setTermos(""); setBusca(""); return; }
+    const tt = termosDoChamado(`${as}\n${as}\n${ds}`);
+    setTermos(tt); setBusca(tt); setRodada((n) => n + 1);
+  };
+  const abrirSessao = (s: SessaoAnalise, buscar = true) => {
+    const e = s.entrada;
+    setSessaoId(s.id); setCriadaEm(s.criadaEm); setCaso(s.caso ?? null);
+    setNumero(e.numero); setAssunto(e.assunto); setDescricao(e.descricao); setStatusCaso(e.status); setPrioridade(e.prioridade);
+    setConta(e.conta); setSeller(e.seller); setHistoricoTxt(e.historico.join(SEP)); setEvidencias(e.evidencias); setOrigem(e.origem); setUrlCaso(e.url ?? "");
+    setChecklist(mesclarChecklist(s.checklist, "outros")); setEdicoes(s.edicoes ?? {}); setConcluida(s.concluida);
+    setConsulta({ carregando: false }); setSub("diagnostico");
+    try { window.sessionStorage.setItem(SESSAO_ATIVA, s.id); } catch { /* sem sessionStorage */ }
+    if (buscar) iniciarBusca(e.assunto, e.descricao); else { setTermos(""); setBusca(""); }
+  };
+  const novaAnalise = () => {
+    const agora = new Date().toISOString();
+    abrirSessao({ id: uid(), entrada: { numero: "", assunto: "", descricao: "", status: "", prioridade: "", conta: "", seller: "", historico: [], evidencias: [], origem: "manual" },
+      checklist: [], edicoes: {}, criadaEm: agora, atualizadaEm: agora, tipo: "", progresso: { resolvidos: 0, total: 0 }, concluida: false, caso: null }, false);
+  };
+  const receberCaso = (c: CasoSf) => {
+    const s = sessaoDoChamado(c.numero);
+    const agora = new Date().toISOString();
+    abrirSessao({
+      id: s?.id ?? uid(), criadaEm: s?.criadaEm ?? agora, atualizadaEm: agora, checklist: s?.checklist ?? [], edicoes: s?.edicoes ?? {},
+      tipo: s?.tipo ?? "", progresso: s?.progresso ?? { resolvidos: 0, total: 0 }, concluida: false, caso: c,
+      entrada: { numero: c.numero, assunto: c.assunto ?? "", descricao: c.descricao ?? "", status: c.status ?? "", prioridade: c.prioridade ?? "", conta: c.conta ?? "",
+        seller: s?.entrada.seller ?? "", historico: c.comentarios ?? [], evidencias: s?.entrada.evidencias ?? [], origem: "extensao", url: c.url },
+    });
+  };
   useEffect(() => {
-    const carregar = async () => {
+    let pedido: string | null = null;
+    try { pedido = window.sessionStorage.getItem(ABRIR_SESSAO); window.sessionStorage.removeItem(ABRIR_SESSAO); } catch { /* sem sessionStorage */ }
+    const ler = (k: string) => { try { return window.sessionStorage.getItem(k); } catch { return null; } };
+    const carregar = async (doEvento: boolean) => {
       setExt(await extensaoDisponivel()); setTokenJira(await statusTokenJira());
+      if (!doEvento && pedido) {
+        const s = pedido === "nova" ? null : lerSessoes().find((x) => x.id === pedido);
+        if (s) abrirSessao(s); else novaAnalise();
+        return;
+      }
       const c = await casoCapturado();
+      // Voltando à tela sem chamado novo da extensão: continua a análise que estava aberta.
+      if (!doEvento && (!c || (c.capturadoEm ?? "") === ler(CAPTURA_VISTA))) {
+        const ativa = ler(SESSAO_ATIVA);
+        const s = ativa ? lerSessoes().find((x) => x.id === ativa) : undefined;
+        if (s) abrirSessao(s);
+        return;
+      }
       if (!c) return;
+      try { window.sessionStorage.setItem(CAPTURA_VISTA, c.capturadoEm ?? ""); } catch { /* sem sessionStorage */ }
       registrarAnalise(c);
-      setCaso(c);
-      setAssunto(c.assunto ?? ""); setDescricao(c.descricao ?? "");
-      setJira({ carregando: false }); setAberta(null); setSf({ carregando: false });
-      const tt = termosDoChamado(`${c.assunto}\n${c.assunto}\n${c.descricao}`);
-      setTermos(tt); setBusca(tt); setRodada((n) => n + 1);
+      receberCaso(c);
     };
-    void carregar();
-    window.addEventListener(EVENTO_CASO, carregar);
-    return () => window.removeEventListener(EVENTO_CASO, carregar);
-  }, []);
+    void carregar(false);
+    const onEvento = () => void carregar(true);
+    window.addEventListener(EVENTO_CASO, onEvento);
+    return () => window.removeEventListener(EVENTO_CASO, onEvento);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const historico = useMemo(() => historicoTxt.split(/\n-{3,}\n/).map((h) => h.trim()).filter(Boolean), [historicoTxt]);
+  const entrada: EntradaChamado = useMemo(() => ({
+    numero: numero.trim(), assunto, descricao, status: statusCaso, prioridade, conta, seller: seller.trim(), historico, evidencias, origem, url: urlCaso || caso?.url || "",
+  }), [numero, assunto, descricao, statusCaso, prioridade, conta, seller, historico, evidencias, origem, urlCaso, caso?.url]);
+  const analise = useMemo(() => analisarChamado(entrada), [entrada]);
+  useEffect(() => { setChecklist((c) => mesclarChecklist(c, analise.tipo.id)); }, [analise.tipo.id]);
+
+  // "Consultar no Salesforce": a extensão lê o caso pelo número, com a sessão do analista (só leitura).
+  const consultarNumero = () => {
+    if (!numero.trim()) return;
+    setConsulta({ carregando: true });
+    lerCasoSalesforce(sfBase, "", numero.trim(), assunto)
+      .then((c) => {
+        if (c.assunto) setAssunto((a) => a.trim() ? a : c.assunto);
+        if (c.status) setStatusCaso(c.status);
+        if (c.comentarios?.length) setHistoricoTxt(c.comentarios.join(SEP));
+        if (c.url) setUrlCaso(c.url);
+        if (c.numero) setNumero(c.numero);
+        setOrigem("consulta");
+        setConsulta({ carregando: false, aviso: `Lido do Salesforce: ${[c.assunto && "assunto", c.status && "status", c.comentarios?.length && `${c.comentarios.length} itens do histórico`].filter(Boolean).join(", ") || "nenhum campo"}. A descrição não vem nessa leitura: ${descricao.trim() ? "a que está na tela foi mantida" : "cole-a abaixo ou use “Analisar no N1 Toolbox” na extensão"}.` });
+      })
+      .catch((e) => setConsulta({ carregando: false, erro: (e as Error).message }));
+  };
 
   const hitsKb = useMemo(() => (busca ? searchKb([...kb.items, ...HELP], busca, 12) : []), [kb.items, busca]);
   const maxScore = hitsKb[0]?.score ?? 1;
@@ -100,7 +194,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
     if (!busca || !jiraOk) return;
     setJira({ carregando: true }); setAberta(null);
     const minha = ++ultimaJira.current; // resposta de uma busca anterior que chegar atrasada é descartada
-    buscarJira(busca, texto, caso?.assunto ?? "")
+    buscarJira(busca, texto, assunto)
       .then((r) => { if (minha === ultimaJira.current) setJira({ carregando: false, issues: r.issues, urlBusca: r.urlBusca, tema: r.tema }); })
       .catch((e) => { if (minha === ultimaJira.current) setJira({ carregando: false, erro: (e as Error).message }); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -139,7 +233,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const tema = useMemo(() => temaDoChamado(descricao, assunto), [descricao, assunto]);
   const termosLista = useMemo(() => [...new Set(normal(busca).split(/\s+/).filter((t) => t.length > 2))], [busca]);
   const casosSf = useMemo(() => {
-    const daBase: CasoParecido[] = temBase && busca ? buscarCasosBase(baseCasos!.casos, busca, caso?.numero).map(({ caso: c }) => ({
+    const daBase: CasoParecido[] = temBase && busca ? buscarCasosBase(baseCasos!.casos, busca, numero.trim()).map(({ caso: c }) => ({
       id: c.id || c.numero, numero: c.numero, assunto: c.assunto, status: c.status, descricao: c.descricao, solucao: c.solucao, responsavel: c.responsavel,
       comentarios: [], resultado: "",
       url: c.id ? `${sfBase.replace(/\/$/, "")}/lightning/r/Case/${c.id}/view` : urlBuscaSalesforce(sfBase, c.numero || c.assunto.slice(0, 80)),
@@ -149,7 +243,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
     // Termos em comum + tema: mesmo assunto/canal sobe; caso só de outro canal desce e não vira sugestão.
     return todos.map((c) => { const af = afinidadeTema(tema, c.assunto); return { c, p: pontosCaso(c, termosLista) + af.pontos, outroCanal: af.outroCanal }; })
       .sort((a, b) => b.p - a.p);
-  }, [sf.r, termosLista, temBase, baseCasos, busca, caso?.numero, sfBase, tema]);
+  }, [sf.r, termosLista, temBase, baseCasos, busca, numero, sfBase, tema]);
 
   // Sugestão (sem IA): o caso PLUGG.TO mais parecido + bug do Jira já corrigido + artigo da base mais relevante.
   const sugestao = useMemo(() => {
@@ -216,7 +310,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const [versoes, setVersoes] = useState<string[]>([]);
   const contato = caso ? Object.entries(caso.campos ?? {}).find(([k]) => /contato|solicitante/i.test(k))?.[1] ?? "" : "";
   // As regras leem a descrição e os comentários do chamado (o seller costuma mandar os exemplos num deles).
-  const textoComComentarios = [texto, ...(caso?.comentarios ?? [])].join("\n\n");
+  const textoComComentarios = [texto, ...historico].join("\n\n");
   const resposta = useMemo(() => texto.trim() ? respostaAoSeller({
     texto: textoComComentarios, contato, assunto: tema.assuntos[0]?.nome, canal: tema.canais[0]?.nome,
     solucao: solucaoRef, casoReferencia: sugestao?.melhor?.numero,
@@ -244,9 +338,9 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const abrirInvestigacao = async () => {
     setAbrindoInv(true);
     try {
-      const existente = caso?.numero ? (await listarInvestigacoes()).find((i) => i.chamado === caso.numero) ?? null : null;
+      const existente = numero.trim() ? (await listarInvestigacoes()).find((i) => i.chamado === numero.trim()) ?? null : null;
       const inv = await salvarInvestigacao(investigacaoDaAnalise({
-        numero: caso?.numero ?? "", url: caso?.url ?? "", conta: caso?.conta ?? "", assunto, descricao,
+        numero: numero.trim(), url: entrada.url ?? "", conta: seller.trim() || conta, assunto, descricao,
         tema: tema.assuntos[0]?.nome, canal: tema.canais[0]?.nome, vinculadas: vinculadas.issues, bug: sugestao?.bug,
         casoParecido: sugestao?.melhor ? { numero: sugestao.melhor.numero, assunto: sugestao.melhor.assunto, url: sugestao.melhor.url, solucao: solucaoRef, responsavel: lida.responsavel || sugestao.melhor.responsavel } : undefined,
         artigo: sugestao?.artigo ? { titulo: sugestao.artigo.article.title, url: sugestao.artigo.article.url } : undefined,
@@ -321,8 +415,66 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
     setCarregandoIssue(null);
   };
 
+  // Analisar: registra no histórico (Dashboard/Recorrências), busca as referências e mostra o diagnóstico.
+  const analisar = () => {
+    if (!texto.trim()) return;
+    registrarAnalise({ id: caso?.id ?? "", numero: numero.trim(), url: entrada.url ?? "", assunto, descricao, status: statusCaso, prioridade, conta, campos: caso?.campos ?? {}, comentarios: [] });
+    pesquisar();
+    setSub("diagnostico");
+  };
+
+  // Referências que as buscas devolveram de verdade (e as fontes que não puderam ser consultadas).
+  const refs: Referencias = useMemo(() => {
+    const relevante = (t: string) => termosLista.filter((x) => normal(t).includes(x)).length >= 2;
+    const indisponiveis: string[] = [];
+    if (!busca) indisponiveis.push("Casos parecidos, Jira e Base de Conhecimento: pesquisa ainda não executada (botão Analisar).");
+    else {
+      if (!jiraOk) indisponiveis.push("Jira: requer a extensão conectada ou o token pessoal (Configurações).");
+      else if (jira.erro) indisponiveis.push(`Jira: a consulta falhou (${jira.erro}).`);
+      if (!ext && !temBase) indisponiveis.push("Salesforce (casos parecidos): requer a extensão conectada ou a base de casos.");
+      else if (sf.erro) indisponiveis.push(`Salesforce: a consulta falhou (${sf.erro}).`);
+      if (!kb.items.length) indisponiveis.push("Base de Conhecimento: nenhum documento importado (só a Central de Ajuda foi consultada).");
+    }
+    return {
+      casos: casosSf.filter((x) => x.p >= 2 && !x.outroCanal).slice(0, 5).map(({ c }) => ({
+        numero: c.numero || c.id, assunto: c.assunto, status: c.status, url: c.url,
+        solucao: c === sugestao?.melhor ? solucaoRef || solucaoDoCaso(c) : solucaoDoCaso(c) })),
+      jira: [
+        ...vinculadas.issues.map((v) => ({ key: v.key, titulo: v.titulo, status: v.status, versoes: v.versoes, url: v.url, vinculada: true })),
+        ...(jira.issues ?? []).filter((i) => !vinculadas.issues.some((v) => v.key === i.key) && relevante(i.titulo)).slice(0, 5)
+          .map((i) => ({ key: i.key, titulo: i.titulo, status: i.status, versoes: i.versoes, url: i.url })),
+      ],
+      artigos: hitsKb.filter((h) => h.cobertura >= 0.4).slice(0, 5).map((h) => ({ titulo: h.article.title, origem: h.article.sourceName, url: h.article.url, relevancia: Math.round((h.score / maxScore) * 100) })),
+      indisponiveis,
+    };
+  }, [busca, jiraOk, jira.erro, jira.issues, ext, temBase, sf.erro, kb.items.length, casosSf, sugestao, solucaoRef, vinculadas.issues, hitsKb, maxScore, termosLista]);
+
+  const secoesGeradas = useMemo(() => montarResultado(entrada, analise, checklist, refs), [entrada, analise, checklist, refs]);
+  const secoes = useMemo(() => aplicarEdicoes(secoesGeradas, edicoes), [secoesGeradas, edicoes]);
+  const escalonamento = useMemo(() => recomendarEscalonamento(analise, checklist, refs), [analise, checklist, refs]);
+  const camposN2 = useMemo(() => camposN2DaAnalise(entrada, analise, checklist, refs, secoes), [entrada, analise, checklist, refs, secoes]);
+  const progresso = progressoChecklist(checklist);
+
+  // A sessão é salva sozinha (só neste computador) assim que o chamado tem número ou texto.
+  useEffect(() => {
+    if (!texto.trim() && !numero.trim()) return;
+    const t = window.setTimeout(() => {
+      salvarSessao({ id: sessaoId, entrada, checklist, edicoes, criadaEm, atualizadaEm: new Date().toISOString(), tipo: analise.tipo.nome,
+        progresso: { resolvidos: progresso.resolvidos, total: progresso.total }, decisao: escalonamento.decisao, concluida, caso });
+      try { window.sessionStorage.setItem(SESSAO_ATIVA, sessaoId); } catch { /* sem sessionStorage */ }
+    }, 600);
+    return () => window.clearTimeout(t);
+  }, [entrada, checklist, edicoes, concluida]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Validação para N2: preenchida com a análise. Evidências (prints inclusive) já anexadas ao mesmo chamado ficam.
   const levarN2 = () => {
-    setN2((r) => ({ ...r, chamado: caso?.numero ?? (r as { chamado?: string }).chamado ?? "", acontecendo: texto }));
+    setN2((r) => {
+      const mesmo = !!camposN2.chamado && (r as { chamado?: string }).chamado === camposN2.chamado;
+      const anteriores = mesmo && Array.isArray(r.evidencias) ? (r.evidencias as { valor: string }[]) : [];
+      const novas = camposN2.evidencias.filter((e) => !anteriores.some((x) => x.valor === e.valor)).map((e) => ({ id: uid(), ...e }));
+      return { ...camposN2, evidencias: [...anteriores, ...novas], origemAnalise: camposN2.chamado ? `Análise do chamado ${camposN2.chamado}` : "Análise de Chamados" };
+    });
+    toast("Validação para N2 preenchida com a análise. Revise antes de copiar.");
     go("n2");
   };
 
@@ -331,16 +483,16 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
       `Sintomas:\n${texto.trim()}`,
       jira.issues?.length ? `Bugs/issues relacionados (verificar antes de confirmar):\n${jira.issues.slice(0, 5).map((i) => `- ${i.key} ${i.titulo} [${i.status}] ${i.url}`).join("\n")}` : "",
       "Causa identificada:\n(preencher após a confirmação)", "Solução:\n(preencher após a confirmação)",
-      caso ? `Chamado de origem: ${caso.numero || caso.id} ${caso.url}` : "",
+      numero.trim() || caso ? `Chamado de origem: ${numero.trim() || caso?.id} ${entrada.url ?? ""}` : "",
     ].filter(Boolean);
-    kb.upsert({ id: uid(), title: caso?.assunto || termos || "Análise de chamado", body: linhas.join("\n\n"), category: "Análises", source: "analise",
+    kb.upsert({ id: uid(), title: assunto.trim() || termos || "Análise de chamado", body: linhas.join("\n\n"), category: "Análises", source: "analise",
       sourceName: "Análises do N1", status: "revisao", updatedAt: new Date().toISOString() });
     toast("Rascunho criado na Base de Conhecimento (aguardando revisão)");
   };
 
   return (
     <>
-      <PageHeader title="Análise de Chamados" subtitle={aba === "analisar" ? "Encontre casos e bugs semelhantes a partir do chamado aberto no Salesforce." : "Evidências com a origem de cada uma, status da Plugg.to e relatório técnico para o N2."}
+      <PageHeader title="Análise de Chamados" subtitle={aba === "analisar" ? "Diagnóstico por regras, checklist da investigação, referências (casos, Jira, base) e resultado pronto para o N2." : "Evidências com a origem de cada uma, status da Plugg.to e relatório técnico para o N2."}
         actions={
           <div className="row">
             <div className="seg" style={{ marginLeft: 0 }}>
@@ -353,51 +505,110 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
           </div>
         } />
       {aba === "investigacoes" && <Investigacoes embutido />}
-      <div className="hub-grid" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.25fr)", display: aba === "analisar" ? undefined : "none" }}>
-        <div className="stack">
-          <div className="card stack">
-            <div className="row"><h2>Chamado</h2><div className="spacer" />
-              {caso && <a className="btn ghost sm" href={caso.url} target="_blank" rel="noreferrer"><LuExternalLink /> Abrir no Salesforce</a>}
+      <div className="an-grid" style={{ display: aba === "analisar" ? undefined : "none" }}>
+        <div className="an-contexto">
+          <div className="card stack" style={{ gap: 12 }}>
+            <div className="row"><h2><LuClipboardCheck /> Chamado</h2>
+              <span className="badge">{origem === "extensao" ? "Extensão" : origem === "consulta" ? "Consulta" : "Manual"}</span>
+              <div className="spacer" />
+              {entrada.url && <a className="btn ghost sm" href={entrada.url} target="_blank" rel="noreferrer" title="Abrir no Salesforce"><LuExternalLink /></a>}
+              <button className="btn ghost sm" onClick={novaAnalise} title="Começa uma análise em branco (a atual fica salva)"><LuPlus /> Nova</button>
             </div>
             {ext === false && (
-              <Notice tone="amber">Extensão não detectada. Instale-a (Configurações → Extensão) para receber o chamado do Salesforce e pesquisar no Jira com a sua sessão. Você ainda pode colar o texto do chamado abaixo.</Notice>
+              <Notice tone="amber">Extensão não detectada: receber o chamado e consultar pelo número ficam indisponíveis. Preencha os dados abaixo (a análise funciona igual). Para instalar: Configurações → Extensão.</Notice>
             )}
-            {ext && !caso && <Notice>No Salesforce, abra o caso, clique no ícone N1 da barra do navegador e escolha <strong>Analisar no N1 Toolbox</strong>. Ou cole o texto abaixo.</Notice>}
+            {ext && !caso && !texto.trim() && <Notice>Três formas de começar: no Salesforce, clique no ícone N1 e escolha <strong>Analisar no N1 Toolbox</strong>; ou informe o número e clique em <strong>Consultar</strong>; ou preencha os campos abaixo.</Notice>}
             {caso && (
               <div className="small" style={{ display: "grid", gap: 4 }}>
-                <div><strong style={{ fontSize: 15 }}>{caso.numero ? `Chamado ${caso.numero}` : caso.id}</strong> {caso.status && <span className={`badge ${corStatus(caso.status)}`} style={{ marginLeft: 6 }}>{caso.status}</span>}</div>
-                {caso.conta && <div className="muted">{caso.conta}</div>}
                 {caso.unidadeNegocio && <div><span className="muted">Unidade de Negócio:</span> <span className={`badge ${/plugg/i.test(caso.unidadeNegocio) ? "green" : "amber"}`}>{caso.unidadeNegocio}</span></div>}
                 <div className="muted">{Object.keys(caso.campos).length} campos e {caso.comentarios.length} comentários lidos da tela · {caso.capturadoEm ? new Date(caso.capturadoEm).toLocaleTimeString("pt-BR") : ""}</div>
               </div>
             )}
+            <div className="grid-2" style={{ gap: 10 }}>
+              <div style={{ gridColumn: "1 / -1" }}>
+                <label className="label" htmlFor="an-num">Número do caso</label>
+                <div className="input-wrap">
+                  <input id="an-num" className="input mono" value={numero} onChange={(e) => setNumero(e.target.value)} placeholder="Ex.: 00123456" />
+                  <button className="btn" disabled={!ext || !numero.trim() || consulta.carregando} onClick={consultarNumero}
+                    title={ext ? "Lê assunto, status e histórico do caso no Salesforce com a sua sessão (só leitura)" : "Requer a extensão conectada"}>
+                    {consulta.carregando ? <LuLoader className="spin" /> : <LuSearch />} Consultar</button>
+                </div>
+                {consulta.carregando && <p className="muted small" style={{ marginTop: 4 }}>Lendo o caso no Salesforce pela extensão (pode abrir uma janela minimizada)…</p>}
+                {consulta.erro && <p className="small bad" style={{ marginTop: 4 }}>Consulta indisponível: {consulta.erro}</p>}
+                {consulta.aviso && <p className="muted small" style={{ marginTop: 4 }}>{consulta.aviso}</p>}
+              </div>
+              <div><label className="label" htmlFor="an-st">Status</label>
+                <input id="an-st" className="input" list="an-st-l" value={statusCaso} onChange={(e) => setStatusCaso(e.target.value)} placeholder="Ex.: Em atendimento" />
+                <datalist id="an-st-l"><option>Novo</option><option>Em atendimento</option><option>Aguardando cliente</option><option>Escalado N2</option><option>Fechado</option></datalist></div>
+              <div><label className="label" htmlFor="an-pr">Prioridade</label>
+                <input id="an-pr" className="input" list="an-pr-l" value={prioridade} onChange={(e) => setPrioridade(e.target.value)} placeholder="Como está no chamado" />
+                <datalist id="an-pr-l"><option>Baixa</option><option>Média</option><option>Alta</option><option>Crítica</option></datalist></div>
+              <div><label className="label" htmlFor="an-ct">Cliente / conta</label><input id="an-ct" className="input" value={conta} onChange={(e) => setConta(e.target.value)} /></div>
+              <div><label className="label" htmlFor="an-sl">ID do seller</label><input id="an-sl" className="input mono" value={seller} onChange={(e) => setSeller(e.target.value)} placeholder="ID Plugg" /></div>
+            </div>
             <div>
               <label className="label" htmlFor="an-assunto">Assunto</label>
               <input id="an-assunto" className="input" value={assunto} onChange={(e) => setAssunto(e.target.value)} placeholder="Assunto do chamado" />
               <label className="label" htmlFor="an-txt" style={{ marginTop: 10 }}>Descrição</label>
-              <textarea id="an-txt" className="textarea" style={{ minHeight: 150 }} value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Cole aqui a descrição do chamado…" />
+              <textarea id="an-txt" className="textarea" style={{ minHeight: 130 }} value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Cole aqui a descrição do chamado…" />
             </div>
-            {caso && caso.comentarios.length > 0 && (
-              <details>
-                <summary className="small" style={{ cursor: "pointer" }}>Comentários e histórico visíveis ({caso.comentarios.length})</summary>
-                <div className="qlist" style={{ marginTop: 8, maxHeight: 220 }}>
-                  {caso.comentarios.map((c, i) => <div key={i} className="small" style={{ padding: "6px 10px", borderBottom: "1px solid var(--border)", whiteSpace: "pre-wrap" }}>{c}</div>)}
-                </div>
-              </details>
-            )}
+            <details open={historico.length > 0 && historico.length <= 3}>
+              <summary className="label" style={{ cursor: "pointer", marginBottom: 6 }}>Histórico e comentários ({historico.length})</summary>
+              <textarea className="textarea" style={{ minHeight: 90, fontSize: 12.5 }} value={historicoTxt} onChange={(e) => setHistoricoTxt(e.target.value)}
+                placeholder={"Cole os comentários e e-mails do chamado. Separe cada um com uma linha contendo ---"} />
+            </details>
+            <div>
+              <div className="row" style={{ marginBottom: 6 }}><span className="label" style={{ margin: 0 }}>Evidências ({evidencias.length})</span><div className="spacer" />
+                <button className="btn ghost sm" onClick={() => setEvidencias((l) => [...l, { id: uid(), tipo: "link", descricao: "", link: "" }])}><LuPlus /> Adicionar</button></div>
+              {evidencias.length === 0 && <p className="muted small">Prints, links do Kibana, retornos de API. Prints com imagem: anexe na Validação para N2.</p>}
+              <div className="stack" style={{ gap: 6 }}>
+                {evidencias.map((ev) => (
+                  <div key={ev.id} className="evid-linha">
+                    <select className="select" value={ev.tipo} onChange={(e) => setEvidencias((l) => l.map((x) => x.id === ev.id ? { ...x, tipo: e.target.value as EvidenciaChamado["tipo"] } : x))}>
+                      <option value="print">Print</option><option value="log">Log / Kibana</option><option value="api">Retorno de API</option><option value="link">Link</option><option value="outro">Outra</option>
+                    </select>
+                    <input className="input" value={ev.descricao} placeholder="O que mostra" onChange={(e) => setEvidencias((l) => l.map((x) => x.id === ev.id ? { ...x, descricao: e.target.value } : x))} />
+                    <input className="input" value={ev.link} placeholder="https://… (opcional)" onChange={(e) => setEvidencias((l) => l.map((x) => x.id === ev.id ? { ...x, link: e.target.value } : x))} />
+                    <button className="btn ghost sm" title="Remover" onClick={() => setEvidencias((l) => l.filter((x) => x.id !== ev.id))}><LuTrash2 /></button>
+                  </div>
+                ))}
+              </div>
+            </div>
             <div>
               <label className="label" htmlFor="an-q">Termos de busca</label>
               <div className="input-wrap">
                 <input id="an-q" className="input" value={termos} onChange={(e) => setTermos(e.target.value)} onKeyDown={(e) => e.key === "Enter" && pesquisar()} placeholder="Gerados do chamado — ajuste se quiser" />
-                <button className="btn primary" disabled={!texto.trim() && !termos.trim()} onClick={pesquisar}><LuSearch /> Pesquisar</button>
+                <button className="btn" disabled={!texto.trim() && !termos.trim()} onClick={pesquisar} title="Refaz só a busca de referências"><LuRefreshCw /></button>
               </div>
             </div>
             <div className="row">
-              <button className="btn" disabled={!texto.trim()} onClick={levarN2}><LuSend /> Preparar para N2</button>
-              <button className="btn ghost" disabled={!busca} onClick={registrarNaBase}><LuBookOpen /> Registrar na base</button>
+              <button className="btn primary" disabled={!texto.trim()} onClick={analisar}><LuScanSearch /> Analisar</button>
+              <button className="btn" disabled={!texto.trim()} onClick={levarN2} title="Preenche a Validação para N2 com a análise"><LuSend /> Preparar para N2</button>
+              <button className="btn ghost sm" disabled={!busca} onClick={registrarNaBase}><LuBookOpen /> Registrar na base</button>
             </div>
+            <p className="muted small">Tudo fica neste computador. Nenhum dado do chamado é enviado a serviço externo.</p>
           </div>
+        </div>
 
+        <div style={{ minWidth: 0 }}>
+          <div className="tabs" role="tablist">
+            <button role="tab" className={sub === "diagnostico" ? "on" : ""} onClick={() => setSub("diagnostico")}><LuScanSearch /> Diagnóstico
+              {analise.ausentes.some((x) => x.critico) && <span className="cont" title="Informações essenciais ausentes">{analise.ausentes.filter((x) => x.critico).length}</span>}</button>
+            <button role="tab" className={sub === "checklist" ? "on" : ""} onClick={() => setSub("checklist")}><LuClipboardCheck /> Checklist <span className="cont">{progresso.resolvidos}/{progresso.total}</span></button>
+            <button role="tab" className={sub === "referencias" ? "on" : ""} onClick={() => setSub("referencias")}><LuLibrary /> Referências
+              <span className="cont">{busca ? refs.casos.length + refs.jira.length + refs.artigos.length : "–"}</span></button>
+            <button role="tab" className={sub === "resultado" ? "on" : ""} onClick={() => setSub("resultado")}><LuFileCheck /> Resultado</button>
+          </div>
+          {sub === "diagnostico" && <Diagnostico a={analise} onChecklist={() => setSub("checklist")} />}
+          {sub === "checklist" && <ChecklistTecnico itens={checklist}
+            onChange={(id, p) => setChecklist((l) => l.map((i) => (i.id === id ? { ...i, ...p } : i)))}
+            onReiniciar={() => setChecklist(checklistPadrao(analise.tipo.id))} />}
+          {sub === "resultado" && (analise.suficiente
+            ? <Resultado secoes={secoes} editadas={new Set(Object.keys(edicoes) as SecaoId[])} esc={escalonamento} n2={camposN2} concluida={concluida}
+                onEditar={(id, t) => setEdicoes((e) => ({ ...e, [id]: t }))} onRestaurar={(id) => setEdicoes((e) => { const n = { ...e }; delete n[id]; return n; })}
+                onN2={levarN2} onConcluir={setConcluida} />
+            : <div className="bloco"><div className="vazio"><LuFileCheck /><strong>Resultado indisponível</strong>Preencha o chamado (assunto e descrição) para gerar o resultado.</div></div>)}
+          <div className="stack" style={{ display: sub === "referencias" ? undefined : "none" }}>
           <div className="card stack" style={{ gap: 8 }}>
             <h2>Fontes</h2>
             <Fonte ok label="Base de Conhecimento e Central de Ajuda" detalhe="Pesquisa local." />
@@ -417,8 +628,6 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
               </div>
             )}
           </div>
-        </div>
-
         <div className="stack">
           {!busca ? (
             <div className="card"><p className="muted">Os resultados aparecem aqui, com origem, link e relevância. Nada é enviado ao cliente automaticamente.</p></div>
@@ -611,6 +820,8 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
               </div>
             </>
           )}
+        </div>
+          </div>
         </div>
       </div>
     </>

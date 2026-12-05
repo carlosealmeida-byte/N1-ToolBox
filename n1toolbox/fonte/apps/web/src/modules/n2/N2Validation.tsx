@@ -3,12 +3,10 @@ import { LuCircleCheck, LuCircleX, LuCopy, LuDownload, LuImage, LuLink, LuPlus, 
 import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
 import { uid, useCollection, useSetting } from "../../data/storage";
 import { casoCapturado, EVENTO_CASO } from "../../data/extension";
-import { separarTextoN2 } from "../../../../../packages/core/n2-texto";
+import { separarTextoN2, textoModeloN2, TIPOS_EVIDENCIA_N2, type TipoEvidenciaN2 } from "../../../../../packages/core/n2-texto";
 
-type TipoEvidencia = "print" | "kibana" | "banco" | "seller" | "link" | "outro";
-const TIPOS: Record<TipoEvidencia, string> = {
-  print: "Print / imagem", kibana: "Link do Kibana", banco: "Consulta de banco", seller: "Evidência enviada pelo seller", link: "Outro link", outro: "Outra evidência",
-};
+type TipoEvidencia = TipoEvidenciaN2;
+const TIPOS = TIPOS_EVIDENCIA_N2;
 interface Evidencia { id: string; tipo: TipoEvidencia; valor: string; imagem?: string; nome?: string }
 
 interface Rascunho {
@@ -51,22 +49,11 @@ function avaliar(r: Rascunho): Regra[] {
   ];
 }
 
-export function textoN2(r: Rascunho): string {
-  const ev = r.evidencias.filter((e) => e.valor.trim() || e.imagem).map((e) =>
-    `- ${TIPOS[e.tipo]}: ${e.imagem ? `${e.nome || "imagem"} (anexada ao caso)` : ""}${e.imagem && e.valor ? " — " : ""}${e.valor.trim()}`);
-  const ident = [r.chamado && `Chamado: ${r.chamado}`, r.seller && `ID do seller: ${r.seller}`, r.canal && `Canal: ${r.canal}`, r.pedidos && `Pedido(s)/SKU: ${r.pedidos}`].filter(Boolean);
-  return [
-    ...(ident.length ? [ident.join(" | "), ""] : []),
-    "O que está acontecendo?", r.acontecendo.trim(), "",
-    "O que era esperado acontecer?", r.esperado.trim(), "",
-    "O que já foi analisado?", r.analisado.trim(), "",
-    "Evidências:", ...ev,
-  ].join("\n");
-}
+export const textoN2 = (r: Rascunho): string => textoModeloN2(r);
 
 export function N2Validation() {
   // O rascunho pode vir parcial (ex.: "Preparar para N2" da Análise): sempre completa com os campos vazios.
-  const [bruto, setBruto] = useSetting<Partial<Rascunho>>("n2.rascunho", VAZIO);
+  const [bruto, setBruto] = useSetting<Partial<Rascunho> & { origemAnalise?: string }>("n2.rascunho", VAZIO);
   const r: Rascunho = useMemo(() => ({ ...VAZIO, ...bruto, evidencias: Array.isArray(bruto.evidencias) ? bruto.evidencias : [] }), [bruto]);
   const setR = (v: Rascunho | ((a: Rascunho) => Rascunho)) =>
     setBruto((atual) => (typeof v === "function" ? v({ ...VAZIO, ...atual, evidencias: Array.isArray(atual.evidencias) ? atual.evidencias : [] }) : v));
@@ -144,6 +131,10 @@ export function N2Validation() {
         <div className="hub-grid" style={{ gridTemplateColumns: "minmax(0, 1.35fr) minmax(0, 1fr)" }}>
           <div className="card stack">
             {aviso && <div className="notice accent"><LuCircleCheck /><div>{aviso}</div></div>}
+            {typeof bruto.origemAnalise === "string" && bruto.origemAnalise && (
+              <div className="notice accent"><LuWandSparkles /><div>Preenchido a partir da <strong>{bruto.origemAnalise}</strong> (resumo, o que foi analisado, checklist e evidências).
+                Revise o campo <strong>“O que era esperado”</strong>: ele traz o comportamento padrão do tipo de ocorrência. Prints com imagem precisam ser anexados aqui.</div></div>
+            )}
             <div>
               <label className="label" htmlFor="n2-livre">Texto livre (o app separa nos campos abaixo)</label>
               <textarea id="n2-livre" className="textarea" style={{ minHeight: 90 }} value={livre} onChange={(e) => setLivre(e.target.value)}
