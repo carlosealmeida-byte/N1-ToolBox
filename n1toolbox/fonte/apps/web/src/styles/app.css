@@ -1141,3 +1141,20 @@ body.arrastando { cursor: col-resize; user-select: none; }
 .module-card p { color: var(--muted); font-size: 13px; }
 .module-card .chev { margin-left: auto; color: var(--muted); flex: none; width: 16px; height: 16px; transition: transform var(--t-fast), color var(--t-fast); }
 .module-card:hover .chev { color: var(--accent); transform: translateX(3px); }
+
+/* Leitura confortável: corpo e controles um degrau acima (o visual minimalista ficou pequeno demais) */
+body { font-size: 14px; }
+.nav-item { height: 34px; font-size: 14px; }
+.nav-item svg { width: 17px; height: 17px; }
+.btn { font-size: 13.5px; height: 34px; }
+.btn.sm { font-size: 13px; height: 28px; }
+.input, .textarea, .select { font-size: 14px; }
+.label { font-size: 11px; }
+.fila-assunto b, .cmdk-txt b, .tl-item, .at-lista button { font-size: 14px; }
+.fila-assunto small, .tl-item time, .metrica span { font-size: 12.5px; }
+.tabs button { font-size: 14px; }
+.card h2, .bloco-head, .res-secao header { font-size: 14.5px; }
+.bloco-body, .ck-item h4 { font-size: 14px; }
+.ck-item p, .hip p { font-size: 13px; }
+.ws-assunto { font-size: 22px; }
+:root { --sb-w: 252px; }
