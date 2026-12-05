@@ -1,5 +1,5 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { LuArrowLeft, LuCheck, LuInfo, LuTriangleAlert } from "react-icons/lu";
+import { LuArrowLeft, LuCheck, LuCircleAlert, LuCopy, LuInfo, LuTriangleAlert } from "react-icons/lu";
 
 /**
  * Título das telas no padrão do Dashboard e da Integração de Pedidos: a última palavra em itálico serifado,
@@ -42,6 +42,8 @@ export function Notice({ children, tone }: { children: ReactNode; tone?: "amber"
 }
 
 /* Toast + cópia ------------------------------------------------------------ */
+/** Avisos de falha ganham ícone e cor de erro (mesma chamada toast(), sem mudar as telas). */
+const ERRO_TOAST = /^(não consegui|não foi possível|erro|falha)/i;
 const ToastCtx = createContext<(msg: string) => void>(() => {});
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -49,14 +51,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const show = useCallback((m: string) => {
     setMsg(m);
     window.clearTimeout((show as any)._t);
-    (show as any)._t = window.setTimeout(() => setMsg(null), 1800);
+    (show as any)._t = window.setTimeout(() => setMsg(null), ERRO_TOAST.test(m) ? 4200 : 2000);
   }, []);
   return (
     <ToastCtx.Provider value={show}>
       {children}
       {msg && (
-        <div className="toast" role="status">
-          <LuCheck /> {msg}
+        <div className={`toast ${ERRO_TOAST.test(msg) ? "erro" : ""}`} role="status" aria-live="polite">
+          {ERRO_TOAST.test(msg) ? <LuCircleAlert /> : <LuCheck />} {msg}
         </div>
       )}
     </ToastCtx.Provider>
@@ -107,4 +109,41 @@ export function Letters({ text, start = 0 }: { text: string; start?: number }) {
 /** Título que sobe palavra por palavra. */
 export function Kinetic({ text, start = 0 }: { text: string; start?: number }) {
   return <>{text.split(" ").map((w, i) => <Fragment key={i}>{i > 0 && " "}<span><span style={{ ["--i" as string]: start + i }}>{w}</span></span></Fragment>)}</>;
+}
+
+/* Peças do visual 3 ---------------------------------------------------------- */
+
+/** Tecla de atalho (ex.: <Kbd>Ctrl</Kbd><Kbd>K</Kbd>). */
+export function Kbd({ children }: { children: ReactNode }) {
+  return <kbd className="kbd">{children}</kbd>;
+}
+
+/** Bloco cinza animado enquanto o dado real carrega (nunca um número inventado). */
+export function Skeleton({ w = "100%", h = 12, r }: { w?: number | string; h?: number; r?: number }) {
+  return <span className="skel" aria-hidden="true" style={{ width: w, height: h, borderRadius: r }} />;
+}
+
+/** Estado vazio: ícone, título, explicação e uma ação opcional. */
+export function Vazio({ icon, titulo, children, acao }: { icon?: ReactNode; titulo: string; children?: ReactNode; acao?: ReactNode }) {
+  return (
+    <div className="vazio">
+      {icon && <span className="vazio-ic">{icon}</span>}
+      <strong>{titulo}</strong>
+      {children && <span>{children}</span>}
+      {acao}
+    </div>
+  );
+}
+
+/** Botão de copiar com retorno no próprio botão (o ícone vira um visto por 1,5 s) além do aviso. */
+export function BotaoCopiar({ texto, rotulo = "Copiar", aviso = "Copiado", className = "btn sm" }: { texto: string | (() => string); rotulo?: string; aviso?: string; className?: string }) {
+  const copy = useCopy();
+  const [ok, setOk] = useState(false);
+  useEffect(() => { if (!ok) return; const t = window.setTimeout(() => setOk(false), 1500); return () => window.clearTimeout(t); }, [ok]);
+  return (
+    <button type="button" className={`${className} ${ok ? "copiado" : ""}`} data-tip={aviso}
+      onClick={() => { void copy(typeof texto === "function" ? texto() : texto, aviso); setOk(true); }}>
+      {ok ? <LuCheck /> : <LuCopy />} {rotulo}
+    </button>
+  );
 }
