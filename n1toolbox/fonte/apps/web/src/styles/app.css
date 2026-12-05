@@ -1158,3 +1158,88 @@ body { font-size: 14px; }
 .ck-item p, .hip p { font-size: 13px; }
 .ws-assunto { font-size: 22px; }
 :root { --sb-w: 252px; }
+
+/* ============================================================================
+   Visual 5: o console do Visual 3 com a vitrine do painel antigo.
+   - Cartões de módulo com prévia (do painel antigo), agora com dados reais quando existem
+     ("ao vivo") e marcados como "exemplo" quando são só ilustração.
+   - Atalhos das últimas telas em pílulas, como no painel antigo.
+   - Ajustes da revisão (ui-ux-pro-max): rótulos ≥ 11px, texto secundário com contraste ≥ 4.5:1,
+     títulos balanceados, hover sem mexer no layout, movimento reduzido respeitado.
+   ============================================================================ */
+:root[data-theme="dark"] { --muted: #8a90a0; }
+:root { --muted: #626774; }
+.hero h1 { text-wrap: balance; }
+.hero-meta, .metrica dt, .sec-head h2, .fila-cab span, .label { font-size: 11px; }
+.metrica b { font-size: 24px; }
+.metrica span { color: var(--text-2); }
+
+/* atalhos: últimas telas abertas */
+.recentes { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.recentes-rot { font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+.recente { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px 0 11px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; cursor: pointer; transition: border-color var(--t-fast), background var(--t-fast), color var(--t-fast); }
+.recente svg { width: 15px; height: 15px; color: var(--muted); transition: color var(--t-fast); }
+.recente:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong)); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.recente:hover svg { color: var(--accent); }
+.recentes-dica { margin-left: 6px; display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--muted); }
+
+/* módulos: vitrine com prévia */
+.modulos { grid-column: 1 / -1; margin-top: 8px; }
+.modulos .sec-head { margin-bottom: 12px; }
+.mods { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.mod { display: flex; flex-direction: column; padding: 8px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); text-align: left; color: inherit; font: inherit; cursor: pointer; transition: border-color var(--t-med), box-shadow var(--t-med), background var(--t-med); }
+.mod:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border-strong)); box-shadow: 0 14px 34px -22px color-mix(in srgb, var(--accent) 55%, transparent); }
+.mod-body { display: flex; gap: 12px; align-items: flex-start; padding: 14px 8px 8px; }
+.mod-body .icon-tile { width: 34px; height: 34px; border-radius: 9px; }
+.mod-body .icon-tile svg { width: 16px; height: 16px; }
+.mod:hover .icon-tile { background: var(--accent); color: #fff; border-color: var(--accent); }
+.mod-txt { display: flex; flex-direction: column; min-width: 0; }
+.mod h3 { font-size: 15px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; margin: 0; }
+.mod p { color: var(--muted); font-size: 13px; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mod .chev { margin-left: auto; flex: none; width: 17px; height: 17px; color: var(--muted); transition: transform var(--t-med) var(--ease), color var(--t-fast); }
+.mod:hover .chev { color: var(--accent); transform: translate(2px, -2px); }
+
+.pv { height: 136px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border-soft); padding: 30px 12px 12px; overflow: hidden; position: relative; font-size: 12px; color: var(--text-2); display: flex; flex-direction: column; gap: 6px; }
+:root[data-theme="dark"] .pv { background: var(--bg); }
+.pv-tipo { display: inline-flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.pv > .pv-tipo { position: absolute; top: 9px; left: 12px; }
+.pv-tipo.vivo { color: var(--success); }
+.pv-tipo i { width: 6px; height: 6px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent); }
+.pv-line { display: flex; align-items: center; gap: 8px; padding: 5px 9px; border-radius: 7px; background: var(--surface); border: 1px solid var(--border); white-space: nowrap; transition: transform var(--t-med) var(--ease); }
+.pv-line b { font-weight: 500; color: var(--text); }
+.pv-line span + b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.pv-line b.pv-warn { color: var(--warn); }
+.pv-ok { margin-left: auto; color: var(--success); font-family: var(--mono); font-size: 11px; }
+.pv-wait { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 11px; }
+.mod:hover .pv-line:nth-child(3) { transform: translateX(4px); }
+.mod:hover .pv-line:nth-child(4) { transform: translateX(8px); }
+.pv-code { font-family: var(--mono); font-size: 11.5px; line-height: 1.6; white-space: pre; }
+.pv-code .k { color: var(--accent-strong, var(--accent)); } .pv-code .s { color: var(--success); } .pv-code .n { color: var(--warn); }
+.pv-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.pv-chip { padding: 3px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: 11.5px; }
+.pv-chip.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.pv-search { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border-strong); color: var(--text); }
+.pv-search svg { width: 13px; height: 13px; color: var(--muted); }
+.pv-search::after { content: ""; width: 1px; height: 13px; background: var(--accent); animation: blink 1.1s steps(1) infinite; }
+.pv-hit { padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-hit mark { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--text); border-radius: 3px; padding: 0 2px; }
+.pv-case { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pv-case > span { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-case strong { font-weight: 500; color: var(--text); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.pv-bar i { display: block; height: 100%; min-width: 4px; background: var(--accent); border-radius: 3px; transition: width 0.6s var(--ease); }
+.pv-bars { display: flex; align-items: flex-end; gap: 4px; flex: 1; min-height: 0; }
+.pv-bars i { flex: 1; border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--text) 18%, var(--surface)); transform-origin: bottom; animation: dg-grow-y 0.6s var(--ease) both; }
+.pv-bars i:last-child { background: var(--accent); }
+.mod:hover .pv-bars i { background: color-mix(in srgb, var(--accent) 35%, var(--surface)); }
+.mod:hover .pv-bars i:last-child { background: var(--accent); }
+.pv-legenda { font-size: 11px; color: var(--muted); }
+.pv-status { display: flex; align-items: center; gap: 8px; padding: 6px 9px; border-radius: 7px; background: var(--surface); border: 1px solid var(--border); color: var(--text); white-space: nowrap; }
+.pv-st { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.pv-resumo { margin: 2px 2px 0; font-size: 12px; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.pv-vazio { margin: auto 0; font-size: 12.5px; color: var(--muted); }
+
+@media (max-width: 1400px) { .mods { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .mods { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .mods { grid-template-columns: 1fr; } .recentes-dica { display: none; } }
+@media (prefers-reduced-motion: reduce) { .pv-bars i, .pv-search::after { animation: none; } .pv-line, .mod .chev { transition: none; } }

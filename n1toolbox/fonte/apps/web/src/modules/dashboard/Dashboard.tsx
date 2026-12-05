@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   LuArrowRight, LuArrowUpRight, LuCheck, LuChevronDown, LuCircleCheck, LuCornerDownLeft, LuFilePlus, LuFolderSearch, LuInbox,
   LuLoader, LuPlugZap, LuRefreshCw, LuScanSearch, LuSearch, LuSend, LuUndo2,
@@ -80,10 +80,15 @@ export function Dashboard({ go, name, recent }: { go: (r: RouteId) => void; name
     for (const s of sessoes) { const k = s.entrada.numero || s.id; const atual = eventos.get(k); if (!atual || s.criadaEm > atual) eventos.set(k, s.criadaEm); }
     const datas = [...eventos.values()];
     const limite7 = Date.now() - 7 * 86400_000;
+    // análises por dia nos últimos 10 dias (o último é hoje), para a prévia do Diagnóstico
+    const porDia = Array.from({ length: 10 }, (_, i) => diaLocal(new Date(Date.now() - (9 - i) * 86400_000)))
+      .map((dia) => datas.filter((d) => diaLocal(new Date(d)) === dia).length);
     return {
+      porDia,
       hoje: datas.filter((d) => diaLocal(new Date(d)) === diaHoje).length,
       semana: datas.filter((d) => new Date(d).getTime() >= limite7).length,
       andamento: sessoes.filter((s) => !s.concluida).length,
+      escalar: sessoes.filter((s) => !s.concluida && s.decisao === "escalar").length,
       devolucoes30: lerDevolucoes().filter((d) => new Date(d.data).getTime() >= Date.now() - 30 * 86400_000).length,
     };
   }, [sessoes, diaHoje]);
@@ -107,7 +112,9 @@ export function Dashboard({ go, name, recent }: { go: (r: RouteId) => void; name
     return partes.join(" · ") + ".";
   })();
 
-  const ultimaTela = recent.map((id) => ALL_ROUTES.find((r) => r.id === id)).find(Boolean);
+  // atalhos do topo: as 3 últimas telas abertas; sem histórico ainda, as ferramentas rápidas
+  const vistos = recent.map((id) => ALL_ROUTES.find((r) => r.id === id)).filter((r): r is (typeof ALL_ROUTES)[number] => !!r && r.id !== "dashboard").slice(0, 3);
+  const atalhos = vistos.length ? vistos : TOOLS;
 
   return (
     <div className="dash">
@@ -115,8 +122,12 @@ export function Dashboard({ go, name, recent }: { go: (r: RouteId) => void; name
         <section className="hero" aria-labelledby="hero-tit">
           <div className="hero-meta"><span className="hero-dia">{hoje()}</span><span className="hero-sep" />{saudacao()}{primeiro ? `, ${primeiro}` : ""}</div>
           <h1 id="hero-tit">Vamos <em>investigar</em>?</h1>
-          <p className="hero-sub">{contexto}
-            {ultimaTela && <> <button className="link-btn" onClick={() => go(ultimaTela.id)}>Voltar para {ultimaTela.label} <LuArrowRight /></button></>}</p>
+          <p className="hero-sub">{contexto}</p>
+          <div className="recentes" aria-label={vistos.length ? "Abertos por último" : "Atalhos"}>
+            <span className="recentes-rot">{vistos.length ? "Abertos por último" : "Atalhos"}</span>
+            {atalhos.map((t) => <button key={t.id} className="recente" onClick={() => go(t.id)}><t.icon />{t.label}</button>)}
+            <span className="recentes-dica"><Kbd>Ctrl</Kbd><Kbd>K</Kbd> para o resto</span>
+          </div>
           <dl className="telemetria">
             <Metrica rotulo="Hoje" valor={tel.hoje} detalhe="análises" onClick={() => go("analysis")} />
             <Metrica rotulo="7 dias" valor={tel.semana} detalhe="análises" />
@@ -136,8 +147,10 @@ export function Dashboard({ go, name, recent }: { go: (r: RouteId) => void; name
       <aside className="dash-lateral" aria-label="Ambiente">
         <Conexoes conexoes={conexoes} verificadoEm={saude.verificadoEm} carregando={saude.carregando} verificar={() => void saude.verificar(true)} go={go} />
         <Timeline sessoes={sessoes} inv={inv.lista ?? []} />
-        <Atalhos go={go} />
       </aside>
+
+      <Modulos go={go} sessoes={sessoes} porDia={tel.porDia} n2={{ encaminhadas: inv.lista ? invN2.length : null, escalar: tel.escalar, devolucoes: tel.devolucoes30 }}
+        status={conexoes.find((c) => c.chave === "status")} />
     </div>
   );
 }
@@ -417,17 +430,101 @@ function Timeline({ sessoes, inv }: { sessoes: SessaoAnalise[]; inv: Investigaca
   );
 }
 
-/* Atalhos: módulos e ferramentas, sem cartões ------------------------------------------------- */
-function Atalhos({ go }: { go: (r: RouteId) => void }) {
-  const itens = [...MODULES.filter((m) => !["dashboard", "settings", "analysis"].includes(m.id)), ...TOOLS];
+/* Módulos: cartões com prévia. Ao vivo quando há dado real; "exemplo" quando é só ilustração. --- */
+function Modulos({ go, sessoes, porDia, n2, status }: {
+  go: (r: RouteId) => void; sessoes: SessaoAnalise[]; porDia: number[];
+  n2: { encaminhadas: number | null; escalar: number; devolucoes: number }; status?: Conexao;
+}) {
+  const ultima = sessoes[0];
+  const maxDia = Math.max(1, ...porDia);
+  const totalDias = porDia.reduce((a, b) => a + b, 0);
+  const prev: Partial<Record<RouteId, { vivo: boolean; corpo: ReactNode }>> = {
+    analysis: {
+      vivo: true,
+      corpo: ultima ? (
+        <div className="pv-case">
+          <span className="mono">#{ultima.entrada.numero || "sem nº"} · {ultima.tipo}</span>
+          <strong>{ultima.entrada.assunto || ultima.entrada.descricao.split("\n")[0] || "(sem assunto)"}</strong>
+          <div className="pv-bar"><i style={{ width: `${(ultima.progresso.resolvidos / Math.max(1, ultima.progresso.total)) * 100}%` }} /></div>
+          <span className="mono">checklist {ultima.progresso.resolvidos}/{ultima.progresso.total} · {haQuanto(ultima.atualizadaEm)}</span>
+        </div>
+      ) : <div className="pv-vazio">Nenhuma análise ainda. Comece pelo painel acima.</div>,
+    },
+    n2: {
+      vivo: true,
+      corpo: <>
+        <div className="pv-line"><span>Encaminhadas ao N2</span><b>{n2.encaminhadas ?? "—"}</b></div>
+        <div className="pv-line"><span>Análises para escalar</span><b>{n2.escalar}</b></div>
+        <div className="pv-line"><span>Devoluções em 30 dias</span><b className={n2.devolucoes ? "pv-warn" : ""}>{n2.devolucoes}</b></div>
+      </>,
+    },
+    diagnostics: {
+      vivo: true,
+      corpo: <>
+        <div className="pv-bars" title={`${totalDias} análises em 10 dias`}>
+          {porDia.map((n, i) => <i key={i} style={{ height: `${Math.max(4, (n / maxDia) * 100)}%` }} data-n={n} />)}
+        </div>
+        <span className="pv-legenda mono">{totalDias} {totalDias === 1 ? "análise" : "análises"} em 10 dias · hoje {porDia[porDia.length - 1]}</span>
+      </>,
+    },
+    status: {
+      vivo: true,
+      corpo: status ? <>
+        <div className="pv-status"><span className={`pt ${status.estado}`} />Plugg.to<span className="pv-st">{status.estado === "verificando" ? "verificando…" : ROTULO_ESTADO[status.estado]}</span></div>
+        <p className="pv-resumo">{status.resumo || "Sem detalhes do status agora."}</p>
+      </> : <div className="pv-vazio">Status indisponível.</div>,
+    },
+    orders: {
+      vivo: false,
+      corpo: <>
+        <div className="pv-line"><b className="mono">2000001234567890</b><span className="pv-ok">integrado</span></div>
+        <div className="pv-line"><b className="mono">2000001234567891</b><span className="pv-ok">integrado</span></div>
+        <div className="pv-line"><b className="mono">2000001234567892</b><span className="pv-wait">na fila…</span></div>
+      </>,
+    },
+    queries: {
+      vivo: false,
+      corpo: <div className="pv-code">{"{\n  "}<span className="k">"status"</span>{": "}<span className="s">"paid"</span>{",\n  "}<span className="k">"channel"</span>{": "}<span className="s">"Shopee"</span>{",\n  "}<span className="k">"total"</span>{": "}<span className="n">189.90</span>{"\n}"}</div>,
+    },
+    knowledge: {
+      vivo: false,
+      corpo: <>
+        <div className="pv-search"><LuSearch />nota fiscal rejeitada</div>
+        <div className="pv-hit">Como reenviar a <mark>nota fiscal</mark> ao canal</div>
+        <div className="pv-hit">Rejeição de <mark>nota fiscal</mark> na Shopee</div>
+      </>,
+    },
+    tools: {
+      vivo: false,
+      corpo: <>
+        <div className="pv-row"><span className="pv-chip on">Pedidos</span><span className="pv-chip">Templates</span><span className="pv-chip">Planilhas</span></div>
+        <div className="pv-line"><b className="mono">123, 456, 789</b><span className="pv-ok">copiado</span></div>
+      </>,
+    },
+  };
+  const mods = MODULES.filter((m) => m.id !== "dashboard" && m.id !== "settings");
   return (
-    <section className="atalhos-sec" aria-labelledby="at-tit">
-      <header className="sec-head"><h2 id="at-tit">Ir para</h2><div className="spacer" /><span className="muted small"><Kbd>Ctrl</Kbd><Kbd>K</Kbd></span></header>
-      <ul className="at-lista">
-        {itens.map((m) => (
-          <li key={m.id}><button onClick={() => go(m.id)} title={m.description}><m.icon /><span>{m.label}</span><LuArrowRight className="at-seta" /></button></li>
-        ))}
-      </ul>
+    <section className="modulos" aria-labelledby="mod-tit">
+      <header className="sec-head"><h2 id="mod-tit">Módulos</h2><div className="spacer" />
+        <span className="muted small"><span className="pv-tipo vivo"><i />ao vivo</span> usa os seus dados · <span className="pv-tipo">exemplo</span> é só ilustração</span></header>
+      <nav className="mods" aria-label="Módulos">
+        {mods.map((m) => {
+          const p = prev[m.id];
+          return (
+            <button key={m.id} className="mod" onClick={() => go(m.id)}>
+              {p && <div className="pv" aria-hidden="true">
+                <span className={`pv-tipo ${p.vivo ? "vivo" : ""}`}>{p.vivo ? <><i />ao vivo</> : "exemplo"}</span>
+                {p.corpo}
+              </div>}
+              <div className="mod-body">
+                <span className="icon-tile"><m.icon /></span>
+                <span className="mod-txt"><h3>{m.label}</h3><p>{m.description}</p></span>
+                <LuArrowUpRight className="chev" />
+              </div>
+            </button>
+          );
+        })}
+      </nav>
     </section>
   );
 }
