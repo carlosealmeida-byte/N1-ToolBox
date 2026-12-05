@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { LuChevronRight, LuDownload, LuLoader, LuMenu, LuMoon, LuPanelLeftClose, LuPanelLeftOpen, LuRefreshCw, LuSearch, LuSettings, LuSun } from "react-icons/lu";
+import { LuDownload, LuLoader, LuMenu, LuMoon, LuPanelLeftClose, LuPanelLeftOpen, LuPlus, LuSearch, LuSun } from "react-icons/lu";
 import { ALL_ROUTES, GRUPOS, MODULES, type RouteId } from "./routes";
 import { conexoesDe, ROTULO_ESTADO, useSaude } from "../data/saude";
-import { Kbd, ToastProvider, useToast } from "../components/ui";
+import { Clock, Kbd, ToastProvider, useToast } from "../components/ui";
 import { CommandPalette } from "../components/CommandPalette";
 import { Tooltips } from "../components/Tooltips";
 import { pedirSessao } from "../data/sessoes-analise";
@@ -102,45 +102,21 @@ function AlertaStatus({ rota }: { rota: RouteId }) {
   return pendentes && rota !== "status" ? <span className="nav-alerta" title={`${pendentes} ${pendentes === 1 ? "mudança" : "mudanças"} no status`} /> : null;
 }
 
-/** Barra superior: um ponto por conexão (estado real); clique abre os detalhes num painel. */
-function ConexoesTopo({ go }: { go: (r: RouteId) => void }) {
-  const saude = useSaude();
-  const conexoes = conexoesDe(saude);
-  const [aberto, setAberto] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!aberto) return;
-    const fora = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setAberto(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAberto(false); };
-    document.addEventListener("pointerdown", fora); document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("pointerdown", fora); document.removeEventListener("keydown", esc); };
-  }, [aberto]);
+/** Rodapé do menu: os sinais reais das cinco conexões (o mesmo estado do Dashboard e da Central de Saúde). */
+function SinaisMenu({ go }: { go: (r: RouteId) => void }) {
+  const conexoes = conexoesDe(useSaude());
   const ok = conexoes.filter((c) => c.estado === "ok").length;
   return (
-    <div className="cx-topo" ref={ref}>
-      <button className="cx-topo-btn" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} aria-haspopup="dialog"
-        aria-label={`Conexões: ${ok} de ${conexoes.length} funcionando. Ver detalhes`}>
-        {conexoes.map((c) => <span key={c.chave} className={`pt ${c.estado}`} />)}
-        <span className="cx-topo-txt">{conexoes.some((c) => c.estado === "verificando") ? "…" : `${ok}/${conexoes.length}`}</span>
-      </button>
-      {aberto && (
-        <div className="cx-pop" role="dialog" aria-label="Conexões">
-          <div className="cx-pop-head"><b>Conexões</b><div className="spacer" />
-            <button className="icon-btn sm" disabled={saude.carregando} onClick={() => void saude.verificar(true)} title="Verificar agora">
-              {saude.carregando ? <LuLoader className="spin" /> : <LuRefreshCw />}</button></div>
-          {conexoes.map((c) => (
-            <div key={c.chave} className="cx-pop-linha">
-              <span className={`pt ${c.estado}`} />
-              <div><div className="cx-pop-nome">{c.nomeCompleto}<span>{ROTULO_ESTADO[c.estado]}</span></div>
-                <p>{c.resumo}</p>
-                {c.erroRecente && <p className="cx-erro mono">{c.erroRecente}</p>}
-                {c.orientacao && c.estado !== "ok" && <p className="muted">{c.orientacao}</p>}</div>
-            </div>
-          ))}
-          <button className="cx-pop-pe" onClick={() => { setAberto(false); go("settings"); }}>Abrir a Central de Saúde</button>
-        </div>
-      )}
-    </div>
+    <button className="sb-sinais" onClick={() => go("settings")} title="Abrir a Central de Saúde (Configurações)">
+      <span className="sb-sinais-tit"><span>Conexões</span><small className="mono">{conexoes.some((c) => c.estado === "verificando") ? "…" : `${ok}/${conexoes.length}`}</small></span>
+      <span className="sb-sinais-lista">
+        {conexoes.map((c) => (
+          <span key={c.chave} className="sb-sinal" aria-label={`${c.nome}: ${ROTULO_ESTADO[c.estado]}`}>
+            <span className={`pt ${c.estado}`} /><span className="sb-sinal-nome">{c.nome}</span>
+          </span>
+        ))}
+      </span>
+    </button>
   );
 }
 
@@ -199,6 +175,7 @@ export function App() {
     setInd(el ? { top: el.offsetTop, height: el.offsetHeight } : null);
   }, [route, recolhido]);
 
+  const initials = name.trim() ? name.trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase() : "N1";
   const section = route.split("/")[0] as RouteId;
   const workspace = route === "analysis";
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -234,9 +211,13 @@ export function App() {
               <img className="brand-mark" src={N1_LOGO} alt="" />
               <span className="brand-txt">
                 <span className="brand-name">N1 Toolbox</span>
+                <span className="brand-sub">Central de operações</span>
               </span>
             </button>
           </div>
+          <button className="sb-nova" onClick={() => pedirSessao("nova", go)} title="Nova investigação (Alt+N)">
+            <LuPlus /><span>Nova investigação</span><span className="sb-kbd"><Kbd>Alt</Kbd><Kbd>N</Kbd></span>
+          </button>
           <nav className="nav" ref={navRef}>
             <span className="nav-ind" style={ind ?? { opacity: 0 }} aria-hidden="true" />
             {GRUPOS.map((g) => [
@@ -251,6 +232,7 @@ export function App() {
             ])}
           </nav>
           <div className="sidebar-foot">
+            <SinaisMenu go={go} />
             <div className="sb-rodape">
               <VersaoApp />
               <button className="icon-btn sm" onClick={alternarMenu} title={recolhido ? "Expandir menu (Ctrl+B)" : "Recolher menu (Ctrl+B)"}>
@@ -264,20 +246,21 @@ export function App() {
         <div className="main">
           <header className="topbar">
             <button className="icon-btn so-estreito" onClick={() => setGaveta(true)} title="Abrir menu"><LuMenu /></button>
-            <div className="top-titulo">
-              {route.includes("/") && <><button onClick={() => go(section)}>{ALL_ROUTES.find((r) => r.id === section)?.label}</button><LuChevronRight /></>}
-              <h1>{ALL_ROUTES.find((r) => r.id === route)?.label ?? ""}</h1>
-            </div>
+            <nav className="crumb" aria-label="Você está em">
+              <span>N1</span><i />
+              {route.includes("/") ? <><button onClick={() => go(section)}>{ALL_ROUTES.find((r) => r.id === section)?.label}</button><i /></> : null}
+              <b>{ALL_ROUTES.find((r) => r.id === route)?.label ?? ""}</b>
+            </nav>
             <button className="cmd-gatilho" onClick={() => setPaleta(true)} aria-label="Buscar ou executar (Ctrl+K)">
-              <LuSearch /><span>Buscar módulo, ferramenta ou chamado</span><span className="cmd-kbd"><Kbd>{mac ? "⌘" : "Ctrl"}</Kbd><Kbd>K</Kbd></span>
+              <LuSearch /><span>Buscar ou executar…</span><span className="cmd-kbd"><Kbd>{mac ? "⌘" : "Ctrl"}</Kbd><Kbd>K</Kbd></span>
             </button>
             <div className="top-actions">
-              <ConexoesTopo go={go} />
+              <Clock />
               <button className="icon-btn" title={theme.resolved === "dark" ? "Usar tema claro" : "Usar tema escuro"}
                 onClick={(e) => trocarTema(e.clientX, e.clientY)}>
                 {theme.resolved === "dark" ? <LuSun /> : <LuMoon />}
               </button>
-              <button className={`icon-btn ${route === "settings" ? "on" : ""}`} title="Configurações" onClick={() => go("settings")}><LuSettings /></button>
+              <button className="avatar" title="Perfil e configurações" onClick={() => go("settings")}>{initials}</button>
             </div>
           </header>
           <AvisoAtualizacao />
