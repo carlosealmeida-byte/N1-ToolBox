@@ -3,14 +3,16 @@ import { useSetting } from "./storage";
 
 export type ThemeMode = "light" | "dark" | "system";
 
-export const DEFAULT_ACCENT = "#8965ff";
+export const DEFAULT_ACCENT = "#8b7cf6";
+/** Roxo do visual 3 (dez/2026): quem ainda estava nele passa para o violeta da Bancada uma vez. */
+const ACCENT_V3 = "#8965ff";
 /** Roxo do visual 2 (dez/2026): quem ainda estava nele passa para o roxo do visual 3 uma vez. */
 const ACCENT_V2 = "#7c5cff";
 /** Padrão anterior (claro + azul). Quem ainda estava nele passa para o novo padrão (escuro + roxo) uma vez. */
 const ACCENT_ANTIGO = "#3355ff";
 
 export const ACCENT_PRESETS: { name: string; color: string }[] = [
-  { name: "Roxo N1 (padrão)", color: DEFAULT_ACCENT },
+  { name: "Violeta N1 (padrão)", color: DEFAULT_ACCENT },
   { name: "Azul N1", color: "#668bff" },
   { name: "Azul", color: "#3d7bff" },
   { name: "Azul-marinho", color: "#1d4ed8" },
@@ -64,6 +66,17 @@ function migrarTemaV3() {
 }
 migrarTemaV3();
 
+/** Bancada (design system de dez/2026): o roxo padrão do visual 3 vira o violeta novo; uma cor escolhida fica. */
+function migrarTemaBancada() {
+  try {
+    const ls = window.localStorage;
+    if (ls.getItem("n1toolbox:theme.bancada")) return;
+    if (ls.getItem("n1toolbox:theme.accent") === `"${ACCENT_V3}"`) ls.setItem("n1toolbox:theme.accent", JSON.stringify(DEFAULT_ACCENT));
+    ls.setItem("n1toolbox:theme.bancada", "1");
+  } catch { /* sem armazenamento: segue com o padrão */ }
+}
+migrarTemaBancada();
+
 /** Tema e cor de destaque, salvos neste navegador e aplicados em todo o app. */
 export function useTheme() {
   const [mode, setMode] = useSetting<ThemeMode>("theme.mode", "dark");
@@ -82,4 +95,4 @@ export function useTheme() {
 }
 
 /** Script curto para o <head>: aplica o tema antes de desenhar a tela (evita piscar branco no escuro). */
-export const PREPAINT_SCRIPT = `try{var L=localStorage;if(!L.getItem("n1toolbox:theme.v2")){var m0=L.getItem("n1toolbox:theme.mode"),a0=L.getItem("n1toolbox:theme.accent");if(!m0||m0==='"light"')L.setItem("n1toolbox:theme.mode",'"dark"');if(!a0||a0==='"#3355ff"')L.setItem("n1toolbox:theme.accent",'"${DEFAULT_ACCENT}"');L.setItem("n1toolbox:theme.v2","1")}if(!L.getItem("n1toolbox:theme.v3")){if(L.getItem("n1toolbox:theme.accent")==='"#7c5cff"')L.setItem("n1toolbox:theme.accent",'"${DEFAULT_ACCENT}"');L.setItem("n1toolbox:theme.v3","1")}var m=JSON.parse(L.getItem("n1toolbox:theme.mode")||'"dark"'),a=JSON.parse(L.getItem("n1toolbox:theme.accent")||'"${DEFAULT_ACCENT}"');if(m==="system")m=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=m;if(/^#[0-9a-f]{6}$/i.test(a))document.documentElement.style.setProperty("--accent",a)}catch(e){}`;
+export const PREPAINT_SCRIPT = `try{var L=localStorage;if(!L.getItem("n1toolbox:theme.v2")){var m0=L.getItem("n1toolbox:theme.mode"),a0=L.getItem("n1toolbox:theme.accent");if(!m0||m0==='"light"')L.setItem("n1toolbox:theme.mode",'"dark"');if(!a0||a0==='"#3355ff"')L.setItem("n1toolbox:theme.accent",'"${DEFAULT_ACCENT}"');L.setItem("n1toolbox:theme.v2","1")}if(!L.getItem("n1toolbox:theme.v3")){if(L.getItem("n1toolbox:theme.accent")==='"#7c5cff"')L.setItem("n1toolbox:theme.accent",'"${DEFAULT_ACCENT}"');L.setItem("n1toolbox:theme.v3","1")}if(!L.getItem("n1toolbox:theme.bancada")){if(L.getItem("n1toolbox:theme.accent")==='"#8965ff"')L.setItem("n1toolbox:theme.accent",'"${DEFAULT_ACCENT}"');L.setItem("n1toolbox:theme.bancada","1")}var m=JSON.parse(L.getItem("n1toolbox:theme.mode")||'"dark"'),a=JSON.parse(L.getItem("n1toolbox:theme.accent")||'"${DEFAULT_ACCENT}"');if(m==="system")m=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=m;if(/^#[0-9a-f]{6}$/i.test(a))document.documentElement.style.setProperty("--accent",a)}catch(e){}`;
