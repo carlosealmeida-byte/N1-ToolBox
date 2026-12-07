@@ -382,7 +382,7 @@ function Conexoes({ conexoes, verificadoEm, carregando, verificar, go }: {
         ))}
         <div className="cx-rodape">
           <span className="mono muted">{verificadoEm ? `verificado ${haQuanto(verificadoEm)}` : ""}</span>
-          <button className="link-btn" onClick={() => go("settings")}>Central de Saúde <LuArrowRight /></button>
+          <button className="link-btn" onClick={() => go("connections")}>Conexões <LuArrowRight /></button>
         </div>
       </div>
     </section>

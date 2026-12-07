@@ -44,7 +44,7 @@ function FilePick({ onFile, label }: { onFile: (f: File) => void; label: string 
   );
 }
 
-export function SheetValidator({ onBack }: { onBack: () => void }) {
+export function SheetValidator({ onBack }: { onBack?: () => void }) {
   const { items: proprios, upsert, remove } = useCollection<SheetModel>("sheetModels", () => []);
   const models = useMemo(() => [...OFFICIAL_SHEET_MODELS, ...proprios.filter((m) => !m.id.startsWith("demo-"))], [proprios]);
   const [modelId, setModelId] = useState<string | undefined>(models[0]?.id);
@@ -85,7 +85,7 @@ export function SheetValidator({ onBack }: { onBack: () => void }) {
 
   return (
     <>
-      <PageHeader title="Validador de Planilhas" subtitle="Compara a planilha do seller com o modelo oficial de importação em massa." onBack={onBack} />
+      <PageHeader title="Validador de planilhas" subtitle="Compara a planilha do seller com o modelo oficial de importação em massa." onBack={onBack} />
 
       <div className="stack">
         <div className="card">

@@ -34,6 +34,24 @@ O tema claro tem os mesmos nomes com valores próprios; o botão primário usa `
 - Hipótese nunca parece fato: borda tracejada e o texto "não comprovada".
 - Estado vazio é uma linha com a ação que resolve; falta de dados para análise é dita ("dados insuficientes").
 
+## Navegação
+
+Menu por atividade, definido em `app/routes.ts` (`GRUPOS` e `MENU`):
+
+| Grupo | Itens |
+|---|---|
+| Operações | Dashboard, Análise de chamados, Validação para N2 |
+| Plugg.to | Integração de pedidos, Consultas de API, Status da plataforma |
+| Ferramentas | Validador de planilhas, Formatador de pedidos, Templates de mensagens |
+| Diagnóstico | Recorrências, Base de conhecimento |
+| Sistema | Conexões, Configurações (atualizações ficam em Configurações) |
+
+- Conexões aparecem em um lugar só: o sinal na barra superior (`n/5 conexões`) e a página `#/connections`. O rodapé do menu e o cartão de saúde em Configurações saíram.
+- A barra superior mostra `Grupo / Tela`. O relógio decorativo saiu.
+- As ferramentas ficam direto no menu; a página "Ferramentas Rápidas" (`#/tools`) continua abrindo por endereço antigo, mas não aparece no menu.
+- Ainda virão: Investigações unificadas (etapa D), Central de pedidos, Comparador e Decodificador de erros (fase 4).
+
 ## Histórico
 
-- PR A (este): tokens, tipografia, rótulos, botões, campos, estados, títulos neutros. Nenhuma tela mudou de estrutura.
+- Etapa A: tokens, tipografia, rótulos, botões, campos, estados, títulos neutros. Nenhuma tela mudou de estrutura.
+- Etapa B: menu por atividade, página Conexões, sinal de conexões na barra superior, ferramentas no menu.

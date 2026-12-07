@@ -194,3 +194,14 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 
 /* Botão primário desativado: cinza legível nos dois temas (vence as regras de tema acima). */
 :root[data-theme="dark"] .btn.primary:disabled, :root:not([data-theme="dark"]) .btn.primary:disabled { background: var(--surface); border-color: var(--border); color: var(--muted); }
+
+/* Menu por atividade (etapa B) ------------------------------------------------ */
+.nav-conta { margin-left: auto; font-size: 12px; color: var(--muted); }
+.app.recolhido .nav-conta { display: none; }
+.nav-grupo:first-of-type { padding-top: 6px; }
+.sidebar-foot { gap: 4px; }
+.top-conexoes { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border-radius: var(--radius); border: 1px solid transparent; background: none; color: var(--text-2); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.top-conexoes:hover, .top-conexoes.on { background: var(--surface-2); color: var(--text); }
+.crumb i { width: auto; height: auto; background: none; }
+.crumb i::before { content: "/"; color: var(--border-strong); }
+@media (max-width: 640px) { .top-conexoes span:last-child { display: none; } }

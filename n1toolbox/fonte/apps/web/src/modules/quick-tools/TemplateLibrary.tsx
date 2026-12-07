@@ -9,7 +9,7 @@ import { DEFAULT_CATEGORIES, seedTemplates } from "../../data/seed-templates";
 
 type Mode = { kind: "view" } | { kind: "edit"; draft: MessageTemplate; isNew: boolean };
 
-export function TemplateLibrary({ onBack }: { onBack: () => void }) {
+export function TemplateLibrary({ onBack }: { onBack?: () => void }) {
   const { items, upsert } = useCollection<MessageTemplate>("templates", seedTemplates);
   const [categories, setCategories] = useSetting<string[]>("templates.categories", DEFAULT_CATEGORIES);
   const [query, setQuery] = useState("");
@@ -61,7 +61,7 @@ export function TemplateLibrary({ onBack }: { onBack: () => void }) {
   return (
     <>
       <PageHeader
-        title="Templates de Mensagens"
+        title="Templates de mensagens"
         subtitle="Busque, ajuste e copie. Variáveis no formato {{nome_cliente}}."
         onBack={onBack}
         actions={<button className="btn primary" onClick={startNew}><LuPlus /> Novo template</button>}

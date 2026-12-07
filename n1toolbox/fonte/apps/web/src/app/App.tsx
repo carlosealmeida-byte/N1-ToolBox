@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { LuDownload, LuLoader, LuMenu, LuMoon, LuPanelLeftClose, LuPanelLeftOpen, LuPlus, LuSearch, LuSun } from "react-icons/lu";
-import { ALL_ROUTES, GRUPOS, MODULES, type RouteId } from "./routes";
+import { ALL_ROUTES, GRUPOS, MENU, type RouteId } from "./routes";
 import { conexoesDe, ROTULO_ESTADO, useSaude } from "../data/saude";
-import { Clock, Kbd, ToastProvider, useToast } from "../components/ui";
+import { Kbd, PageHeader, ToastProvider, useToast } from "../components/ui";
 import { CommandPalette } from "../components/CommandPalette";
 import { Tooltips } from "../components/Tooltips";
 import { pedirSessao } from "../data/sessoes-analise";
@@ -15,6 +15,7 @@ import { OrderFormatter } from "../modules/quick-tools/OrderFormatter";
 import { TemplateLibrary } from "../modules/quick-tools/TemplateLibrary";
 import { SheetValidator } from "../modules/quick-tools/SheetValidator";
 import { Settings } from "../modules/settings/Settings";
+import { SaudeIntegracoes } from "../modules/settings/Saude";
 import { ComingSoon } from "../modules/ComingSoon";
 import { OrderIntegration } from "../modules/order-integration/OrderIntegration";
 import { ApiQueries } from "../modules/api-queries/ApiQueries";
@@ -103,21 +104,27 @@ function AlertaStatus({ rota }: { rota: RouteId }) {
 }
 
 /** Rodapé do menu: os sinais reais das cinco conexões (o mesmo estado do Dashboard e da Central de Saúde). */
-function SinaisMenu({ go }: { go: (r: RouteId) => void }) {
+/** Conexões em um lugar só: um sinal na barra superior que abre a página Conexões. */
+function SinalConexoes({ go, ativo }: { go: (r: RouteId) => void; ativo: boolean }) {
   const conexoes = conexoesDe(useSaude());
   const ok = conexoes.filter((c) => c.estado === "ok").length;
+  const verificando = conexoes.some((c) => c.estado === "verificando");
+  const pior = conexoes.some((c) => c.estado === "erro") ? "erro" : conexoes.some((c) => c.estado === "atencao") ? "atencao" : ok === conexoes.length ? "ok" : "inativo";
+  const lista = conexoes.map((c) => `${c.nome}: ${ROTULO_ESTADO[c.estado]}`).join(" · ");
   return (
-    <button className="sb-sinais" onClick={() => go("settings")} title="Abrir a Central de Saúde (Configurações)">
-      <span className="sb-sinais-tit"><span>Conexões</span><small className="mono">{conexoes.some((c) => c.estado === "verificando") ? "…" : `${ok}/${conexoes.length}`}</small></span>
-      <span className="sb-sinais-lista">
-        {conexoes.map((c) => (
-          <span key={c.chave} className="sb-sinal" aria-label={`${c.nome}: ${ROTULO_ESTADO[c.estado]}`}>
-            <span className={`pt ${c.estado}`} /><span className="sb-sinal-nome">{c.nome}</span>
-          </span>
-        ))}
-      </span>
+    <button className={`top-conexoes ${ativo ? "on" : ""}`} onClick={() => go("connections")} title={lista} aria-label={`Conexões: ${lista}`}>
+      <span className={`pt ${verificando ? "verificando" : pior}`} />
+      <span>{verificando ? "Verificando…" : `${ok}/${conexoes.length} conexões`}</span>
     </button>
   );
+}
+
+/** Contagem ao lado de "Conexões" no menu. */
+function ContagemConexoes() {
+  const conexoes = conexoesDe(useSaude());
+  if (conexoes.some((c) => c.estado === "verificando")) return null;
+  const ok = conexoes.filter((c) => c.estado === "ok").length;
+  return <span className="nav-conta num">{ok}/{conexoes.length}</span>;
 }
 
 const ehCampo = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName));
@@ -176,7 +183,7 @@ export function App() {
   }, [route, recolhido]);
 
   const initials = name.trim() ? name.trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase() : "N1";
-  const section = route.split("/")[0] as RouteId;
+  const atual = ALL_ROUTES.find((r) => r.id === route);
   const workspace = route === "analysis";
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -191,10 +198,11 @@ export function App() {
       case "n2": return <N2Validation />;
       case "knowledge": return <Knowledge />;
       case "tools": return <QuickTools go={go} />;
-      case "tools/orders": return <OrderFormatter onBack={() => go("tools")} />;
-      case "tools/templates": return <TemplateLibrary onBack={() => go("tools")} />;
-      case "tools/sheets": return <SheetValidator onBack={() => go("tools")} />;
+      case "tools/orders": return <OrderFormatter />;
+      case "tools/templates": return <TemplateLibrary />;
+      case "tools/sheets": return <SheetValidator />;
       case "settings": return <Settings theme={theme} />;
+      case "connections": return <><PageHeader title="Conexões" subtitle="Estado real de cada integração, verificado agora ou no último uso, e o que fazer quando uma delas para." /><SaudeIntegracoes /></>;
       default: return <ComingSoon id={route} />;
     }
   })();
@@ -222,17 +230,20 @@ export function App() {
             <span className="nav-ind" style={ind ?? { opacity: 0 }} aria-hidden="true" />
             {GRUPOS.map((g) => [
               <div key={`g-${g}`} className="nav-grupo">{g}</div>,
-              ...MODULES.filter((m) => m.grupo === g).map((m) => (
-                <button key={m.id} className={`nav-item ${section === m.id ? "active" : ""}`} onClick={() => go(m.id)}
-                  aria-current={section === m.id ? "page" : undefined} title={recolhido ? m.label : undefined}>
-                  <m.icon /> <span className="nav-txt">{m.label}</span>
-                  {m.id === "status" && <AlertaStatus rota={route} />}
-                </button>
-              )),
+              ...MENU.filter((m) => m.grupo === g).map((m) => {
+                const ativo = route === m.id;
+                return (
+                  <button key={m.id} className={`nav-item ${ativo ? "active" : ""}`} onClick={() => go(m.id)}
+                    aria-current={ativo ? "page" : undefined} title={recolhido ? m.label : undefined}>
+                    <m.icon /> <span className="nav-txt">{m.label}</span>
+                    {m.id === "status" && <AlertaStatus rota={route} />}
+                    {m.id === "connections" && <ContagemConexoes />}
+                  </button>
+                );
+              }),
             ])}
           </nav>
           <div className="sidebar-foot">
-            <SinaisMenu go={go} />
             <div className="sb-rodape">
               <VersaoApp />
               <button className="icon-btn sm" onClick={alternarMenu} title={recolhido ? "Expandir menu (Ctrl+B)" : "Recolher menu (Ctrl+B)"}>
@@ -247,15 +258,14 @@ export function App() {
           <header className="topbar">
             <button className="icon-btn so-estreito" onClick={() => setGaveta(true)} title="Abrir menu"><LuMenu /></button>
             <nav className="crumb" aria-label="Você está em">
-              <span>N1</span><i />
-              {route.includes("/") ? <><button onClick={() => go(section)}>{ALL_ROUTES.find((r) => r.id === section)?.label}</button><i /></> : null}
-              <b>{ALL_ROUTES.find((r) => r.id === route)?.label ?? ""}</b>
+              {atual?.grupo && atual.id !== "dashboard" ? <><span>{atual.grupo}</span><i /></> : null}
+              <b>{atual?.label ?? ""}</b>
             </nav>
             <button className="cmd-gatilho" onClick={() => setPaleta(true)} aria-label="Buscar ou executar (Ctrl+K)">
               <LuSearch /><span>Buscar ou executar…</span><span className="cmd-kbd"><Kbd>{mac ? "⌘" : "Ctrl"}</Kbd><Kbd>K</Kbd></span>
             </button>
             <div className="top-actions">
-              <Clock />
+              <SinalConexoes go={go} ativo={route === "connections"} />
               <button className="icon-btn" title={theme.resolved === "dark" ? "Usar tema claro" : "Usar tema escuro"}
                 onClick={(e) => trocarTema(e.clientX, e.clientY)}>
                 {theme.resolved === "dark" ? <LuSun /> : <LuMoon />}
