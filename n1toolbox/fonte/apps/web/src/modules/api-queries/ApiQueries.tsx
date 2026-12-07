@@ -1,9 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuCopy, LuEye, LuEyeOff, LuSearch, LuTrash2, LuTriangleAlert } from "react-icons/lu";
+import { LuCopy, LuEye, LuEyeOff, LuHistory, LuPencilLine, LuRotateCw, LuSearch, LuTrash2, LuTriangleAlert } from "react-icons/lu";
 import { useCopy } from "../../components/ui";
 import { catalogoConsultas, consultar, NOME_CURTO, type Consulta, type ResultadoConsulta } from "../../data/synchub";
 import { CATALOGO_PADRAO } from "../../data/consultas-catalogo";
 import { ChannelLogo, MotorOffline, useMotor } from "../order-integration/OrderIntegration";
+import { uid } from "../../data/storage";
+import { haQuanto } from "../dashboard/Dashboard";
+import { podeRepetir, registrarConsulta, resumoParametros, semSegredos, type RegistroConsulta } from "../../../../../packages/core/historico-consultas";
+
+const CHAVE_HISTORICO = "n1toolbox:consultas.historico";
+function lerHistorico(): RegistroConsulta[] {
+  try { const l = JSON.parse(window.localStorage.getItem(CHAVE_HISTORICO) || "[]"); return Array.isArray(l) ? l : []; } catch { return []; }
+}
+function gravarHistorico(l: RegistroConsulta[]) {
+  try { window.localStorage.setItem(CHAVE_HISTORICO, JSON.stringify(l)); } catch { /* sem espaço: fica só na tela */ }
+}
 
 function normal(s: string) {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -35,6 +46,9 @@ export function ApiQueries() {
   const [vista, setVista] = useState<"resumo" | "json">("resumo");
   const [confirmar, setConfirmar] = useState<string | null>(null);
   const copy = useCopy();
+  const [historico, setHistorico] = useState<RegistroConsulta[]>(lerHistorico);
+  const [filtroHist, setFiltroHist] = useState("");
+  const repetirAoCarregar = useRef(false);
 
   useEffect(() => {
     if (motor !== "online") return;
@@ -83,8 +97,30 @@ export function ApiQueries() {
     setCarregando(false);
     if (r.tipo === "confirmar") setConfirmar(r.descricao);
     else if (r.tipo === "erro") { setResultado(null); setAviso(r.mensagem); }
-    else { setResultado(r.resultado); setVista("resumo"); }
+    else {
+      setResultado(r.resultado); setVista("resumo");
+      const reg: RegistroConsulta = {
+        id: uid(), em: new Date().toISOString(), consultaId: consulta.id, canal: consulta.canal, nome: consulta.nome.replace(/\s*\[altera dados\]/i, ""),
+        metodo: consulta.metodo, alteraDados: consulta.alteraDados, valores: semSegredos(consulta.campos, valores),
+        codigo: r.resultado.codigo, ok: r.resultado.ok, mensagem: r.resultado.mensagem, segundos: r.resultado.segundos,
+      };
+      setHistorico((h) => { const n = registrarConsulta(h, reg); gravarHistorico(n); return n; });
+    }
   };
+
+  // Do histórico: preenche o formulário com os parâmetros; se for leitura e não faltar nada, executa.
+  const usarRegistro = (r: RegistroConsulta, repetir: boolean) => {
+    guardarTokens();
+    if (r.canal !== canal) setCanal(r.canal);
+    setBusca("");
+    setValores((ant) => ({ ...ant, ...r.valores }));
+    setConsultaId(r.consultaId);
+    repetirAoCarregar.current = repetir;
+    if (consulta?.id === r.consultaId) setResultado(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const apagarHistorico = () => { setHistorico([]); gravarHistorico([]); };
+
 
   const limpar = () => {
     setValores(Object.fromEntries((consulta?.campos ?? []).map((f) => [f.chave, f.padrao || ""])));
@@ -93,6 +129,22 @@ export function ApiQueries() {
   };
 
   const faltando = consulta?.campos.filter((f) => f.obrigatorio && !valores[f.chave]?.trim()) ?? [];
+
+  useEffect(() => {
+    if (!repetirAoCarregar.current || !consulta) return;
+    repetirAoCarregar.current = false;
+    if (faltando.length === 0 && motor === "online") { void executar(); return; }
+    const f = faltando[0];
+    if (f) {
+      setAviso(`Para repetir, preencha: ${faltando.map((x) => x.rotulo).join(", ")}${f.segredo ? " (tokens não ficam no histórico)" : ""}.`);
+      window.setTimeout(() => document.getElementById(`q-${f.chave}`)?.focus(), 50);
+    }
+  }, [consulta?.id, valores]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const histVisivel = useMemo(() => {
+    const t = normal(filtroHist.trim());
+    return t ? historico.filter((r) => normal(`${r.canal} ${r.nome} ${resumoParametros(r.valores)} ${r.codigo ?? ""}`).includes(t)) : historico;
+  }, [historico, filtroHist]);
   const corCodigo = resultado ? (resultado.ok ? "ok" : resultado.codigo ? "bad" : "warn") : "";
 
   return (
@@ -212,6 +264,45 @@ export function ApiQueries() {
                 </div>
               </div>
             </div>
+
+            <section className="db-sec hist-consultas" aria-labelledby="hist-tit">
+              <header className="db-sec-head">
+                <h2 id="hist-tit"><LuHistory aria-hidden="true" /> Histórico</h2>
+                {historico.length > 0 && <span className="muted small">{historico.length} de até 50</span>}
+                <div className="spacer" />
+                {historico.length > 0 && (
+                  <>
+                    <div className="search" style={{ maxWidth: 260 }}><LuSearch /><input placeholder="Filtrar por pedido, canal, código…" value={filtroHist} onChange={(e) => setFiltroHist(e.target.value)} /></div>
+                    <button className="btn sm ghost" onClick={apagarHistorico} title="Apaga o histórico deste computador"><LuTrash2 /> Limpar</button>
+                  </>
+                )}
+              </header>
+              <div className="tabela" role="table" aria-label="Consultas feitas">
+                <div className="tabela-cab hist-grade" role="row">
+                  <span role="columnheader">Quando</span><span role="columnheader">Consulta</span><span role="columnheader">Parâmetros</span>
+                  <span role="columnheader">Resposta</span><span role="columnheader" className="dir">Ação</span>
+                </div>
+                {histVisivel.length === 0 && (
+                  <p className="tabela-vazia">{historico.length ? `Nenhuma consulta com “${filtroHist}”.` : "As consultas que você fizer aparecem aqui, sem tokens e sem o corpo da resposta. As de leitura podem ser repetidas com um clique."}</p>
+                )}
+                {histVisivel.slice(0, 20).map((r) => {
+                  const rep = podeRepetir(r, catalogo.consultas);
+                  return (
+                    <div key={r.id} className="tabela-linha hist-grade" role="row">
+                      <span role="cell" className="muted small" title={new Date(r.em).toLocaleString("pt-BR")}>{haQuanto(r.em)}</span>
+                      <span role="cell" className="hist-consulta"><b>{r.nome}</b><small>{NOME_CURTO[r.canal] ?? r.canal} · <span className="mono">{r.metodo.toUpperCase()}</span></small></span>
+                      <span role="cell" className="mono small hist-param" title={resumoParametros(r.valores)}>{resumoParametros(r.valores) || <span className="muted">sem parâmetros</span>}</span>
+                      <span role="cell"><span className={`pill-code ${r.ok ? "ok" : r.codigo ? "bad" : "warn"}`} title={r.mensagem}>{r.codigo ?? "sem resposta"}</span></span>
+                      <span role="cell" className="dir">
+                        {rep.pode
+                          ? <button className="btn sm" onClick={() => usarRegistro(r, true)} disabled={carregando} title={rep.faltaSegredo.length ? "Preenche os parâmetros; o token é pedido de novo" : "Executa de novo com os mesmos parâmetros"}><LuRotateCw /> Repetir</button>
+                          : <button className="btn sm ghost" onClick={() => usarRegistro(r, false)} disabled={carregando || !catalogo.consultas.some((c) => c.id === r.consultaId)} title={rep.motivo}><LuPencilLine /> Preencher</button>}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
         </>
       </div>
 

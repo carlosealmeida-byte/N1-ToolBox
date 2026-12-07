@@ -338,3 +338,14 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .cmdk-pref:hover { color: var(--text); background: var(--surface-2); }
 .cmdk-pref.on { color: var(--text); border-color: var(--border); background: var(--surface-2); }
 .cmdk-conta { margin-left: auto; }
+
+/* Fase 4: histórico das Consultas de API */
+.hist-consultas { margin-top: 24px; }
+.hist-consultas .db-sec-head h2 { display: inline-flex; align-items: center; gap: 8px; }
+.hist-consultas .db-sec-head h2 svg { width: 15px; height: 15px; color: var(--muted); }
+.hist-grade { grid-template-columns: 80px minmax(0, 1.2fr) minmax(0, 1.6fr) 96px 120px; }
+.hist-consulta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hist-consulta b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hist-consulta small { font-size: 12px; color: var(--muted); }
+.hist-param { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+@media (max-width: 860px) { .hist-grade { grid-template-columns: minmax(0, 1fr) auto auto; } .hist-grade > :nth-child(1), .hist-grade > :nth-child(3) { display: none; } }
