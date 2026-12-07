@@ -55,3 +55,20 @@ Menu por atividade, definido em `app/routes.ts` (`GRUPOS` e `MENU`):
 
 - Etapa A: tokens, tipografia, rótulos, botões, campos, estados, títulos neutros. Nenhuma tela mudou de estrutura.
 - Etapa B: menu por atividade, página Conexões, sinal de conexões na barra superior, ferramentas no menu.
+- Etapa C: Dashboard como central de trabalho. Ordem: busca universal (abre a Command Palette), iniciar investigação (número do chamado, consulta no Salesforce quando a extensão está conectada), lista única de Casos (análises locais e investigações do motor) com a trilha do caso e a próxima ação, Pendências (devoluções do N2 em 7 dias, motor fora, Status da Plugg.to com problema, caso parado há mais de 24 h), Atividade, Atalhos e Conexões. Saíram os cartões de módulo e os indicadores zerados.
+
+### Trilha do caso
+
+`packages/core/trilha.ts` responde às cinco perguntas de cada caso, com dados que o caso já tem (nada é inferido):
+
+| Passo | Respondido quando | Em parte quando |
+|---|---|---|
+| O que aconteceu | descrição suficiente e identificadores (pedido, SKU, seller) | há descrição, falta identificador |
+| O que já foi verificado | checklist completo | algum item resolvido |
+| Qual é a evidência | print, log ou retorno de API anexado | só link ou outro tipo |
+| O que falta | nenhum dado crítico ausente e nada pendente | nenhum dado crítico ausente |
+| Próxima ação | caso concluído | decisão registrada |
+
+A próxima ação segue esta prioridade: descrever o problema, informar o dado crítico que falta, anexar evidência direta, resolver o checklist, e por fim a decisão (encaminhar ao N2, aguardar o seller ou responder e concluir). Componente: `components/Trilha.tsx` (compacta na lista; com rótulos no espaço da investigação). Os níveis usam o atributo `data-nivel`, porque `.vazio` já é a classe de estado vazio.
+
+Tabela densa reutilizável: `.tabela`, `.tabela-cab`, `.tabela-linha` (`.clicavel` para linhas que abrem algo), `.tabela-vazia`; a grade de colunas vem de uma classe própria de cada uso (ex.: `.db-casos-grade`).

@@ -9,7 +9,7 @@ import { Tooltips } from "../components/Tooltips";
 import { pedirSessao } from "../data/sessoes-analise";
 import { Intro } from "../components/Intro";
 import { useSetting } from "../data/storage";
-import { Dashboard } from "../modules/dashboard/Dashboard";
+import { Dashboard, EVENTO_ABRIR_PALETA } from "../modules/dashboard/Dashboard";
 import { QuickTools } from "../modules/quick-tools/QuickTools";
 import { OrderFormatter } from "../modules/quick-tools/OrderFormatter";
 import { TemplateLibrary } from "../modules/quick-tools/TemplateLibrary";
@@ -173,6 +173,13 @@ export function App() {
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
   });
+
+  // a busca do Dashboard abre a mesma paleta
+  useEffect(() => {
+    const abrir = () => setPaleta(true);
+    window.addEventListener(EVENTO_ABRIR_PALETA, abrir);
+    return () => window.removeEventListener(EVENTO_ABRIR_PALETA, abrir);
+  }, []);
 
   // menu: um único destaque que desliza até o item ativo
   const navRef = useRef<HTMLElement>(null);

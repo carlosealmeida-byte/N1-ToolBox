@@ -205,3 +205,113 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .crumb i { width: auto; height: auto; background: none; }
 .crumb i::before { content: "/"; color: var(--border-strong); }
 @media (max-width: 640px) { .top-conexoes span:last-child { display: none; } }
+
+/* ---------------------------------------------------------------------------------------------
+   Etapa C: Dashboard como central de trabalho
+   --------------------------------------------------------------------------------------------- */
+.db { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-items: start; max-width: 1360px; }
+.db-principal, .db-lateral { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+.db-lateral { gap: 24px; }
+
+.db-topo { display: flex; flex-direction: column; gap: 12px; }
+.db-saud { margin: 0; font-size: 13px; color: var(--muted); }
+.db-busca { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); color: var(--muted); font: inherit; font-size: 14px; text-align: left; cursor: text; }
+.db-busca:hover { border-color: var(--border-strong); color: var(--text-2); }
+.db-busca:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.db-busca svg { width: 16px; height: 16px; flex: none; }
+.db-busca > span:first-of-type { flex: 1; }
+
+.db-lanc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--border-soft); border-radius: var(--radius); background: var(--surface); }
+.db-lanc-rot { font-size: 13px; font-weight: 500; color: var(--text); margin-right: 4px; }
+.db-lanc-campo { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); min-width: 220px; flex: 0 1 280px; }
+.db-lanc-campo:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.db-lanc-campo span { color: var(--muted); font-family: var(--mono); font-size: 13px; }
+.db-lanc-campo input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--text); font-size: 13px; outline: none; padding: 0; box-shadow: none; }
+.db-lanc-ext { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.db-recebido { flex-basis: 100%; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--info) 35%, var(--border)); border-radius: 6px;
+  background: color-mix(in srgb, var(--info) 8%, transparent); color: var(--text-2); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left; }
+.db-recebido span { flex: 1; } .db-recebido small { color: var(--muted); } .db-recebido svg { color: var(--info); flex: none; }
+
+.db-sec { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.db-sec-head { display: flex; align-items: center; gap: 12px; min-height: 28px; }
+.db-sec-head h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
+.db-aviso { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--border)); border-radius: var(--radius);
+  background: color-mix(in srgb, var(--warn) 7%, transparent); font-size: 12.5px; color: var(--text-2); }
+.db-aviso svg { color: var(--warn); flex: none; } .db-aviso span { flex: 1; }
+
+/* tabela densa reutilizável (Casos agora; histórico de API e investigações depois) */
+.tabela { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.tabela-cab, .tabela-linha { display: grid; align-items: center; gap: 14px; padding: 0 14px; }
+.tabela-cab { height: 34px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.tabela-linha { min-height: 52px; padding-top: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border-soft); font-size: 13px; }
+.tabela-linha:last-child { border-bottom: 0; }
+.tabela-linha.clicavel { cursor: pointer; }
+.tabela-linha.clicavel:hover { background: var(--surface-2); }
+.tabela-linha.clicavel:focus-visible { outline: none; box-shadow: inset 2px 0 0 var(--accent); background: var(--surface-2); }
+.tabela-vazia { margin: 0; padding: 18px 14px; font-size: 13px; color: var(--muted); }
+.db-sec > .tabela-vazia { padding: 12px 14px; border: 1px dashed var(--border); border-radius: var(--radius); }
+.dir { text-align: right; justify-self: end; }
+
+.db-casos-grade { grid-template-columns: 150px minmax(0, 1.6fr) 96px minmax(0, 1.3fr) 76px; }
+.db-caso-id { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.db-caso-id .mono { font-size: 12.5px; color: var(--text); }
+.db-caso-assunto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.db-caso-assunto b { font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-caso-assunto small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-caso-prox { color: var(--text-2); font-size: 12.5px; }
+.db-caso-quando { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+/* trilha do caso: cinco segmentos */
+.trilha { display: inline-flex; gap: 3px; align-items: center; }
+.trilha i { display: block; flex: none; width: 14px; height: 6px; padding: 0; margin: 0; border: 0; border-radius: 2px; background: var(--border-strong); }
+.trilha i[data-nivel="feito"], .trilha-completa li[data-nivel="feito"] i { background: var(--success); }
+.trilha i[data-nivel="parcial"], .trilha-completa li[data-nivel="parcial"] i { background: var(--warn); }
+.trilha-completa { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.trilha-completa li { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.trilha-completa li i { display: block; height: 4px; border-radius: 2px; background: var(--border-strong); }
+.trilha-completa .trilha-rot { font-size: 12px; color: var(--text-2); }
+.trilha-completa small { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* pendências, atividade, atalhos, conexões */
+.db-pend { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.db-pend li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border-soft); }
+.db-pend li:last-child { border-bottom: 0; }
+.db-pend-pt { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.db-pend-pt.red { background: var(--danger); } .db-pend-pt.amber { background: var(--warn); }
+.db-pend-txt { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; }
+.db-pend-txt b { font-weight: 500; color: var(--text); }
+.db-pend-txt small { font-size: 12px; color: var(--muted); }
+
+.db-ativ { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.db-ativ li { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 12.5px; color: var(--text-2); border-bottom: 1px solid var(--border-soft); }
+.db-ativ li:last-child { border-bottom: 0; }
+.db-ativ-ic { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--surface-2); color: var(--muted); flex: none; }
+.db-ativ-ic svg { width: 12px; height: 12px; }
+.db-ativ li.concluida .db-ativ-ic { color: var(--success); }
+.db-ativ li.n2 .db-ativ-ic { color: var(--info); }
+.db-ativ li.devolucao .db-ativ-ic { color: var(--danger); }
+.db-ativ-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-ativ-txt .mono { color: var(--text); }
+.db-ativ time { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+
+.db-atalhos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.db-atalhos button { display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.db-atalhos button:hover { background: var(--surface-2); color: var(--text); }
+.db-atalhos svg { width: 15px; height: 15px; color: var(--muted); }
+
+.db-cx { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.db-cx li { display: flex; align-items: center; gap: 8px; height: 30px; font-size: 12.5px; color: var(--text-2); }
+.db-cx li span:nth-child(2) { flex: 1; }
+.db-cx small { font-size: 12px; color: var(--muted); }
+.db-sec > .link-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; }
+
+@media (max-width: 1180px) {
+  .db { grid-template-columns: minmax(0, 1fr); }
+  .db-lateral { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+}
+@media (max-width: 760px) {
+  .db-casos-grade { grid-template-columns: minmax(0, 1fr) auto; }
+  .db-casos-grade > :nth-child(3), .db-casos-grade > :nth-child(4) { display: none; }
+  .db-lanc-ext { margin-left: 0; }
+}
