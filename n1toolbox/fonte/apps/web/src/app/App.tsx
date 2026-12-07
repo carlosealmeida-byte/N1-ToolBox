@@ -14,6 +14,7 @@ import { QuickTools } from "../modules/quick-tools/QuickTools";
 import { OrderFormatter } from "../modules/quick-tools/OrderFormatter";
 import { TemplateLibrary } from "../modules/quick-tools/TemplateLibrary";
 import { SheetValidator } from "../modules/quick-tools/SheetValidator";
+import { PayloadCompare } from "../modules/quick-tools/PayloadCompare";
 import { Settings } from "../modules/settings/Settings";
 import { SaudeIntegracoes } from "../modules/settings/Saude";
 import { ComingSoon } from "../modules/ComingSoon";
@@ -207,6 +208,7 @@ export function App() {
       case "tools": return <QuickTools go={go} />;
       case "tools/orders": return <OrderFormatter />;
       case "tools/templates": return <TemplateLibrary />;
+      case "tools/compare": return <PayloadCompare />;
       case "tools/sheets": return <SheetValidator />;
       case "settings": return <Settings theme={theme} />;
       case "connections": return <><PageHeader title="Conexões" subtitle="Estado real de cada integração, verificado agora ou no último uso, e o que fazer quando uma delas para." /><SaudeIntegracoes /></>;
