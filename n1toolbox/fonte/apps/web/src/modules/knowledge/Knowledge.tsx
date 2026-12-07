@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LuBookOpen, LuCopy, LuExternalLink, LuFileText, LuPencil, LuPlus, LuSearch, LuShieldCheck, LuTrash2, LuUpload } from "react-icons/lu";
 import { imagensDoDocx, readDocx, type DocParagraph } from "../../../../../packages/core/docx-reader";
 import { extractChannelTemplates, redactSecrets, searchKb, splitDocument, textoPlano, type KbArticle, type KbStatus } from "../../../../../packages/core/knowledge";
@@ -10,7 +10,10 @@ import { useBaseConhecimento } from "../../data/base-conhecimento";
 import { HELP_CENTER } from "../../data/help-center";
 import { seedTemplates } from "../../data/seed-templates";
 
-const HELP_ARTICLES: KbArticle[] = HELP_CENTER.map((h, i) => ({
+/** Pedido da Command Palette para abrir um artigo da base (id em sessionStorage). */
+export const ABRIR_ARTIGO = "n1toolbox:kb.abrir";
+
+export const HELP_ARTICLES: KbArticle[] = HELP_CENTER.map((h, i) => ({
   id: `help-${i}`, title: h.title, body: `${h.category} · Central de Ajuda Plugg.to`, category: h.category,
   source: "central-ajuda", sourceName: "Central de Ajuda Plugg.to", url: h.url, status: "aprovado", updatedAt: "2026-12-01",
 }));
@@ -123,6 +126,10 @@ export function Knowledge() {
   const lista: { article: KbArticle; snippet?: string }[] = q.trim()
     ? hits
     : scoped.filter((a) => a.status !== "inativo").slice(0, 80).map((article) => ({ article }));
+  // a Command Palette pede para abrir um artigo: seleciona ao chegar
+  useEffect(() => {
+    try { const id = window.sessionStorage.getItem(ABRIR_ARTIGO); if (id) { window.sessionStorage.removeItem(ABRIR_ARTIGO); setSelId(id); } } catch { /* sem sessionStorage */ }
+  }, []);
   const sel = all.find((a) => a.id === selId) ?? null;
 
   const importar = async (f: File) => {
