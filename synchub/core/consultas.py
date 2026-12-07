@@ -7,6 +7,7 @@ Regras:
 - Rotas validadas em 30/11/2026 sem credenciais reais (respostas 401/403 = rota existente que exige token).
 """
 
+import http.client
 import json
 import os
 import socket
@@ -346,8 +347,8 @@ def montar_corpo(consulta, valores):
 
 def descrever_alteracao(consulta, valores):
     """Texto da confirmação de uma operação que altera dados (mostra exatamente o que será enviado)."""
+    url, _ = montar_requisicao(consulta, valores)  # primeiro: valida campos e dá a mensagem amigável
     corpo = montar_corpo(consulta, valores)
-    url, _ = montar_requisicao(consulta, valores)
     return (f"{consulta.canal} · {consulta.nome}\n\n{consulta.metodo} {url.split('?')[0]}\n"
             f"{corpo.decode('utf-8') if corpo else ''}\n\nEsta operação ALTERA dados no canal. Confirmar o envio?")
 
@@ -408,6 +409,11 @@ def executar(consulta, valores, timeout=TIMEOUT_CONSULTA):
         return Resultado(None, False, time.monotonic() - inicio, f"Sem resposta em {timeout} s.")
     except URLError as erro:
         return Resultado(None, False, time.monotonic() - inicio, f"Falha de conexão: {erro.reason}")
+    except (http.client.HTTPException, OSError) as erro:
+        # Conexão caída no meio da resposta (ConnectionResetError, RemoteDisconnected, SSL...): antes
+        # derrubava a ponte e a tela dizia "motor não encontrado".
+        return Resultado(None, False, time.monotonic() - inicio,
+                         f"A API do canal fechou a conexão antes de responder ({type(erro).__name__}). Tente de novo.")
     segundos = time.monotonic() - inicio
     if 200 <= codigo < 300 and (tipo == "application/pdf" or bruto[:5] == b"%PDF-"):
         os.makedirs(PASTA_ARQUIVOS, exist_ok=True)

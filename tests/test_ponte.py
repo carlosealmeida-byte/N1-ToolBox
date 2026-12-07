@@ -225,6 +225,27 @@ class TestPonte(unittest.TestCase):
         codigo, _, _ = self.chamar("/api/consultar", {"id": "nao_existe", "valores": {}})
         self.assertEqual(codigo, 400)
 
+    def test_quantidade_invalida_na_confirmacao(self):
+        # Antes: "invalid literal for int() with base 10: 'abc'" aparecia para o analista.
+        codigo, _, dados = self.chamar("/api/consultar", {"id": "t_estoque", "valores": {"token": "abc", "anuncio": "MLB1", "quantidade": "abc"}})
+        self.assertEqual(codigo, 400)
+        self.assertIn("Novo estoque: informe um número inteiro", dados["erro"])
+
+    # ---------- Respostas sempre em JSON ----------
+    def test_corpo_que_nao_e_objeto(self):
+        # Antes: estas rotas fechavam a conexão sem resposta e a tela dizia "motor não encontrado".
+        for caminho in ("/api/sf/base", "/api/jira/token", "/api/investigacoes", "/api/relatorio/exportar",
+                        "/api/kb/imagem", "/api/kb/artigos", "/api/consultar", "/api/integrar"):
+            codigo, _, dados = self.chamar(caminho, [1])
+            self.assertEqual(codigo, 400, caminho)
+            self.assertIn("erro", dados, caminho)
+
+    def test_falha_inesperada_responde_json(self):
+        with mock.patch.object(ponte, "salvar_base_casos", side_effect=OSError("disco cheio")):
+            codigo, _, dados = self.chamar("/api/sf/base", {"casos": []})
+        self.assertEqual(codigo, 500)
+        self.assertIn("não conseguiu concluir", dados["erro"])
+
 
 if __name__ == "__main__":
     unittest.main()

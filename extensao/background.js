@@ -86,7 +86,10 @@ const acoes = {
     const estrita = `project = ${PROJETO_JIRA} AND text ~ "${lista.slice(0, 3).join(" ")}" ORDER BY updated DESC`;
     const ampla = `project = ${PROJETO_JIRA} AND (${lista.slice(0, 6).map((t) => `text ~ "${t}"`).join(" OR ")}) ORDER BY updated DESC`;
     const buscar = (jql, n) => jira(`/rest/api/2/search?jql=${encodeURIComponent(jql)}&maxResults=${n}&fields=${CAMPOS_BUSCA}`);
-    const [a, b] = await Promise.all([buscar(estrita, max), buscar(ampla, 40)]);
+    // Uma consulta de cada vez, como o motor (synchub/jira_direto.py): as duas juntas dobravam o pico de
+    // requisições e o Jira da Linx responde 429. A ampla só roda se a estrita trouxe pouco.
+    const a = await buscar(estrita, max);
+    const b = (a.issues || []).length < max ? await buscar(ampla, 40) : { issues: [] };
     const vistos = new Map();
     for (const i of [...(a.issues || []), ...(b.issues || [])]) if (!vistos.has(i.key)) vistos.set(i.key, i);
     const estritas = new Set((a.issues || []).map((i) => i.key));
@@ -282,10 +285,12 @@ const ENTIDADES = {};
 for (const [sufixo, marca] of [["acute", "\u0301"], ["grave", "\u0300"], ["circ", "\u0302"], ["tilde", "\u0303"], ["uml", "\u0308"]])
   for (const l of "aeiouAEIOUnN") ENTIDADES[l + sufixo] = (l + marca).normalize("NFC");
 Object.assign(ENTIDADES, { ccedil: "ç", Ccedil: "Ç", ordm: "º", ordf: "ª", deg: "°", ndash: "–", mdash: "—", hellip: "…", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“" });
+// fromCodePoint (e não fromCharCode): emojis e símbolos acima de U+FFFF nos e-mails viravam caracteres quebrados.
+const caractere = (n) => (Number.isInteger(n) && n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : "�");
 const decodificar = (h) => String(h || "")
   .replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|tr)>/gi, "\n").replace(/<[^>]+>/g, "")
   .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
-  .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
+  .replace(/&#(\d+);/g, (_, n) => caractere(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => caractere(parseInt(n, 16)))
   .replace(/&([a-zA-Z]+);/g, (m, n) => (n !== "amp" && ENTIDADES[n]) || m)
   .replace(/&amp;/g, "&").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 

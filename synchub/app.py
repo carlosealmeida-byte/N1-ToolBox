@@ -65,15 +65,24 @@ def main():
         return
     import webview  # pywebview: só é necessário no aplicativo
 
+    # A porta é ocupada ANTES de consultar o GitHub: ela é a trava de "um app só". Antes, um segundo clique
+    # durante a consulta (até alguns segundos) passava por ja_aberto() e o segundo app quebrava ao abrir a porta.
+    try:
+        servidor = criar_servidor()
+    except OSError:
+        if ja_aberto():  # outro clique abriu o app nesse meio-tempo: ele vem para a frente
+            return
+        raise
+    threading.Thread(target=servidor.serve_forever, daemon=True).start()
+
     try:
         from . import atualizar_app
         if atualizar_app.atualizar_se_houver():
+            servidor.shutdown()
+            servidor.server_close()
             return  # o instalador da nova versão assume daqui e reabre o app
     except Exception:
         pass  # sem internet ou GitHub bloqueado: segue com a versão atual
-
-    servidor = criar_servidor()
-    threading.Thread(target=servidor.serve_forever, daemon=True).start()
 
     janela = webview.create_window(TITULO, f"http://{HOST}:{PORTA}/", width=1320, height=880, min_size=(980, 640))
 

@@ -139,8 +139,19 @@ export function App() {
   const navRef = useRef<HTMLElement>(null);
   const [ind, setInd] = useState<{ top: number; height: number } | null>(null);
   useLayoutEffect(() => {
-    const el = navRef.current?.querySelector<HTMLElement>(".nav-item.active");
-    setInd(el ? { top: el.offsetTop, height: el.offsetHeight } : null);
+    const nav = navRef.current;
+    if (!nav) return;
+    const medir = () => {
+      const el = nav.querySelector<HTMLElement>(".nav-item.active");
+      setInd(el ? { top: el.offsetTop, height: el.offsetHeight } : null);
+    };
+    medir();
+    // Mede de novo quando a altura dos itens muda: a fonte da web chega depois do primeiro desenho
+    // ("Diagnóstico e Recorrências" deixa de quebrar linha) e o destaque ficava ~20 px fora do item ativo.
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(medir) : null;
+    nav.querySelectorAll(".nav-item").forEach((el) => ro?.observe(el));
+    void document.fonts?.ready.then(medir);
+    return () => ro?.disconnect();
   }, [route]);
 
   const results = useMemo(() => {
@@ -230,7 +241,7 @@ export function App() {
             </nav>
             <div className="sidebar-foot">
               <strong><span className="dot green" /> Modo local</strong>
-              Dados salvos neste navegador. Salesforce e Jira ainda não configurados.
+              Dados salvos só neste computador. Salesforce e Jira usam a sua sessão, pela extensão.
               <VersaoApp />
             </div>
           </aside>

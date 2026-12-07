@@ -36,22 +36,25 @@ function atender(pedido) {
 
 (async function ouvir() {
   log("ligada, versão", VERSAO);
-  let falhas = 0;
+  // Contadores separados: com um só, cada recusa zerava o outro e o diagnóstico registrava
+  // "app conectado" + "app recusou" a cada 5 s, enchendo o registro de 80 linhas.
+  let semResposta = 0, recusas = 0;
   for (;;) {
     let resp;
     try {
       resp = await motor("/api/extensao/proximo", undefined, 35_000);
     } catch (e) {
-      if (falhas++ % 12 === 0) log("app não respondeu:", e.name, e.message); // 1 registro por minuto
+      if (semResposta++ % 12 === 0) log("app não respondeu:", e.name, e.message); // 1 registro por minuto
       await pausa(5000); // app fechado: tenta de novo em 5 s
       continue;
     }
-    if (falhas) { log("app conectado"); falhas = 0; }
+    if (semResposta) { log("app conectado"); semResposta = 0; }
     if (resp && resp.erro) { // o app recusou (ex.: versão antiga do app): não fica martelando
-      if (falhas++ % 12 === 0) log("app recusou:", resp.erro);
+      if (recusas++ % 12 === 0) log("app recusou:", resp.erro);
       await pausa(5000);
       continue;
     }
+    recusas = 0;
     if (resp && resp.pedido) atender(resp.pedido); // sem esperar: um pedido demorado não segura os outros
   }
 })();

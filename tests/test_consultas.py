@@ -142,5 +142,19 @@ class Resumos(unittest.TestCase):
                          ["https://x/a.png"])
 
 
+class FalhaDeConexao(unittest.TestCase):
+    def test_conexao_derrubada_vira_resultado(self):
+        # Antes: ConnectionResetError/RemoteDisconnected escapavam e derrubavam a ponte.
+        import http.client
+        from unittest import mock
+        from synchub.core import consultas as mod
+        for erro in (ConnectionResetError(), http.client.RemoteDisconnected("fechou")):
+            with mock.patch.object(mod, "urlopen", side_effect=erro):
+                r = mod.executar(consulta("meli_anuncio"), {"token": "x", "anuncio": "MLB1"})
+            self.assertFalse(r.ok)
+            self.assertIsNone(r.codigo)
+            self.assertIn("fechou a conexão", r.mensagem)
+
+
 if __name__ == "__main__":
     unittest.main()

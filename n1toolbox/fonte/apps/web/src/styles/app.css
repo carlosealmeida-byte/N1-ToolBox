@@ -15,7 +15,7 @@
   --border-strong: #cdd0d8;
   --text: #111318;
   --text-2: #3a3e48;
-  --muted: #6e727c;
+  --muted: #676b75; /* ≥ 4,5:1 (WCAG AA) sobre --bg, --surface e --surface-2; o #6e727c ficava em 4,15–4,38 */
   --placeholder: #a2a6b0;
   --success: #1d7a4a;
   --danger: #c23a2b;

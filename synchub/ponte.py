@@ -332,8 +332,21 @@ class Ponte(BaseHTTPRequestHandler):
                                     "/api/sf/base": TAMANHO_MAXIMO_BASE, "/api/kb/imagem": TAMANHO_MAXIMO_IMAGEM, "/api/investigacoes": TAMANHO_MAXIMO_INVESTIGACAO,
                                     "/api/relatorio/exportar": TAMANHO_MAXIMO_INVESTIGACAO,
                                     "/api/kb/artigos": TAMANHO_MAXIMO_KB}.get(caminho, TAMANHO_MAXIMO_CORPO))
-        except ValueError as erro:
-            return self._json(400, {"erro": str(erro)})
+        except (ValueError, RecursionError) as erro:
+            return self._json(400, {"erro": str(erro) if isinstance(erro, ValueError) else "Requisição inválida."})
+        # Toda rota recebe um objeto JSON. Sem esta regra, uma lista derrubava a conexão sem resposta
+        # e a tela dizia "motor não encontrado", que não era o problema.
+        if not isinstance(dados, dict):
+            return self._json(400, {"erro": "Requisição inválida."})
+        try:
+            self._post(caminho, dados)
+        except Exception:
+            # Falha inesperada (disco cheio, sem permissão, conexão caída no meio): a tela recebe uma resposta
+            # clara em vez de a conexão ser fechada sem nada.
+            self._json(500, {"erro": "O motor do N1 Toolbox não conseguiu concluir esta operação. Tente de novo; "
+                                     "se continuar, copie o diagnóstico em Configurações."})
+
+    def _post(self, caminho, dados):
         if caminho == "/api/app/atualizar":
             from . import atualizar_app
             try:
