@@ -334,6 +334,8 @@ class Ponte(BaseHTTPRequestHandler):
                                     "/api/kb/artigos": TAMANHO_MAXIMO_KB}.get(caminho, TAMANHO_MAXIMO_CORPO))
         except ValueError as erro:
             return self._json(400, {"erro": str(erro)})
+        if not isinstance(dados, dict):  # todas as rotas recebem um objeto; lista ou texto derrubava a conexão
+            return self._json(400, {"erro": "Requisição inválida."})
         if caminho == "/api/app/atualizar":
             from . import atualizar_app
             try:
@@ -507,11 +509,14 @@ def salvar_base_casos(dados):
         return 400, {"erro": "Base de casos inválida."}
     conteudo = {"casos": casos, "atualizadoEm": str(dados.get("atualizadoEm") or "")[:40],
                 "relatorio": str(dados.get("relatorio") or "")[:20], "colunas": [str(c)[:80] for c in dados.get("colunas") or []][:60]}
-    caminho = arquivo_base_casos()
-    temporario = caminho + ".tmp"
-    with open(temporario, "w", encoding="utf-8") as f:
-        json.dump(conteudo, f, ensure_ascii=False)
-    os.replace(temporario, caminho)
+    try:
+        caminho = arquivo_base_casos()
+        temporario = caminho + ".tmp"
+        with open(temporario, "w", encoding="utf-8") as f:
+            json.dump(conteudo, f, ensure_ascii=False)
+        os.replace(temporario, caminho)
+    except OSError:
+        return 500, {"erro": "Não foi possível gravar a base de casos no computador."}
     return 200, {"ok": True, "total": len(casos)}
 
 

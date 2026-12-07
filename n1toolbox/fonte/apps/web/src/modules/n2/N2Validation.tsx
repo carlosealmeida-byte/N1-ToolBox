@@ -212,7 +212,7 @@ export function N2Validation() {
             <div className="card stack" style={{ gap: 10 }}>
               <div className="row">
                 <h2 style={{ fontSize: 17 }}>Checklist</h2><div className="spacer" />
-                {pronto ? <span className="badge green"><LuCircleCheck /> Pronto para N2</span> : <span className="badge red">{pendObrig.length} pendência(s)</span>}
+                {pronto ? <span className="badge green"><LuCircleCheck /> Pronto para N2</span> : <span className="badge red">{pendObrig.length} {pendObrig.length === 1 ? "pendência" : "pendências"}</span>}
               </div>
               <div className="status-list">
                 {regras.map((x) => (

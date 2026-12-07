@@ -5,7 +5,7 @@ import { ALL_ROUTES, MODULES, TOOLS, type RouteId } from "../../app/routes";
 
 function greeting() {
   const h = new Date().getHours();
-  return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
+  return h < 5 ? "Boa noite" : h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"; // madrugada ainda é "boa noite"
 }
 
 function today() {

@@ -20,7 +20,7 @@ import { ABA_ANALISE, Analysis } from "../modules/analysis/Analysis";
 import { Diagnostics } from "../modules/diagnostics/Diagnostics";
 import { StatusPlugg } from "../modules/status/StatusPlugg";
 import { useAlertasStatus } from "../data/status-plugg";
-import { instalarAtualizacao, manterMotorAtivo, statusSyncHub, verificarAtualizacao, type Atualizacao } from "../data/synchub";
+import { BASE_MOTOR, instalarAtualizacao, manterMotorAtivo, statusSyncHub, verificarAtualizacao, type Atualizacao } from "../data/synchub";
 import { ouvirMotor } from "../data/extension";
 import { useTheme } from "../data/theme";
 import { N1_LOGO } from "../data/brand";
@@ -83,6 +83,38 @@ function VersaoApp() {
     <div className="mono" style={{ marginTop: 8, fontSize: 11, opacity: 0.65 }} title={v.ext ? `Extensão ${v.ext}` : undefined}>
       Versão {v.app === "dev" ? "de desenvolvimento" : v.app}
     </div>
+  );
+}
+
+/** Rodapé do menu: o estado real das conexões (o mesmo da Saúde, em Configurações), em vez de um texto fixo. */
+type EstadoSaude = "ok" | "atencao" | "erro" | "inativo";
+const ROTULO_SAUDE: Record<EstadoSaude, string> = { ok: "ok", atencao: "atenção", erro: "com erro", inativo: "não configurado" };
+function RodapeConexoes({ go }: { go: (r: RouteId) => void }) {
+  const [itens, setItens] = useState<{ chave: string; estado: EstadoSaude }[] | null | "sem-motor">(null);
+  useEffect(() => {
+    let vivo = true;
+    const ler = () => {
+      fetch(`${BASE_MOTOR}/api/saude`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .then((d: { itens: { chave: string; estado: EstadoSaude }[] }) => { if (vivo) setItens(d.itens); })
+        .catch(() => { if (vivo) setItens("sem-motor"); });
+    };
+    ler();
+    const t = window.setInterval(ler, 5 * 60_000); // o motor guarda o teste do Jira por 60 s: não pesa
+    return () => { vivo = false; window.clearInterval(t); };
+  }, []);
+  if (itens === null) return null;
+  if (itens === "sem-motor")
+    return <><strong><span className="dot" /> Motor desligado</strong>Os dados ficam só nesta janela até o motor voltar.</>;
+  const estado = (chave: string) => itens.find((i) => i.chave === chave)?.estado ?? "inativo";
+  const linhas = [["Jira", estado("jira")], ["Salesforce", estado("salesforce")], ["Extensão", estado("extensao")]] as const;
+  const tudoOk = linhas.every(([, e]) => e === "ok");
+  return (
+    <>
+      <strong><span className={`dot ${tudoOk ? "green" : "amber"}`} /> Conexões</strong>
+      {linhas.map(([nome, e]) => <div key={nome}>{nome}: {ROTULO_SAUDE[e]}</div>)}
+      {!tudoOk && <button className="link-btn" onClick={() => go("settings")}>Ver em Configurações</button>}
+    </>
   );
 }
 
@@ -229,8 +261,7 @@ export function App() {
               ))}
             </nav>
             <div className="sidebar-foot">
-              <strong><span className="dot green" /> Modo local</strong>
-              Dados salvos neste navegador. Salesforce e Jira ainda não configurados.
+              <RodapeConexoes go={go} />
               <VersaoApp />
             </div>
           </aside>

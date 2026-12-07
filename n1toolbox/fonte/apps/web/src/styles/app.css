@@ -112,11 +112,13 @@ a.btn { background: var(--surface); }
 .nav-item.active { color: var(--text); font-weight: 500; }
 .nav-item.active:hover { background: none; }
 .nav-item.active svg { color: var(--text); }
-.nav-item.active::after { content: ""; margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
 .sidebar-foot { margin-top: auto; padding: 14px 12px 0; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); line-height: 1.5; }
 .sidebar-foot strong { display: flex; align-items: center; gap: 8px; color: var(--text); font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 500; margin-bottom: 6px; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); flex: none; }
 .dot.green { background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent); animation: pulse 2.4s var(--ease) infinite; }
+.dot.amber { background: var(--warn); }
+.sidebar-foot .link-btn { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.sidebar-foot .link-btn:hover { text-decoration: underline; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--success) 0%, transparent); } }
 
 .main { position: relative; min-width: 0; }
@@ -181,7 +183,9 @@ a.btn { background: var(--surface); }
 .btn.sm { padding: 5px 11px; font-size: 12.5px; }
 .btn.big { padding: 13px 22px; font-size: 14.5px; font-weight: 500; justify-content: center; }
 .btn.danger { background: var(--danger); border-color: transparent; color: #fff; }
-.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+/* Primário desativado: cinza neutro e legível (o roxo apagado parecia defeito, não "ainda não disponível"). */
+.btn.primary:disabled { opacity: 1; background: var(--surface-2); background-image: none; color: var(--muted); border-color: var(--border); box-shadow: none; }
 
 .input, .textarea, .select { width: 100%; padding: 10px 13px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--text); outline: none; transition: border-color 0.2s, box-shadow 0.2s; }
 .input:hover, .textarea:hover, .select:hover { border-color: color-mix(in srgb, var(--text) 30%, var(--border-strong)); }
