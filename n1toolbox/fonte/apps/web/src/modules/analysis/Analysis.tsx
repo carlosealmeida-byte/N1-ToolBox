@@ -23,6 +23,9 @@ import { ABRIR_SESSAO, CAPTURA_VISTA, CONSULTAR_AO_ABRIR, EVENTO_ABA_INVESTIGACO
 import { Diagnostico } from "./Diagnostico";
 import { ChecklistTecnico } from "./ChecklistTecnico";
 import { Resultado } from "./Resultado";
+import { Trilha } from "../../components/Trilha";
+import { evidenciasDaInvestigacao, opcoesDaSituacao, trilhaDoCaso } from "../../../../../packages/core/trilha";
+import { SITUACOES, type Investigacao } from "../../../../../packages/core/investigacao";
 
 const HELP: KbArticle[] = HELP_CENTER.map((h, i) => ({ id: `help-${i}`, title: h.title, body: h.category, category: h.category, source: "central-ajuda", sourceName: "Central de Ajuda Plugg.to", url: h.url, status: "aprovado", updatedAt: "" }));
 
@@ -369,6 +372,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
       }, uid, existente));
       try { window.sessionStorage.setItem(ABRIR, inv.id); } catch { /* sem sessionStorage */ }
       toast(existente ? "Pistas adicionadas à investigação do chamado" : "Investigação criada com as pistas da análise");
+      setVinculada(inv); setVersaoInv((v) => v + 1);
       setAba("investigacoes");
       window.scrollTo(0, 0);
     } catch (e) { toast(`Não consegui abrir a investigação: ${(e as Error).message}`); } finally { setAbrindoInv(false); }
@@ -475,6 +479,30 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const escalonamento = useMemo(() => recomendarEscalonamento(analise, checklist, refs), [analise, checklist, refs]);
   const camposN2 = useMemo(() => camposN2DaAnalise(entrada, analise, checklist, refs, secoes), [entrada, analise, checklist, refs, secoes]);
   const progresso = progressoChecklist(checklist);
+
+  // Investigação do motor com o mesmo número: o caso é um só. Ela soma as evidências e a situação à trilha.
+  const [vinculada, setVinculada] = useState<Investigacao | null>(null);
+  const [versaoInv, setVersaoInv] = useState(0);
+  useEffect(() => {
+    const n = numero.trim();
+    if (!n) { setVinculada(null); return; }
+    let vivo = true;
+    const t = window.setTimeout(() => {
+      listarInvestigacoes().then((l) => { if (vivo) setVinculada((Array.isArray(l) ? l : []).find((i) => i.chamado.trim() === n) ?? null); })
+        .catch(() => { if (vivo) setVinculada(null); }); // motor fora: a trilha usa só a análise
+    }, 500);
+    return () => { vivo = false; window.clearTimeout(t); };
+  }, [numero, versaoInv, aba]);
+  const trilha = useMemo(() => {
+    const sit = vinculada ? opcoesDaSituacao(vinculada.situacao) : { concluida: false, decisao: undefined };
+    const e = vinculada ? { ...entrada, evidencias: [...entrada.evidencias, ...evidenciasDaInvestigacao(vinculada)] } : entrada;
+    return trilhaDoCaso(e, { analise, checklist, decisao: sit.decisao ?? (analise.suficiente ? escalonamento.decisao : undefined), concluida: concluida || sit.concluida });
+  }, [entrada, analise, checklist, escalonamento.decisao, concluida, vinculada]);
+  const abrirVinculada = () => {
+    if (!vinculada) return;
+    try { window.sessionStorage.setItem(ABRIR, vinculada.id); } catch { /* sem sessionStorage */ }
+    setAba("investigacoes"); window.scrollTo(0, 0);
+  };
 
   // Painel de contexto redimensionável (largura salva neste computador).
   const [largura, setLargura] = useSetting("analise.larguraContexto", LARGURA_PADRAO);
@@ -585,6 +613,11 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
             <span className={`ws-origem ${origem}`}>{origem === "extensao" ? "Recebido da extensão" : origem === "consulta" ? "Consultado no Salesforce" : "Entrada manual"}</span>
             {caso?.capturadoEm && <span className="ws-eyebrow mono" title="Hora em que a extensão leu o chamado">{new Date(caso.capturadoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>}
             <div className="spacer" />
+            {vinculada && (
+              <button className="ws-vinculada" onClick={abrirVinculada} title="Abrir a investigação deste chamado (evidências, relatório para o N2)">
+                <LuFolderSearch /> Investigação: {SITUACOES[vinculada.situacao]} · {vinculada.evidencias.length} {vinculada.evidencias.length === 1 ? "evidência" : "evidências"}
+              </button>
+            )}
             {entrada.url && <a className="btn ghost sm" href={entrada.url} target="_blank" rel="noreferrer" title="Abrir o chamado no Salesforce"><LuExternalLink /> Salesforce</a>}
             <button className="btn ghost sm" onClick={novaAnalise} title="Começa uma análise em branco (a atual fica salva). Atalho: Alt+N"><LuPlus /> Nova</button>
           </div>
@@ -612,6 +645,10 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
               )}
             </div>
           </div>
+          <div className="ws-trilha">
+            <Trilha trilha={trilha} />
+            <p className="ws-proxima"><small>Próxima ação</small><b>{trilha.proximaAcao}</b></p>
+          </div>
           <div className="ws-barra">
             <nav className="tabs ws-tabs" role="tablist" aria-label="Etapas da análise">
               {abas.map((t, i) => (
@@ -623,7 +660,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
             <div className="ws-acoes">
               {texto.trim() && <button className="btn sm" disabled={abrindoInv} onClick={() => void abrirInvestigacao()}
                 title="Cria uma investigação com o chamado e as pistas encontradas (caso parecido, Jira, artigo), cada uma com a origem.">
-                {abrindoInv ? <LuLoader className="spin" /> : <LuFolderSearch />} Abrir investigação</button>}
+                {abrindoInv ? <LuLoader className="spin" /> : <LuFolderSearch />} {vinculada ? "Atualizar investigação" : "Abrir investigação"}</button>}
               <button className="btn sm" disabled={!texto.trim()} onClick={levarN2} title="Preenche a Validação para N2 com a análise"><LuSend /> Preparar para N2</button>
               <button className="btn primary sm" disabled={!texto.trim()} onClick={analisar} title={texto.trim() ? "Busca referências e atualiza o diagnóstico (Ctrl+Enter)" : "Preencha assunto ou descrição para analisar"}>
                 <LuScanSearch /> Analisar</button>

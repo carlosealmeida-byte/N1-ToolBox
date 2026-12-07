@@ -71,4 +71,6 @@ Menu por atividade, definido em `app/routes.ts` (`GRUPOS` e `MENU`):
 
 A próxima ação segue esta prioridade: descrever o problema, informar o dado crítico que falta, anexar evidência direta, resolver o checklist, e por fim a decisão (encaminhar ao N2, aguardar o seller ou responder e concluir). Componente: `components/Trilha.tsx` (compacta na lista; com rótulos no espaço da investigação). Os níveis usam o atributo `data-nivel`, porque `.vazio` já é a classe de estado vazio.
 
+- Etapa D: o caso é um só. A análise local e a investigação do motor com o mesmo número de chamado aparecem como uma linha no Dashboard e como um caso no workspace: o cabeçalho mostra a trilha completa, a próxima ação e a investigação vinculada (situação e número de evidências, com um clique para abri-la); o botão passa a "Atualizar investigação". O armazenamento não mudou: as sessões continuam no navegador e as investigações no motor (`/api/investigacoes`), sem migração e sem mudança de contrato. Evidência do motor só conta como direta quando é print, log ou retorno de API/payload marcado como "direta"; o próprio chamado, pedido ou SKU não prova o problema.
+
 Tabela densa reutilizável: `.tabela`, `.tabela-cab`, `.tabela-linha` (`.clicavel` para linhas que abrem algo), `.tabela-vazia`; a grade de colunas vem de uma classe própria de cada uso (ex.: `.db-casos-grade`).

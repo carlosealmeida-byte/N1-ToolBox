@@ -21,7 +21,7 @@ import { Trilha } from "../../components/Trilha";
 import { ABRIR } from "../investigations/Investigacoes";
 import { SITUACOES, type Investigacao } from "../../../../../packages/core/investigacao";
 import { ENTRADA_VAZIA, type EntradaChamado } from "../../../../../packages/core/analise-chamado";
-import { trilhaDoCaso, type Trilha as TrilhaCaso } from "../../../../../packages/core/trilha";
+import { evidenciasDaInvestigacao, opcoesDaSituacao, trilhaDoCaso, type Trilha as TrilhaCaso } from "../../../../../packages/core/trilha";
 import { diaLocal } from "../../../../../packages/core/recorrencias";
 
 /** Pedido para o App abrir a Command Palette (a busca universal do Dashboard). */
@@ -67,12 +67,12 @@ function lerDevolucoes(): Devolucao[] {
 
 type EstadoInv = { carregando: boolean; lista: Investigacao[] | null; erro: string };
 
-/** Investigação do motor vista como chamado, para a mesma trilha (evidência direta conta como log). */
+/** Investigação do motor vista como chamado, para a mesma trilha. */
 function entradaDaInvestigacao(i: Investigacao): EntradaChamado {
   return {
     ...ENTRADA_VAZIA, numero: i.chamado, assunto: i.problema, seller: i.seller,
     descricao: [i.marketplace, i.descricao, i.identificadores].filter(Boolean).join("\n"),
-    evidencias: i.evidencias.map((e) => ({ id: e.id, tipo: e.classe === "direta" ? "log" : "link", descricao: e.titulo, link: e.link })),
+    evidencias: evidenciasDaInvestigacao(i),
   };
 }
 
@@ -82,26 +82,44 @@ interface Caso {
   trilha: TrilhaCaso; quando: string; abrir: () => void; concluido: boolean;
 }
 
+/**
+ * Um caso por chamado: a análise local e a investigação do motor com o mesmo número viram uma linha só
+ * (a análise dá o relato e o checklist; a investigação soma as evidências e a situação).
+ */
 function useCasos(sessoes: SessaoAnalise[], inv: EstadoInv, go: (r: RouteId) => void): Caso[] {
   return useMemo(() => {
-    const ls: Caso[] = sessoes.map((s) => ({
-      id: `s-${s.id}`, tipo: "analise", numero: s.entrada.numero, concluido: s.concluida,
-      assunto: s.entrada.assunto || s.entrada.descricao.split("\n")[0].slice(0, 120) || "(sem assunto)",
-      contexto: [s.tipo, s.entrada.conta].filter(Boolean).join(" · "),
-      estado: s.concluida ? { rotulo: "Concluída", tom: "green" }
-        : s.decisao === "escalar" ? { rotulo: "Escalar ao N2", tom: "blue" }
-        : s.progresso.resolvidos > 0 ? { rotulo: "Em análise", tom: "accent" } : { rotulo: "Nova", tom: "neutral" },
-      trilha: trilhaDoCaso(s.entrada, { checklist: s.checklist, decisao: s.decisao, concluida: s.concluida }),
-      quando: s.atualizadaEm, abrir: () => pedirSessao(s.id, go),
-    }));
-    const li: Caso[] = (inv.lista ?? []).map((i) => ({
+    const abrirInv = (i: Investigacao) => () => { try { window.sessionStorage.setItem(ABRIR, i.id); } catch { /* sem sessionStorage */ } pedirInvestigacoes(go); };
+    const porChamado = new Map<string, Investigacao>();
+    for (const i of inv.lista ?? []) if (i.chamado.trim() && !porChamado.has(i.chamado.trim())) porChamado.set(i.chamado.trim(), i);
+    const unidas = new Set<string>();
+
+    const ls: Caso[] = sessoes.map((s) => {
+      const i = s.entrada.numero.trim() ? porChamado.get(s.entrada.numero.trim()) : undefined;
+      if (i) unidas.add(i.id);
+      const entrada = i ? { ...s.entrada, evidencias: [...s.entrada.evidencias, ...evidenciasDaInvestigacao(i)] } : s.entrada;
+      const sit = i ? opcoesDaSituacao(i.situacao) : { concluida: false, decisao: undefined };
+      const concluido = s.concluida || sit.concluida;
+      const decisao = sit.decisao ?? s.decisao;
+      const quando = i && (i.atualizadaEm || i.criadaEm) > s.atualizadaEm ? (i.atualizadaEm || i.criadaEm) : s.atualizadaEm;
+      return {
+        id: `s-${s.id}`, tipo: "analise", numero: s.entrada.numero, concluido,
+        assunto: s.entrada.assunto || s.entrada.descricao.split("\n")[0].slice(0, 120) || i?.problema || "(sem assunto)",
+        contexto: [s.tipo, s.entrada.conta, i ? `investigação com ${i.evidencias.length} ${i.evidencias.length === 1 ? "evidência" : "evidências"}` : ""].filter(Boolean).join(" · "),
+        estado: concluido ? { rotulo: "Concluída", tom: "green" }
+          : i?.situacao === "encaminhada" ? { rotulo: SITUACOES.encaminhada, tom: "blue" }
+          : decisao === "escalar" ? { rotulo: "Escalar ao N2", tom: "blue" }
+          : s.progresso.resolvidos > 0 || i ? { rotulo: "Em análise", tom: "accent" } : { rotulo: "Nova", tom: "neutral" },
+        trilha: trilhaDoCaso(entrada, { checklist: s.checklist, decisao, concluida: concluido }),
+        quando, abrir: () => pedirSessao(s.id, go),
+      };
+    });
+    const li: Caso[] = (inv.lista ?? []).filter((i) => !unidas.has(i.id)).map((i) => ({
       id: `i-${i.id}`, tipo: "investigacao", numero: i.chamado, concluido: i.situacao === "concluida",
       assunto: i.problema || i.descricao.split("\n")[0].slice(0, 120) || "(sem resumo)",
       contexto: [i.categoria, i.marketplace].filter(Boolean).join(" · "),
       estado: { rotulo: SITUACOES[i.situacao], tom: i.situacao === "concluida" ? "green" : i.situacao === "encaminhada" ? "blue" : "accent" },
-      trilha: trilhaDoCaso(entradaDaInvestigacao(i), { concluida: i.situacao === "concluida", decisao: i.situacao === "encaminhada" ? "escalar" : undefined }),
-      quando: i.atualizadaEm || i.criadaEm,
-      abrir: () => { try { window.sessionStorage.setItem(ABRIR, i.id); } catch { /* sem sessionStorage */ } pedirInvestigacoes(go); },
+      trilha: trilhaDoCaso(entradaDaInvestigacao(i), opcoesDaSituacao(i.situacao)),
+      quando: i.atualizadaEm || i.criadaEm, abrir: abrirInv(i),
     }));
     return [...ls, ...li].sort((a, b) => b.quando.localeCompare(a.quando));
   }, [sessoes, inv.lista, go]);

@@ -9,6 +9,8 @@
  */
 import { analisarChamado, mesclarChecklist, progressoChecklist, type Analise, type EntradaChamado, type ItemChecklist } from "./analise-chamado";
 import type { Decisao } from "./resultado-analise";
+import type { EvidenciaChamado } from "./analise-chamado";
+import type { Investigacao } from "./investigacao";
 
 export type NivelTrilha = "feito" | "parcial" | "vazio";
 export type PassoId = "aconteceu" | "verificado" | "evidencia" | "falta" | "proxima";
@@ -81,4 +83,23 @@ export function trilhaDoCaso(
   };
   const passos = [aconteceu, verificado, evidencia, falta, proxima];
   return { passos, proximaAcao, concluidos: passos.filter((p) => p.nivel === "feito").length };
+}
+
+/**
+ * Evidências de uma investigação do motor no formato do chamado, para a mesma trilha.
+ * Só conta como evidência direta o que mostra o problema: print, log ou retorno de API/payload marcados como
+ * "direta". O próprio chamado, pedido, SKU ou horário entram como "outro", e informação relacionada, hipótese,
+ * teste e resultado como "link": nenhum deles fecha o passo sozinho.
+ */
+export function evidenciasDaInvestigacao(inv: Pick<Investigacao, "evidencias">): EvidenciaChamado[] {
+  return inv.evidencias.map((e) => ({
+    id: `inv-${e.id}`,
+    tipo: e.classe !== "direta" ? "link" : e.tipo === "print" ? "print" : e.tipo === "api" || e.tipo === "payload" ? "api" : e.tipo === "log" ? "log" : "outro",
+    descricao: e.titulo, link: e.link,
+  }));
+}
+
+/** Situação da investigação traduzida para as opções da trilha. */
+export function opcoesDaSituacao(situacao: Investigacao["situacao"]): { concluida: boolean; decisao?: Decisao } {
+  return { concluida: situacao === "concluida", decisao: situacao === "encaminhada" ? "escalar" : undefined };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ENTRADA_VAZIA, checklistPadrao, analisarChamado, type EntradaChamado } from "./analise-chamado";
-import { trilhaDoCaso } from "./trilha";
+import { evidenciasDaInvestigacao, opcoesDaSituacao, trilhaDoCaso } from "./trilha";
 
 // Chamados FICTÍCIOS, só para testar as regras.
 const completo: EntradaChamado = {
@@ -47,5 +47,13 @@ describe("trilha do caso", () => {
     const t = trilhaDoCaso(completo, { concluida: true });
     expect(t.passos[4].nivel).toBe("feito");
     expect(t.proximaAcao).toBe("Caso concluído");
+  });
+
+  test("evidências da investigação: só print, log e API diretos contam como diretos", () => {
+    const ev = (id: string, tipo: string, classe: string) => ({ id, tipo, classe, titulo: id, origem: "", link: "", conteudo: "", em: "", imagem: "" });
+    const l = evidenciasDaInvestigacao({ evidencias: [ev("a", "payload", "direta"), ev("b", "jira", "relacionada"), ev("c", "salesforce", "direta")] as never });
+    expect(l.map((e) => e.tipo)).toEqual(["api", "link", "outro"]);
+    expect(trilhaDoCaso({ ...completo, evidencias: l.slice(1, 2) }).passos[2].nivel).toBe("parcial");
+    expect(opcoesDaSituacao("encaminhada")).toEqual({ concluida: false, decisao: "escalar" });
   });
 });
