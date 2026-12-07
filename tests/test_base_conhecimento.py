@@ -37,6 +37,24 @@ class TestBaseConhecimento(unittest.TestCase):
         with open(os.path.join(self.tmp.name, "N1Toolbox", "kb.anterior.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f), [ARTIGO])
 
+    def test_gravacao_que_falha_nao_some_com_a_base(self):
+        # Antes: o kb.json era movido antes de gravar; com disco cheio a base aparecia vazia
+        # e a migração do localStorage era aceita por cima.
+        kb.substituir([ARTIGO])
+        abrir = open
+
+        def disco_cheio(caminho, *a, **k):
+            if str(caminho).endswith(".tmp"):
+                raise OSError(28, "No space left on device")
+            return abrir(caminho, *a, **k)
+        with mock.patch("builtins.open", side_effect=disco_cheio), self.assertRaises(OSError):
+            kb.substituir([])
+        self.assertTrue(kb.existe())
+        self.assertEqual(kb.ler(), [ARTIGO])
+        with self.assertRaises(FileExistsError):
+            kb.substituir([], so_se_vazio=True)
+        self.assertFalse(os.path.exists(kb.arquivo() + ".tmp"))
+
     def test_rotas(self):
         servidor = ponte.criar_servidor(0)
         threading.Thread(target=servidor.serve_forever, daemon=True).start()

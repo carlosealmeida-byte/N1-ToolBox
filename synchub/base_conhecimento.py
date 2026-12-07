@@ -7,6 +7,7 @@ localStorage só é aceita quando ainda não existe base no motor, para nunca so
 
 import json
 import os
+import shutil
 import threading
 
 from .investigacoes import _pasta, _txt
@@ -68,9 +69,17 @@ def substituir(artigos, so_se_vazio=False):
         caminho = arquivo()
         if so_se_vazio and os.path.exists(caminho):
             raise FileExistsError
-        if os.path.exists(caminho):
-            os.replace(caminho, os.path.join(_pasta(), "kb.anterior.json"))
-        with open(caminho + ".tmp", "w", encoding="utf-8") as f:
-            f.write(texto)
-        os.replace(caminho + ".tmp", caminho)
+        # Primeiro grava o novo; só depois guarda a cópia e troca. Antes, o kb.json era movido para
+        # kb.anterior.json ANTES de gravar: se a gravação falhasse (disco cheio), a base aparecia vazia
+        # e a migração do localStorage era aceita por cima.
+        temporario = caminho + ".tmp"
+        try:
+            with open(temporario, "w", encoding="utf-8") as f:
+                f.write(texto)
+            if os.path.exists(caminho):
+                shutil.copy2(caminho, os.path.join(_pasta(), "kb.anterior.json"))
+            os.replace(temporario, caminho)
+        finally:
+            if os.path.exists(temporario):
+                os.remove(temporario)
     return len(limpos)

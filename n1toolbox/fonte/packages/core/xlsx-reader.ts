@@ -89,9 +89,15 @@ export async function readXlsx(buf: ArrayBuffer, fileName: string, sheetName?: s
   const sheetFile = files.get(target);
   if (!sheetFile) throw new Error("Não consegui abrir a aba da planilha.");
   const grid: string[][] = [];
+  // "r" (linha e célula) é opcional no XLSX: sem ele, vale a próxima posição, como no Excel.
+  // Antes, linha sem "r" ia para grid[-1] (fora do array) e a planilha inteira chegava vazia.
+  let proximaLinha = 0;
   for (const row of byTag(xml(await sheetFile()), "row")) {
-    const r = Number(row.getAttribute("r")) - 1;
+    const numero = Number(row.getAttribute("r"));
+    const r = Number.isInteger(numero) && numero > 0 ? numero - 1 : proximaLinha;
+    proximaLinha = r + 1;
     const cells: string[] = [];
+    let proximaColuna = 0;
     for (const c of byTag(row, "c")) {
       const t = c.getAttribute("t");
       const vEl = byTag(c, "v")[0];
@@ -100,7 +106,10 @@ export async function readXlsx(buf: ArrayBuffer, fileName: string, sheetName?: s
       else if (t === "inlineStr") val = byTag(c, "t").map((x) => x.textContent ?? "").join("");
       else if (t === "b") val = vEl?.textContent === "1" ? "true" : "false";
       else val = vEl?.textContent ?? "";
-      cells[colIndex(c.getAttribute("r") ?? "A1")] = val;
+      const ref = c.getAttribute("r");
+      const coluna = ref && /^[A-Za-z]+\d*$/.test(ref) ? colIndex(ref.toUpperCase()) : proximaColuna;
+      cells[coluna] = val;
+      proximaColuna = coluna + 1;
     }
     grid[r] = Array.from(cells, (x) => x ?? "");
   }
