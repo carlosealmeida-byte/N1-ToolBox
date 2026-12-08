@@ -252,6 +252,23 @@ class TesteImagensKb(unittest.TestCase):
             self.assertIsNone(ponte.arquivo_imagem_kb("../segredo.png"))
 
 
+class TestePreferencias(unittest.TestCase):
+    def test_guarda_so_chaves_conhecidas(self):
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as pasta, mock.patch.dict(os.environ, {"LOCALAPPDATA": pasta}):
+            self.assertEqual(ponte.ler_preferencias(), {})
+            modo = "n1toolbox:experiencia.modo"
+            self.assertEqual(ponte.salvar_preferencias({"prefs": {modo: '"avancado"'}})[0], 200)
+            self.assertEqual(ponte.ler_preferencias(), {modo: '"avancado"'})
+            self.assertEqual(ponte.salvar_preferencias({"prefs": {"n1toolbox:jira.token": "x"}})[0], 400)
+            self.assertEqual(ponte.salvar_preferencias({"prefs": {modo: "x" * 3000}})[0], 400)
+            self.assertEqual(ponte.salvar_preferencias({"prefs": {modo: 1}})[0], 400)
+            self.assertEqual(ponte.salvar_preferencias({"prefs": []})[0], 400)
+            self.assertEqual(ponte.salvar_preferencias({"prefs": {modo: None}})[0], 200)
+            self.assertEqual(ponte.ler_preferencias(), {})
+
+
 class TesteEmailsCasos(unittest.TestCase):
     def test_junta_lotes_e_limpa(self):
         import os

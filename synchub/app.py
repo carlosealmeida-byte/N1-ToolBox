@@ -60,17 +60,27 @@ def trazer_para_frente():
         pass
 
 
+def usar_certificados_do_windows():
+    """HTTPS do motor (GitHub, Plugg.to, Jira) passa a validar certificados como o Windows valida.
+
+    O Python empacotado lê só parte das raízes do Windows; sem isto, redes com proxy/antivírus que
+    inspecionam HTTPS (ou raízes que o Windows baixa sob demanda) davam "não foi possível consultar".
+    """
+    try:
+        import truststore
+        truststore.inject_into_ssl()
+    except Exception:
+        pass  # sem o pacote (rodando do código-fonte): segue com os certificados do Python
+
+
 def main():
     if ja_aberto():
         return
     import webview  # pywebview: só é necessário no aplicativo
 
-    try:
-        from . import atualizar_app
-        if atualizar_app.atualizar_se_houver():
-            return  # o instalador da nova versão assume daqui e reabre o app
-    except Exception:
-        pass  # sem internet ou GitHub bloqueado: segue com a versão atual
+    usar_certificados_do_windows()
+    # Versão nova não é mais instalada às escondidas antes da janela abrir: a tela pergunta ao abrir
+    # ("Versão X disponível, atualizar agora?") e o analista escolhe a hora.
 
     servidor = criar_servidor()
     threading.Thread(target=servidor.serve_forever, daemon=True).start()

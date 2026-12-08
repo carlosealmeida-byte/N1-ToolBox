@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { LuDownload, LuLoader, LuMenu, LuMoon, LuPanelLeftClose, LuPanelLeftOpen, LuPlus, LuSearch, LuSettings, LuSun } from "react-icons/lu";
 import { ALL_ROUTES, menuDoModo, type RouteId } from "./routes";
 import { conexoesDe, useSaude } from "../data/saude";
@@ -37,33 +37,78 @@ import { ouvirMotor } from "../data/extension";
 import { useTheme } from "../data/theme";
 
 /** O app só se atualiza ao abrir; quem deixa o app aberto o dia todo vê este aviso quando sai versão nova. */
+/** Versão nova: ao abrir o app, pergunta num diálogo se quer atualizar; "Depois" deixa só a faixa no topo. */
 function AvisoAtualizacao() {
   const [info, setInfo] = useState<Atualizacao | null>(null);
+  const [perguntar, setPerguntar] = useState(false);
   const [instalando, setInstalando] = useState(false);
   const [erro, setErro] = useState("");
+  const recusada = useRef("");
+  const botao = useRef<HTMLButtonElement | HTMLAnchorElement | null>(null);
   useEffect(() => {
-    const conferir = () => { void verificarAtualizacao().then(setInfo).catch(() => {}); };
-    const t0 = window.setTimeout(conferir, 8_000);
+    const conferir = () => {
+      void verificarAtualizacao().then((i) => {
+        setInfo(i);
+        if (i.haNova && i.instalada && recusada.current !== i.publicada) setPerguntar(true);
+      }).catch(() => {});
+    };
+    const t0 = window.setTimeout(conferir, 1_500);
     const t = window.setInterval(conferir, 30 * 60_000);
     return () => { window.clearTimeout(t0); window.clearInterval(t); };
   }, []);
+  useEffect(() => { if (perguntar) botao.current?.focus(); }, [perguntar]);
   if (!info?.haNova || !info.instalada) return null;
+  const depois = () => { recusada.current = info.publicada; setPerguntar(false); };
+  const instalar = () => {
+    setInstalando(true); setErro("");
+    instalarAtualizacao().catch((e) => { setErro((e as Error).message); setInstalando(false); });
+  };
+  const acao = (grande: boolean) => info.podeInstalar
+    ? <button ref={grande ? (b) => { botao.current = b; } : undefined} className={`btn ${grande ? "" : "sm"} primary`} disabled={instalando} onClick={instalar}>
+        {instalando ? <><LuLoader className="spin" /> Baixando… o app fecha e abre de novo</> : "Atualizar agora"}</button>
+    : <a ref={grande ? (b) => { botao.current = b; } : undefined} className={`btn ${grande ? "" : "sm"} primary`} href={info.pagina} target="_blank" rel="noreferrer">Baixar no GitHub</a>;
   return (
-    <div className="aviso-versao" role="status">
-      <LuDownload />
-      <span>Saiu a versão <strong>{info.publicada}</strong> (você está na {info.instalada}). As correções só valem depois de atualizar.</span>
-      {info.podeInstalar
-        ? <button className="btn sm primary" disabled={instalando} onClick={() => { setInstalando(true); setErro(""); instalarAtualizacao().catch((e) => { setErro((e as Error).message); setInstalando(false); }); }}>
-            {instalando ? <><LuLoader className="spin" /> Baixando… o app fecha e abre de novo</> : "Atualizar agora"}</button>
-        : <a className="btn sm" href={info.pagina} target="_blank" rel="noreferrer">Baixar no GitHub</a>}
-      {erro && <span className="small" style={{ color: "var(--danger)" }}>{erro}</span>}
-    </div>
+    <>
+      {perguntar && createPortal(
+        <div className="modal-back aviso-modal" role="dialog" aria-modal="true" aria-labelledby="av-tit" aria-describedby="av-txt"
+          onKeyDown={(e) => { if (e.key === "Escape" && !instalando) { e.stopPropagation(); depois(); } }}>
+          <div className="modal">
+            <span className="av-ic"><LuDownload /></span>
+            <h2 id="av-tit">Versão {info.publicada.replace(/^v/i, "")} disponível</h2>
+            <p id="av-txt" className="muted">Você está na {info.instalada}. Quer atualizar agora? O app baixa a nova versão, fecha e abre de novo sozinho; suas análises e configurações continuam.</p>
+            {!info.podeInstalar && <p className="small muted">Neste computador a instalação automática não está disponível: baixe o instalador no GitHub e execute.</p>}
+            {erro && <p className="small" role="alert" style={{ color: "var(--danger)" }}>{erro}</p>}
+            <div className="av-acoes">
+              <button className="btn" onClick={depois} disabled={instalando}>Depois</button>
+              {acao(true)}
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+      {!perguntar && (
+        <div className="aviso-versao" role="status">
+          <LuDownload />
+          <span>Saiu a versão <strong>{info.publicada}</strong> (você está na {info.instalada}). As correções só valem depois de atualizar.</span>
+          {acao(false)}
+          {erro && <span className="small" style={{ color: "var(--danger)" }}>{erro}</span>}
+        </div>
+      )}
+    </>
   );
 }
 
+const ULTIMA_ROTA = "n1toolbox:ultima.rota";
+
 function useHashRoute(): [RouteId, (r: RouteId) => void] {
   const get = () => {
-    const r = window.location.hash.replace(/^#\/?/, "") || "dashboard";
+    let ultima = "";
+    try { ultima = JSON.parse(window.localStorage.getItem(ULTIMA_ROTA) ?? '""'); } catch { /* sem armazenamento */ }
+    // Sem endereço (app recém-aberto): volta para a última tela usada.
+    const doEndereco = window.location.hash.replace(/^#\/?/, "");
+    const anterior = typeof ultima === "string" && ALL_ROUTES.some((m) => m.id === ultima) ? ultima : "";
+    if (!doEndereco && anterior) window.history.replaceState(null, "", `#/${anterior}`);
+    const r = doEndereco || anterior || "dashboard";
     // Investigações virou uma aba da Análise de Chamados: o endereço antigo abre a Análise nessa aba.
     if (r === "investigations") {
       try { window.sessionStorage.setItem(ABA_ANALISE, "investigacoes"); } catch { /* sem sessionStorage */ }
@@ -79,6 +124,10 @@ function useHashRoute(): [RouteId, (r: RouteId) => void] {
     return r as RouteId;
   };
   const [route, setRoute] = useState<RouteId>(get);
+  useEffect(() => {
+    if (!ALL_ROUTES.some((m) => m.id === route)) return;
+    try { window.localStorage.setItem(ULTIMA_ROTA, JSON.stringify(route)); } catch { /* vale só nesta janela */ }
+  }, [route]);
   useEffect(() => {
     const on = () => setRoute(get());
     window.addEventListener("hashchange", on);

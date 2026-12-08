@@ -60,7 +60,7 @@ Pontos que definem o projeto:
 - **Salesforce e Jira pela sessão do navegador.** Não há API oficial liberada: uma extensão Chrome/Edge lê o caso aberto quando o analista clica e faz as buscas no Jira com a sessão dele. O Jira também aceita um token pessoal guardado no motor.
 - **Fato separado de hipótese.** As telas mostram a origem de cada informação, marcam suposições como "a verificar" e dizem quais fontes não foram consultadas.
 - **Repositório público.** Documentação interna, senhas, tokens e dados de clientes nunca entram aqui: ficam só em `%LOCALAPPDATA%\N1Toolbox` de cada analista.
-- **Entrega contínua.** Cada merge no `main` gera um instalador novo no GitHub Releases, e o app se atualiza sozinho conferindo o SHA-256.
+- **Entrega contínua.** Cada merge no `main` gera um instalador novo no GitHub Releases, e o app avisa ao abrir ("Versão X disponível, atualizar agora?") e instala com um clique, conferindo o SHA-256.
 
 ---
 
@@ -86,14 +86,14 @@ Pontos que definem o projeto:
 ### Launcher
 Primeira tela ao abrir o app (uma vez por janela; dá para desligar em "Mostrar ao abrir"). Também abre pelo logo e pela Command Palette. Tem:
 - a escolha da experiência (Simplificado ou Avançado), com um esquema desenhado de cada uma;
-- um campo opcional de número do chamado: com número, "Analisar chamado" já abre a Análise; sem número, "Entrar" vai para o Início;
+- um campo opcional de número do chamado: com número, "Analisar chamado" já abre a Análise; sem número, "Entrar" volta para a última tela usada;
 - "Continuar #número" para a última análise não concluída e "Nova análise em branco";
 - no rodapé, o estado das conexões principais (motor, extensão, Salesforce, Jira e Status da Plugg.to).
 
 Teclado: `Enter` entra, `Esc` fecha, setas trocam o modo. Código: `n1toolbox/fonte/apps/web/src/components/Launcher.tsx`.
 
 ### Modos
-Definidos em `n1toolbox/fonte/packages/core/experiencia.ts` (padrão: Simplificado). O modo só muda navegação e organização; trocar não apaga dado nem configuração. Um teste (`telasSemAcesso`) garante que toda tela continua acessível nos dois modos.
+Definidos em `n1toolbox/fonte/packages/core/experiencia.ts` (padrão: Simplificado). O modo só muda navegação e organização; trocar não apaga dado nem configuração. O modo, os fixados, o tema e a última tela ficam também no motor (`preferencias.json` em `%LOCALAPPDATA%\N1Toolbox`), então o app reabre como foi deixado mesmo se a janela perder o armazenamento local. Um teste (`telasSemAcesso`) garante que toda tela continua acessível nos dois modos.
 
 | | Simplificado | Avançado |
 |---|---|---|
@@ -104,7 +104,7 @@ Definidos em `n1toolbox/fonte/packages/core/experiencia.ts` (padrão: Simplifica
 ### Navegação comum
 - **Command Palette (`Ctrl+K`)**: encontra casos (análises e investigações), artigos, telas e ferramentas, e reconhece o que foi colado (número de chamado, link do Jira ou do Salesforce, pedido, SKU). Prefixos: `#` casos, `>` ações, `?` artigos, `/` telas. Lógica em `packages/core/paleta.ts`.
 - **Barra de status** no rodapé: conexões, versão e modo atual.
-- **Aviso de versão nova**: com o app aberto, confere a cada 30 minutos e mostra "Atualizar agora".
+- **Aviso de versão nova**: ao abrir, um diálogo pergunta se quer atualizar agora ("Depois" deixa uma faixa no topo). Com o app aberto, confere de novo a cada 30 minutos.
 - **Temas**: escuro grafite (padrão) e claro, cor de destaque configurável. Marca em `components/Marca.tsx` e `assets/`.
 
 ---
@@ -172,7 +172,7 @@ Lista levantada dos botões e campos de cada tela no código (`n1toolbox/fonte/a
 - Campo **Buscar ou executar** / Command Palette (`Ctrl+K`): casos, investigações, artigos, telas, ferramentas e ações (nova investigação, ver investigações, verificar conexões agora, recolher ou expandir o menu, abrir o Launcher, abrir Ferramentas e módulos). Reconhece número de chamado, link do Jira ou do Salesforce, pedido e SKU colados.
 - Botão de tema claro/escuro no topo.
 - Barra de status: conexões, versões do app, do motor e da extensão, atalho `Ctrl+K` e troca rápida de modo.
-- Faixa de versão nova com **Atualizar agora** (conferida a cada 30 minutos).
+- Diálogo de versão nova ao abrir, com **Atualizar agora** ou **Depois** (e faixa no topo até atualizar; conferido a cada 30 minutos).
 - Avisos (toasts) ao copiar, salvar e concluir ações.
 
 ### Launcher
@@ -471,9 +471,11 @@ A versão segue `ANO.MÊS.NÚMERO_DO_BUILD` (ex.: `2026.12.74`), e a extensão s
 
 ## Instalação para a equipe e atualização
 
-Baixe o **`N1Toolbox-Setup.exe`** da [última Release](https://github.com/carlosealmeida-byte/N1-ToolBox/releases/latest) e dê dois cliques (não precisa de administrador). O app abre em janela própria, cria os atalhos e se atualiza sozinho. A extensão fica em `%LOCALAPPDATA%\Programs\N1 Toolbox\extensao` e é carregada em `chrome://extensions` ou `edge://extensions` com o Modo do desenvolvedor. Detalhes em **[LEIA-ME - Instalação.txt](LEIA-ME%20-%20Instalação.txt)** e **[extensao/README.md](extensao/README.md)**.
+Baixe o **`N1Toolbox-Setup.exe`** da [última Release](https://github.com/carlosealmeida-byte/N1-ToolBox/releases/latest) e dê dois cliques (não precisa de administrador). O app abre em janela própria, cria os atalhos e avisa quando sai versão nova. A extensão fica em `%LOCALAPPDATA%\Programs\N1 Toolbox\extensao` e é carregada em `chrome://extensions` ou `edge://extensions` com o Modo do desenvolvedor. Detalhes em **[LEIA-ME - Instalação.txt](LEIA-ME%20-%20Instalação.txt)** e **[extensao/README.md](extensao/README.md)**.
 
-**Atualização:** cada merge no `main` que toca motor, interface, extensão, config ou instalador gera uma Release nova. O app confere ao abrir e a cada 30 minutos; só instala se o SHA-256 do instalador bater com o publicado pelo GitHub. A extensão se recarrega sozinha quando a versão muda.
+**Atualização:** cada merge no `main` que toca motor, interface, extensão, config ou instalador gera uma Release nova, com o instalador e o arquivo `N1Toolbox-Setup.exe.sha256`. O app confere ao abrir e a cada 30 minutos e pergunta antes de instalar; só instala se o SHA-256 do instalador bater com o publicado. Se a API do GitHub limitar a consulta (60 por hora por IP, comum em rede de empresa), o app lê a Release pelo próprio github.com. O HTTPS usa os certificados do Windows (`truststore`), então proxy ou antivírus que inspecionam HTTPS não bloqueiam mais a consulta. Em Configurações, uma falha mostra o motivo (limite, certificado, tempo esgotado ou sem conexão).
+
+**Quem está numa versão até 2026.12.100** precisa baixar o instalador uma vez pelo link acima: essas versões consultam só a API do GitHub e podem não enxergar a versão nova. A extensão se recarrega sozinha quando a versão muda.
 
 **Este repositório é público.** Não coloque aqui documentação interna, senhas, tokens ou dados de clientes.
 

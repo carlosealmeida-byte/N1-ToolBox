@@ -68,5 +68,48 @@ class TestInstalador(unittest.TestCase):
             popen.assert_called_once()
 
 
+class TestPeloSite(unittest.TestCase):
+    """API do GitHub recusando (limite por IP): a Release é lida pelo github.com, com o hash do .sha256."""
+
+    def test_cai_para_o_site_quando_a_api_recusa(self):
+        from urllib.error import HTTPError
+        sha = "b" * 64
+        recusa = HTTPError("u", 403, "rate limit", {}, None)
+
+        def get(url, timeout=None):
+            if "api.github.com" in url:
+                raise recusa
+            self.assertTrue(url.endswith("/releases/download/v2026.12.101/N1Toolbox-Setup.exe.sha256"))
+            return f"{sha}  N1Toolbox-Setup.exe".encode()
+        with mock.patch.object(atualizar_app, "_get", side_effect=get), \
+             mock.patch.object(atualizar_app, "_url_final", return_value="https://github.com/o/r/releases/tag/v2026.12.101"):
+            tag, url, h = atualizar_app.ultima_release("o/r")
+        self.assertEqual(tag, "v2026.12.101")
+        self.assertEqual(url, "https://github.com/o/r/releases/download/v2026.12.101/N1Toolbox-Setup.exe")
+        self.assertEqual(h, sha)
+
+    def test_sem_hash_avisa_mas_nao_instala(self):
+        def get(url, timeout=None):
+            raise OSError("sem api")
+        with mock.patch.object(atualizar_app, "_get", side_effect=get), \
+             mock.patch.object(atualizar_app, "_url_final", return_value="https://github.com/o/r/releases/tag/v2026.12.101"):
+            self.assertEqual(atualizar_app.ultima_release("o/r"), ("v2026.12.101", "", ""))
+
+    def test_redirecionamento_estranho_mantem_o_erro_da_api(self):
+        from urllib.error import HTTPError
+        with mock.patch.object(atualizar_app, "_get", side_effect=HTTPError("u", 403, "x", {}, None)), \
+             mock.patch.object(atualizar_app, "_url_final", return_value="https://evil.example/releases/tag/v9"):
+            with self.assertRaises(HTTPError):
+                atualizar_app.ultima_release("o/r")
+
+    def test_motivo_legivel(self):
+        import ssl
+        from urllib.error import HTTPError, URLError
+        self.assertIn("limitou", atualizar_app.motivo(HTTPError("u", 403, "x", {}, None)))
+        self.assertIn("certificado", atualizar_app.motivo(URLError(ssl.SSLError("bad"))))
+        self.assertIn("demorou", atualizar_app.motivo(URLError(TimeoutError("timed out"))))
+        self.assertIn("sem conexão", atualizar_app.motivo(URLError("getaddrinfo failed")))
+
+
 if __name__ == "__main__":
     unittest.main()
