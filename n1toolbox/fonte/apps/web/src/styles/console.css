@@ -421,3 +421,16 @@ button.wr-bloco:hover small { color: var(--text-2); }
 .la-nota { margin: 0; font-size: var(--fs-aux); color: var(--muted); }
 .db-essenciais li.hub-item > button.fixar { width: 30px; padding: 0; margin-right: 6px; }
 .db-essenciais .fixar svg, .db-essenciais button.fixar:hover svg { margin: 0; color: inherit; }
+
+/* Indicadores da central (Início do Avançado): régua de números, cada um leva a uma ação -------------- */
+.db-ind { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; }
+.db-ind-item { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 14px 10px; border: 0; border-left: 1px solid var(--border-soft); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background var(--t-fast); min-width: 0; }
+.db-ind-item:first-child { border-left: 0; }
+.db-ind-item:hover { background: var(--surface-2); }
+.db-ind-item small { font-size: var(--fs-aux); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.db-ind-item b { font-size: 18px; font-weight: 500; letter-spacing: -0.01em; }
+.db-ind-item::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2px; border-radius: 2px; background: transparent; }
+.db-ind-item.green b { color: var(--success); }
+.db-ind-item.amber b { color: var(--warn); } .db-ind-item.amber::before { background: var(--warn); }
+.db-ind-item.red b { color: var(--danger); } .db-ind-item.red::before { background: var(--danger); }
+@media (max-width: 1100px) { .db-ind { grid-template-columns: repeat(3, minmax(0, 1fr)); } .db-ind-item:nth-child(4) { border-left: 0; } .db-ind-item:nth-child(n+4) { border-top: 1px solid var(--border-soft); } }

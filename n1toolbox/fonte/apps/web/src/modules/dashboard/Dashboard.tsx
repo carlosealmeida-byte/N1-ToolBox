@@ -160,6 +160,7 @@ export function Dashboard({ go, name, recent, modo }: { go: (r: RouteId) => void
             <LuSearch /><span>Buscar chamado, investigação, ferramenta ou ação</span><span className="cmd-kbd"><Kbd>Ctrl</Kbd><Kbd>K</Kbd></span>
           </button>}
           <Lancador go={go} conexoes={conexoes} />
+          {avancado && <Indicadores casos={casos} devolucoes={devolucoes} conexoes={conexoes} go={go} />}
         </section>
 
         <Casos casos={casos} inv={inv} go={go} recarregar={carregarInv} />
@@ -176,6 +177,40 @@ export function Dashboard({ go, name, recent, modo }: { go: (r: RouteId) => void
           <Conexoes conexoes={conexoes} carregando={saude.carregando} verificar={() => void saude.verificar(true)} go={go} />
         </aside>
       )}
+    </div>
+  );
+}
+
+/*
+ * Indicadores da central (Avançado): uma régua de números que levam a uma ação, nunca métricas de vitrine.
+ * Só dados reais deste computador; o que não pôde ser lido aparece como "—", não como zero.
+ */
+function Indicadores({ casos, devolucoes, conexoes, go }: { casos: Caso[]; devolucoes: Devolucao[]; conexoes: Conexao[]; go: (r: RouteId) => void }) {
+  const abertos = casos.filter((c) => !c.concluido);
+  const parados = abertos.filter((c) => Date.now() - new Date(c.quando).getTime() > 24 * 3600_000).length;
+  const hoje = diaLocal(new Date());
+  const concluidosHoje = casos.filter((c) => c.concluido && diaLocal(new Date(c.quando)) === hoje).length;
+  const verificando = conexoes.some((c) => c.estado === "verificando");
+  const ok = conexoes.filter((c) => c.estado === "ok").length;
+  const status = conexoes.find((c) => c.chave === "status");
+  const rolar = (id: string) => () => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const itens: { rotulo: string; valor: string; tom: string; dica: string; fazer: () => void }[] = [
+    { rotulo: "Casos abertos", valor: String(abertos.length), tom: "", dica: "Análises e investigações não concluídas", fazer: rolar("casos-tit") },
+    { rotulo: "Parados > 24 h", valor: String(parados), tom: parados ? "amber" : "", dica: "Casos sem movimento há mais de um dia", fazer: rolar("pend-tit") },
+    { rotulo: "Devolvidos N2", valor: String(devolucoes.length), tom: devolucoes.length ? "red" : "", dica: "Nos últimos 7 dias", fazer: () => go("n2") },
+    { rotulo: "Concluídos hoje", valor: String(concluidosHoje), tom: concluidosHoje ? "green" : "", dica: "Casos marcados como concluídos hoje", fazer: rolar("casos-tit") },
+    { rotulo: "Conexões", valor: verificando ? "—" : `${ok}/${conexoes.length}`, tom: verificando ? "" : ok === conexoes.length ? "green" : conexoes.some((c) => c.estado === "erro") ? "red" : "amber",
+      dica: conexoes.map((c) => `${c.nome}: ${ROTULO_ESTADO[c.estado]}`).join(" · "), fazer: () => go("connections") },
+    { rotulo: "Plugg.to", valor: !status || status.estado === "verificando" ? "—" : status.estado === "ok" ? "Operando" : status.estado === "inativo" ? "Sem dados" : "Atenção",
+      tom: status?.estado === "ok" ? "green" : status?.estado === "atencao" || status?.estado === "erro" ? "amber" : "", dica: status?.resumo ?? "", fazer: () => go("status") },
+  ];
+  return (
+    <div className="db-ind" role="list" aria-label="Indicadores">
+      {itens.map((x) => (
+        <button key={x.rotulo} role="listitem" className={`db-ind-item ${x.tom}`} onClick={x.fazer} title={x.dica}>
+          <small>{x.rotulo}</small><b className="mono">{x.valor}</b>
+        </button>
+      ))}
     </div>
   );
 }
