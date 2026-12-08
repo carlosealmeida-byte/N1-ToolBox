@@ -408,3 +408,5 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .els-mais[open] { display: flex; flex-direction: column; gap: 10px; }
 .els-mais p { margin: 4px 0 0; }
 .els-campo .seg button { white-space: nowrap; padding: 7px 12px; }
+.els-dupla { grid-column: span 2; }
+@media (max-width: 900px) { .els-dupla { grid-column: auto; } }

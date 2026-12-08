@@ -12,14 +12,14 @@ import {
   type AutenticacaoElastic, type ConfigElastic, type ModoElastic, type ResultadoElastic,
 } from "../../data/elastic";
 import {
-  CAMPOS_PADRAO, comoEvidencia, formatarDataHora, interpretacaoVazia, interpretar, montarConsulta, montarKql, resumoDocumento, urlDiscover,
+  CAMPOS_PADRAO, PRESET_PLUGG, comoEvidencia, formatarDataHora, interpretacaoVazia, interpretar, montarConsulta, montarKql, resumoDocumento, urlDiscover,
   type CamposElastic, type Documento, type Interpretacao,
 } from "../../../../../packages/core/elastic-busca";
 
 const EXEMPLOS = [
-  "pedido 2000012345678 com erro ontem",
-  "seller minhaloja timeout shopee nas últimas 2 horas",
-  "sku ABC-123 estoque hoje desde 14h",
+  "seller 9997 https://www.bling.com.br/Api/v3/produtos/4228 últimos 7 dias",
+  "seller 9997 PUT com erro hoje",
+  "pedido 2000012345678 ontem à tarde",
   "\"Item not found\" mercado livre esta semana",
 ];
 
@@ -34,6 +34,8 @@ function dataHora(iso: string): string {
 function Entendi({ i }: { i: Interpretacao }) {
   const linhas: [string, ReactNode][] = [];
   linhas.push(["Período", <><code>{i.periodo.rotulo}</code><span className="muted small els-de-ate">{formatarDataHora(i.periodo.de)} a {formatarDataHora(i.periodo.ate)}</span></>]);
+  if (i.urls.length) linhas.push(["URL", i.urls.map((v) => <code key={v}>{v}</code>)]);
+  if (i.metodos.length) linhas.push(["Método", i.metodos.map((v) => <code key={v}>{v}</code>)]);
   if (i.pedidos.length) linhas.push(["Pedido", i.pedidos.map((v) => <code key={v}>{v}</code>)]);
   if (i.sellers.length) linhas.push(["Seller", i.sellers.map((v) => <code key={v}>{v}</code>)]);
   if (i.skus.length) linhas.push(["SKU", i.skus.map((v) => <code key={v}>{v}</code>)]);
@@ -80,15 +82,17 @@ function LinhaDoc({ doc, campos, kql, i }: { doc: Documento; campos: CamposElast
 }
 
 function Conexao({ cfg, kibana, setKibana, onSalvo }: { cfg: ConfigElastic; kibana: string; setKibana: (v: string) => void; onSalvo: (c: ConfigElastic) => void }) {
-  const [url, setUrl] = useState(cfg.url ?? kibana);
+  // Sem conexão salva, o formulário já vem com o Kibana da Plugg.to (login por usuário e senha, na VPN).
+  const [url, setUrl] = useState(cfg.url ?? (kibana || PRESET_PLUGG.url));
   const [modo, setModo] = useState<ModoElastic>(cfg.modo ?? "kibana");
-  const [indices, setIndices] = useState(cfg.indices ?? "");
-  const [dataView, setDataView] = useState(cfg.dataView ?? "");
-  const [aut, setAut] = useState<AutenticacaoElastic>(cfg.autenticacao ?? "apikey");
+  const [indices, setIndices] = useState(cfg.indices ?? "logs-*");
+  const [dataView, setDataView] = useState(cfg.dataView ?? (cfg.configurado ? "" : PRESET_PLUGG.dataView));
+  const [aut, setAut] = useState<AutenticacaoElastic>(cfg.autenticacao ?? "basico");
   const [usuario, setUsuario] = useState(cfg.usuario ?? "");
   const [segredo, setSegredo] = useState("");
-  const c0 = cfg.campos ?? CAMPOS_PADRAO;
-  const [campos, setCampos] = useState({ tempo: c0.tempo, mensagem: c0.mensagem, pedido: c0.pedido.join(", "), seller: c0.seller.join(", "), sku: c0.sku.join(", "), nivel: c0.nivel });
+  const c0 = cfg.configurado ? { ...CAMPOS_PADRAO, ...cfg.campos } : PRESET_PLUGG.campos;
+  const [campos, setCampos] = useState({ tempo: c0.tempo, mensagem: c0.mensagem, pedido: c0.pedido.join(", "), seller: c0.seller.join(", "), sku: c0.sku.join(", "),
+    nivel: c0.nivel, url: c0.url, metodo: c0.metodo, sucesso: c0.sucesso });
   const [msg, setMsg] = useState<{ tom: "ok" | "erro"; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [sugestoes, setSugestoes] = useState<{ nome: string; tipo: string }[]>(cfg.teste?.campos ?? []);
@@ -142,7 +146,7 @@ function Conexao({ cfg, kibana, setKibana, onSalvo }: { cfg: ConfigElastic; kiba
           <span className="label">Índices</span>
           <input className="input mono" value={indices} onChange={(e) => setIndices(e.target.value)} placeholder="logs-pedidos-*, logs-integracao-*" />
         </label>
-        <div className="els-campo">
+        <div className="els-campo els-dupla">
           <span className="label">Login</span>
           <div className="seg" style={{ marginLeft: 0 }}>
             <button className={aut === "apikey" ? "on" : ""} onClick={() => setAut("apikey")}>API key</button>
@@ -174,6 +178,9 @@ function Conexao({ cfg, kibana, setKibana, onSalvo }: { cfg: ConfigElastic; kiba
           {campo("pedido", "Pedido", "ex.: order_id, pedido")}
           {campo("seller", "Seller", "ex.: seller_id, user_id")}
           {campo("sku", "SKU", "ex.: sku")}
+          {campo("url", "URL chamada", "ex.: url")}
+          {campo("metodo", "Método HTTP", "ex.: method")}
+          {campo("sucesso", "Deu certo?", "ex.: success")}
           {campo("nivel", "Nível do log", "ex.: log.level")}
           {modo === "kibana" && (
             <label className="els-campo">
@@ -200,6 +207,7 @@ function Conexao({ cfg, kibana, setKibana, onSalvo }: { cfg: ConfigElastic; kiba
         {cfg.configurado && <button className="btn ghost sm" disabled={ocupado} onClick={() => void rodar(apagarConfigElastic, () => "Conexão e credencial apagadas deste computador.")}>Apagar conexão</button>}
       </div>
       <p className="muted small" style={{ margin: 0 }}>
+        Para o Kibana da Plugg.to (logs.internal.plugg.to): conecte a OpenVPN antes, escolha <strong>Usuário e senha</strong> e use o mesmo login do navegador.
         A busca é só de leitura: no máximo 31 dias e 200 resultados por vez, só nos índices desta lista. A API key ou a senha ficam só neste computador,
         protegidas pelo Windows, e nunca voltam para a tela. Se o Kibana abre com o login da empresa (SSO), use <strong>Guardar só o endereço</strong>:
         o app monta a busca e abre o Discover com ela pronta.
@@ -230,14 +238,15 @@ export function ElasticSearch({ onBack }: { onBack?: () => void }) {
       .catch(() => { setMotorOk(false); setCfg({ configurado: false, campos: CAMPOS_PADRAO }); });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const campos = cfg?.campos ?? CAMPOS_PADRAO;
+  const campos: CamposElastic = cfg?.configurado ? { ...CAMPOS_PADRAO, ...cfg.campos } : PRESET_PLUGG.campos;
   // O texto é interpretado enquanto o analista escreve; a busca usa o texto e o horário do clique.
   const previa = useMemo(() => (texto.trim() ? interpretar(texto) : null), [texto]);
   const atual = useMemo(() => (buscado ? interpretar(buscado.texto, buscado.quando) : null), [buscado]);
   const mostrada = previa ?? atual;
   const kql = mostrada ? montarKql(mostrada, campos) : "";
   const kqlBuscado = atual ? montarKql(atual, campos) : "";
-  const enderecoKibana = kibana || (cfg?.modo === "kibana" ? cfg.url ?? "" : "");
+  const enderecoKibana = kibana || (cfg?.modo === "kibana" ? cfg.url ?? "" : cfg?.configurado ? "" : PRESET_PLUGG.url);
+  const dataView = cfg?.configurado ? cfg.dataView ?? "" : PRESET_PLUGG.dataView;
   const indices = (cfg?.indices ?? "").split(",").filter(Boolean);
   const mudou = !!buscado && texto.trim() !== "" && texto.trim() !== buscado.texto;
 
@@ -274,7 +283,7 @@ export function ElasticSearch({ onBack }: { onBack?: () => void }) {
           <textarea ref={entrada} className="textarea els-entrada" rows={2} autoFocus spellCheck={false} value={texto}
             onChange={(e) => setTexto(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void buscar(); } }}
-            placeholder="Ex.: pedido 2000012345678 do seller minhaloja com erro de estoque ontem à tarde" aria-label="O que você procura" />
+            placeholder="Ex.: seller 9997 PUT com erro na https://www.bling.com.br/Api/v3/produtos/4228 nos últimos 7 dias" aria-label="O que você procura" />
           {texto && <button className="icon-btn els-limpar" title="Limpar" aria-label="Limpar" onClick={() => { setTexto(""); entrada.current?.focus(); }}><LuX /></button>}
         </div>
         <button className="btn primary" disabled={!texto.trim() || buscando} onClick={() => void buscar()}>
@@ -300,7 +309,7 @@ export function ElasticSearch({ onBack }: { onBack?: () => void }) {
           <section className="db-sec">
             <header className="db-sec-head"><h2>Consulta (KQL)</h2><div className="spacer" />
               {kql && <BotaoCopiar texto={kql} aviso="Consulta copiada. Cole na barra de busca do Discover." />}
-              {enderecoKibana && <a className="btn sm" href={urlDiscover(enderecoKibana, kql, mostrada.periodo, cfg?.dataView ?? "")} target="_blank" rel="noopener noreferrer"><LuExternalLink /> Abrir no Kibana</a>}
+              {enderecoKibana && <a className="btn sm" href={urlDiscover(enderecoKibana, kql, mostrada.periodo, dataView)} target="_blank" rel="noopener noreferrer"><LuExternalLink /> Abrir no Kibana</a>}
             </header>
             <pre className="els-kql">{kql || <span className="muted">(sem filtro de texto: tudo no período)</span>}</pre>
             {!enderecoKibana && <p className="muted small" style={{ margin: 0 }}>Guarde o endereço do Kibana em <button className="link-btn" onClick={() => setVerConexao(true)}>Conexão</button> para abrir a busca pronta no Discover.</p>}

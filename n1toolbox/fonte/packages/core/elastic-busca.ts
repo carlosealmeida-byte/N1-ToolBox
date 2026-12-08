@@ -19,9 +19,22 @@ export interface CamposElastic {
   sku: string[];
   /** campo do nível do log (ex.: log.level); vazio = procura as palavras de erro no texto */
   nivel: string;
+  /** campo com a URL chamada (ex.: url); vazio = procura a URL em todos os campos */
+  url: string;
+  /** campo do método HTTP (ex.: method) */
+  metodo: string;
+  /** campo que diz se a chamada deu certo (ex.: success): "com erro" vira success:false */
+  sucesso: string;
 }
 
-export const CAMPOS_PADRAO: CamposElastic = { tempo: "@timestamp", mensagem: "message", pedido: [], seller: [], sku: [], nivel: "" };
+export const CAMPOS_PADRAO: CamposElastic = { tempo: "@timestamp", mensagem: "message", pedido: [], seller: [], sku: [], nivel: "", url: "", metodo: "", sucesso: "" };
+
+/** Kibana da Plugg.to (logs.internal.plugg.to, data view "All logs"): o seller é o user_id e cada log é uma chamada de API. */
+export const PRESET_PLUGG = {
+  url: "https://logs.internal.plugg.to",
+  dataView: "discover-observability-solution-all-logs",
+  campos: { ...CAMPOS_PADRAO, mensagem: "returned", seller: ["user_id"], url: "url", metodo: "method", sucesso: "success" } as CamposElastic,
+};
 
 export type Nivel = "erro" | "aviso";
 
@@ -35,6 +48,10 @@ export interface Interpretacao {
   pedidos: string[];
   sellers: string[];
   skus: string[];
+  /** URLs coladas no texto (procuradas exatamente) */
+  urls: string[];
+  /** métodos HTTP escritos em maiúsculas (GET, POST, PUT...) */
+  metodos: string[];
   /** números soltos (6+ dígitos) que não vieram depois de "pedido", "seller" ou "sku" */
   ids: string[];
   /** palavras soltas, cada uma com os sinônimos procurados junto (ex.: estoque → stock) */
@@ -60,7 +77,7 @@ const VAZIAS = new Set(
     "encontre encontrar mostra mostrar mostre traga trazer ver veja log logs registro registros evento eventos tudo todos todas " +
     "sobre referente relacionado relacionados aconteceu deu teve houve foi ha tem algum alguma alguns algumas qual quais onde quando " +
     "esse essa este esta isso aquele aquela ai la aqui entre ate desde depois antes hoje ontem anteontem agora manha tarde noite madrugada " +
-    "ultima ultimo ultimas ultimos semana mes dia dias hora horas minuto minutos min h hs as mais menos elastic kibana").split(" "),
+    "ultima ultimo ultimas ultimos semana mes dia dias hora horas minuto minutos min h hs as mais menos elastic kibana and or not").split(" "),
 );
 
 /** Palavras que vêm depois de "seller"/"loja" e não são o nome dele. */
@@ -245,10 +262,25 @@ export function interpretar(texto: string, agora: Date = new Date()): Interpreta
   const skus: string[] = [];
   const excluir: string[] = [];
 
+  // Consulta colada do Kibana: campo : "valor" vira "campo valor" (as aspas não podem virar texto exato).
+  texto = texto.replace(/\b(user_id|user|seller|seller_id|pedido|order_id|order|sku|url)\s*:\s*"([^"]*)"/gi, (_, c: string, v: string) => ` ${c} ${v} `);
+
   // Trechos entre aspas são procurados exatamente como estão (antes de tudo, para manter maiúsculas).
   let t = tirar(texto, /"([^"]+)"|“([^”]+)”/g, (g) => {
     const f = (g[1] || g[2]).trim();
     if (f) frases.push(f);
+  });
+
+  // URLs coladas: procuradas exatamente, sem virar palavras soltas.
+  const urls: string[] = [];
+  t = tirar(t, /https?:\/\/[^\s"'<>]+/g, (g) => {
+    urls.push(g[0].replace(/[.,;:)\]]+$/, ""));
+  });
+  // "url : X" do Kibana: o rótulo some junto.
+  t = t.replace(/(?<![\p{L}\d])url\s*:?\s*(?=\s|$)/giu, " ");
+  const metodos: string[] = [];
+  t = tirar(t, /\b(GET|POST|PUT|PATCH|DELETE)\b/g, (g) => {
+    metodos.push(g[1]);
   });
 
   // "exceto X" / "tirando X": fora do resultado. ("sem" não entra: "sem estoque" é o assunto, não uma exclusão.)
@@ -308,11 +340,11 @@ export function interpretar(texto: string, agora: Date = new Date()): Interpreta
   }
 
   const unico = (l: string[]) => [...new Set(l)];
-  return { pedidos: unico(pedidos), sellers: unico(sellers), skus: unico(skus), ids: unico(ids), termos, frases: unico(frases), excluir: unico(excluir), nivel, periodo, avisos };
+  return { urls: unico(urls), metodos: unico(metodos), pedidos: unico(pedidos), sellers: unico(sellers), skus: unico(skus), ids: unico(ids), termos, frases: unico(frases), excluir: unico(excluir), nivel, periodo, avisos };
 }
 
 export const interpretacaoVazia = (i: Interpretacao) =>
-  !i.pedidos.length && !i.sellers.length && !i.skus.length && !i.ids.length && !i.termos.length && !i.frases.length && !i.nivel;
+  !i.urls.length && !i.metodos.length && !i.pedidos.length && !i.sellers.length && !i.skus.length && !i.ids.length && !i.termos.length && !i.frases.length && !i.nivel;
 
 /* ---------------- KQL (Kibana) ---------------- */
 
@@ -329,15 +361,23 @@ function kqlEm(campos: string[], valores: string[]): string {
   return porCampo.length === 1 ? porCampo[0] : `(${porCampo.join(" or ")})`;
 }
 
+function kqlNivel(nivel: Nivel, campos: CamposElastic): string {
+  if (campos.nivel) return kqlEm([campos.nivel], NIVEIS_ELASTIC[nivel]);
+  if (campos.sucesso && nivel === "erro") return `${campoSeguro(campos.sucesso)}:false`;
+  return kqlEm([], TEXTO_NIVEL[nivel]);
+}
+
 export function montarKql(i: Interpretacao, campos: CamposElastic = CAMPOS_PADRAO): string {
   const partes: string[] = [];
   if (i.pedidos.length) partes.push(kqlEm(campos.pedido, i.pedidos));
   if (i.sellers.length) partes.push(kqlEm(campos.seller, i.sellers));
   if (i.skus.length) partes.push(kqlEm(campos.sku, i.skus));
+  if (i.urls.length) partes.push(kqlEm(campos.url ? [campos.url] : [], i.urls));
+  if (i.metodos.length) partes.push(kqlEm(campos.metodo ? [campos.metodo] : [], i.metodos));
   for (const id of i.ids) partes.push(kqlValor(id));
   for (const f of i.frases) partes.push(kqlValor(f));
   for (const t of i.termos) partes.push(t.variantes.length ? `(${[t.palavra, ...t.variantes].map(kqlValor).join(" or ")})` : kqlValor(t.palavra));
-  if (i.nivel) partes.push(campos.nivel ? kqlEm([campos.nivel], NIVEIS_ELASTIC[i.nivel]) : kqlEm([], TEXTO_NIVEL[i.nivel]));
+  if (i.nivel) partes.push(kqlNivel(i.nivel, campos));
   for (const e of i.excluir) partes.push(`not ${kqlValor(e)}`);
   return partes.join(" and ");
 }
@@ -349,7 +389,7 @@ type Q = Record<string, unknown>;
 /** Procura o valor exato (como frase) nos campos dados, ou em todos os campos se nenhum foi configurado. */
 function frase(valor: string, campos: string[]): Q {
   const cs = campos.map(campoSeguro).filter(Boolean);
-  if (cs.length === 1) return { match_phrase: { [cs[0]]: valor } };
+  // multi_match com lenient: um texto procurado num campo numérico (ex.: user_id) não derruba a busca.
   return { multi_match: { query: valor, type: "phrase", fields: cs.length ? cs : ["*"], lenient: true } };
 }
 const algum = (qs: Q[]): Q => (qs.length === 1 ? qs[0] : { bool: { should: qs, minimum_should_match: 1 } });
@@ -363,11 +403,15 @@ export function montarConsulta(i: Interpretacao, campos: CamposElastic = CAMPOS_
   if (i.pedidos.length) must.push(algum(i.pedidos.map((v) => frase(v, campos.pedido))));
   if (i.sellers.length) must.push(algum(i.sellers.map((v) => frase(v, campos.seller))));
   if (i.skus.length) must.push(algum(i.skus.map((v) => frase(v, campos.sku))));
+  if (i.urls.length) must.push(algum(i.urls.map((v) => frase(v, campos.url ? [campos.url] : []))));
+  if (i.metodos.length) must.push(algum(i.metodos.map((v) => frase(v, campos.metodo ? [campos.metodo] : []))));
   for (const id of i.ids) must.push(frase(id, []));
   for (const f of i.frases) must.push(frase(f, []));
   for (const t of i.termos) must.push(algum([t.palavra, ...t.variantes].map((v) => frase(v, []))));
   if (i.nivel) {
-    must.push(campos.nivel ? { terms: { [campoSeguro(campos.nivel)]: NIVEIS_ELASTIC[i.nivel] } } : algum(TEXTO_NIVEL[i.nivel].map((v) => frase(v, []))));
+    must.push(campos.nivel ? { terms: { [campoSeguro(campos.nivel)]: NIVEIS_ELASTIC[i.nivel] } }
+      : campos.sucesso && i.nivel === "erro" ? { terms: { [campoSeguro(campos.sucesso)]: ["false", "False"] } }
+      : algum(TEXTO_NIVEL[i.nivel].map((v) => frase(v, []))));
   }
   const filter: Q[] = [{ range: { [tempo]: { gte: i.periodo.de.toISOString(), lte: i.periodo.ate.toISOString(), format: "strict_date_optional_time" } } }];
   const must_not: Q[] = i.excluir.map((e) => frase(e, []));
@@ -413,7 +457,7 @@ export function lerCampo(doc: Record<string, unknown>, caminho: string): unknown
   return atual;
 }
 
-const CAMPOS_TEXTO = ["message", "msg", "log.message", "error.message", "mensagem", "descricao", "description", "event.original"];
+const CAMPOS_TEXTO = ["returned", "context.error", "message", "msg", "log.message", "error.message", "mensagem", "descricao", "description", "event.original"];
 const CAMPOS_NIVEL = ["log.level", "level", "severity", "nivel", "loglevel"];
 
 /** Linha da lista: horário, nível e o texto principal do documento. */
@@ -422,7 +466,13 @@ export function resumoDocumento(doc: Documento, campos: CamposElastic = CAMPOS_P
   const tempo = String(lerCampo(f, campos.tempo) ?? lerCampo(f, "@timestamp") ?? "");
   const nivel = String([campos.nivel, ...CAMPOS_NIVEL].map((c) => lerCampo(f, c)).find((v) => typeof v === "string" && v) ?? "");
   const texto = ([campos.mensagem, ...CAMPOS_TEXTO].map((c) => lerCampo(f, c)).find((v) => typeof v === "string" && v) as string | undefined) ?? JSON.stringify(f);
-  return { tempo, nivel, texto: texto.replace(/\s+/g, " ").slice(0, 400) };
+  // Log de chamada de API: "GET https://... · resposta"
+  const metodo = lerCampo(f, campos.metodo || "method");
+  const url = lerCampo(f, campos.url || "url");
+  const prefixo = typeof url === "string" && url && !texto.startsWith(url) ? `${typeof metodo === "string" && metodo ? `${metodo} ` : ""}${url} · ` : "";
+  const ok = campos.sucesso ? lerCampo(f, campos.sucesso) : undefined;
+  const nivelFinal = nivel || (ok === false || ok === "false" ? "falhou" : ok === true || ok === "true" ? "ok" : "");
+  return { tempo, nivel: nivelFinal, texto: (prefixo + texto).replace(/\s+/g, " ").slice(0, 400) };
 }
 
 /** Texto para colar numa investigação: diz de onde veio (índice, consulta e horário da busca). */

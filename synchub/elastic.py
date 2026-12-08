@@ -32,7 +32,8 @@ MODOS = ("elasticsearch", "kibana")
 AUTENTICACOES = ("apikey", "basico", "nenhuma")
 RE_INDICE = re.compile(r"^[a-z0-9][a-z0-9._*\-]*(:[a-z0-9][a-z0-9._*\-]*)?$")
 RE_CAMPO = re.compile(r"^[A-Za-z0-9_.@\-]{1,120}$")
-CAMPOS_PADRAO = {"tempo": "@timestamp", "mensagem": "message", "pedido": [], "seller": [], "sku": [], "nivel": ""}
+CAMPOS_PADRAO = {"tempo": "@timestamp", "mensagem": "message", "pedido": [], "seller": [], "sku": [], "nivel": "",
+                 "url": "", "metodo": "", "sucesso": ""}
 MAX_TEXTO = 20_000  # cada texto de um documento, para a janela não travar com payload gigante
 
 _estado = {"sucessoEm": 0.0, "erroEm": 0.0, "erro": ""}
@@ -206,6 +207,12 @@ def _cabecalhos(config, cred):
     return h
 
 
+class ErroElastic(RuntimeError):
+    def __init__(self, mensagem, codigo=None):
+        super().__init__(mensagem)
+        self.codigo = codigo
+
+
 def _endereco(config, caminho, metodo):
     """Caminho do Elasticsearch (ex.: /logs-*/_search). No Kibana, vai pelo console proxy com o mesmo caminho."""
     if config["modo"] == "kibana":
@@ -230,11 +237,12 @@ def _motivo(e):
     return re.sub(r"\s+", " ", str(motivo))[:240]
 
 
-def _chamar(config, cred, caminho, metodo="POST", corpo=None):
+def _chamar(config, cred, caminho, metodo="POST", corpo=None, endereco=None, extras=None):
     # O console proxy do Kibana sempre recebe POST; o método real vai no parâmetro.
     metodo_http = "POST" if config["modo"] == "kibana" else metodo
     dados = json.dumps(corpo).encode("utf-8") if corpo is not None else (b"" if metodo_http == "POST" else None)
-    req = Request(_endereco(config, caminho, metodo), data=dados, headers=_cabecalhos(config, cred), method=metodo_http)
+    req = Request(endereco or _endereco(config, caminho, metodo), data=dados,
+                  headers={**_cabecalhos(config, cred), **(extras or {})}, method=metodo_http)
     nome = "Kibana" if config["modo"] == "kibana" else "Elastic"
     try:
         with urlopen(req, timeout=TIMEOUT) as r:
@@ -244,21 +252,21 @@ def _chamar(config, cred, caminho, metodo="POST", corpo=None):
         motivo = _motivo(e)
         detalhe = f" Detalhe: {motivo}" if motivo else ""
         if e.code == 401:
-            raise RuntimeError(f"O {nome} recusou o login (usuário e senha ou API key). Confira a Conexão.") from None
+            raise ErroElastic(f"O {nome} recusou o login (usuário e senha ou API key). Confira a Conexão.", 401) from None
         if e.code == 403:
-            raise RuntimeError(f"O {nome} aceitou o login, mas o usuário não tem permissão de leitura nesse índice.{detalhe}") from None
+            raise ErroElastic(f"O {nome} aceitou o login, mas o usuário não tem permissão de leitura nesse índice.{detalhe}", 403) from None
         if e.code == 404:
-            raise RuntimeError(f"Índice não encontrado. Confira o nome ou o padrão na Conexão.{detalhe}") from None
+            raise ErroElastic(f"Índice não encontrado. Confira o nome ou o padrão na Conexão.{detalhe}", 404) from None
         if e.code == 400:
-            raise RuntimeError(f"O {nome} não aceitou a consulta.{detalhe}") from None
+            raise ErroElastic(f"O {nome} não aceitou a consulta.{detalhe}", 400) from None
         if e.code == 429:
             raise RuntimeError(f"O {nome} pediu para esperar (muitas buscas seguidas). Tente de novo em instantes.") from None
-        raise RuntimeError(f"O {nome} respondeu {e.code}.{detalhe}") from None
+        raise ErroElastic(f"O {nome} respondeu {e.code}.{detalhe}", e.code) from None
     except URLError as e:
         if isinstance(e.reason, ssl.SSLError):
             raise RuntimeError(f"O certificado do {nome} não foi aceito por este computador ({e.reason}). "
                                "Fale com quem cuida do Elastic: o app não desliga a verificação de segurança.") from None
-        raise RuntimeError(f"Sem conexão com o {nome} ({e.reason}). Confira o endereço e se está na VPN da empresa.") from None
+        raise RuntimeError(f"Sem conexão com o {nome} ({e.reason}). Confira o endereço e se a OpenVPN da empresa está conectada.") from None
     except TimeoutError:
         raise RuntimeError(f"O {nome} não respondeu em {TIMEOUT} s. Diminua o período ou deixe a busca mais específica.") from None
     if "json" not in tipo:
@@ -311,6 +319,20 @@ def _total(hits):
     return t, False
 
 
+def _pesquisar(config, cred, indice, corpo):
+    """_search no índice. No Kibana, tenta o console proxy (Dev Tools); se o usuário não tiver acesso a ele
+    (403/404), usa a mesma busca interna que o Discover usa, com as permissões de leitura do usuário."""
+    try:
+        return _chamar(config, cred, f"/{indice}/_search", "POST", corpo)
+    except ErroElastic as erro:
+        if config["modo"] != "kibana" or erro.codigo not in (403, 404):
+            raise
+    r = _chamar(config, cred, "", "POST", {"params": {"index": indice, "body": corpo}},
+                endereco=f"{config['url']}/internal/search/es",
+                extras={"x-elastic-internal-origin": "Kibana", "elastic-api-version": "1"})
+    return (r.get("rawResponse") or {}) if isinstance(r, dict) else {}
+
+
 def buscar(dados, config=None, cred=None):
     config = config or ler_config()
     if not config:
@@ -319,7 +341,7 @@ def buscar(dados, config=None, cred=None):
     indice = _escolher_indice(config, dados.get("indice"))
     consulta = validar_consulta(dados.get("consulta"))
     try:
-        r = _chamar(config, cred, f"/{indice}/_search", "POST", {**consulta, "timeout": "20s"})
+        r = _pesquisar(config, cred, indice, {**consulta, "timeout": "20s"})
     except RuntimeError as erro:
         _registrar(str(erro))
         raise
@@ -334,7 +356,7 @@ def buscar(dados, config=None, cred=None):
 
 def testar(config, cred):
     """Confere login e leitura no índice e traz os nomes dos campos, para ajudar a preencher a Conexão."""
-    r = _chamar(config, cred, f"/{config['indices']}/_search", "POST", {"size": 0, "track_total_hits": True, "query": {"match_all": {}}})
+    r = _pesquisar(config, cred, config["indices"], {"size": 0, "track_total_hits": True, "query": {"match_all": {}}})
     total, _ = _total((r.get("hits") or {}) if isinstance(r, dict) else {})
     campos = []
     try:

@@ -37,6 +37,15 @@ class FalsoElastic(BaseHTTPRequestHandler):
         corpo = json.loads(self.rfile.read(tamanho) or b"null") if tamanho else None
         u = urlparse(self.path)
         caminho = u.path
+        if caminho == "/semconsole/api/console/proxy":
+            return self._responder(403, {"message": "sem acesso ao Console"})
+        if caminho == "/semconsole/internal/search/es":
+            if self.headers.get("x-elastic-internal-origin") != "Kibana":
+                return self._responder(400, {"message": "origem"})
+            FalsoElastic.pedidos.append({"metodo": "POST", "caminho": "interna:" + corpo["params"]["index"], "corpo": corpo["params"]["body"], "auth": self.headers.get("Authorization")})
+            tam = corpo["params"]["body"].get("size")
+            hits = {"total": {"value": 5, "relation": "eq"}, "hits": [] if tam == 0 else [{"_id": "b1", "_index": "logs-x", "_source": {"url": "https://x"}}]}
+            return self._responder(200, {"rawResponse": {"took": 3, "hits": hits}})
         if caminho == "/sso/api/console/proxy":
             return self._responder(200, b"<html>login</html>", "text/html")
         if caminho == "/kbn/api/console/proxy":
@@ -125,6 +134,13 @@ class TestElastic(unittest.TestCase):
         self.assertEqual(elastic.config_publica()["url"], self.url + "/kbn")
         elastic.buscar({"consulta": consulta()})
         self.assertEqual(FalsoElastic.pedidos[-1]["caminho"], "/logs-*/_search")
+
+    def test_kibana_sem_console_usa_busca_interna(self):
+        self.salvar(url=self.url + "/semconsole", modo="kibana", campos={"seller": "user_id", "url": "url", "metodo": "method", "sucesso": "success"})
+        self.assertEqual(elastic.config_publica()["campos"]["sucesso"], "success")
+        r = elastic.buscar({"consulta": consulta()})
+        self.assertEqual(r["documentos"][0]["id"], "b1")
+        self.assertEqual(FalsoElastic.pedidos[-1]["caminho"], "interna:logs-*")
 
     def test_kibana_com_sso_explica(self):
         with self.assertRaisesRegex(RuntimeError, "SSO"):

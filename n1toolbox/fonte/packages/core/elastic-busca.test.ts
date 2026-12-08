@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CAMPOS_PADRAO, comoEvidencia, interpretar, interpretacaoVazia, montarConsulta, montarKql, resumoDocumento, urlDiscover } from "./elastic-busca";
+import { CAMPOS_PADRAO, PRESET_PLUGG, comoEvidencia, interpretar, interpretacaoVazia, montarConsulta, montarKql, resumoDocumento, urlDiscover } from "./elastic-busca";
 
 // Segunda-feira, 07/12/2026 às 15h30 (hora local). Dados FICTÍCIOS.
 const AGORA = new Date(2026, 11, 7, 15, 30);
@@ -92,7 +92,7 @@ describe("consultas montadas", () => {
     expect(q.sort).toEqual([{ "@timestamp": { order: "desc", unmapped_type: "date" } }]);
     expect(q.query.bool.filter[0].range["@timestamp"].gte).toBe(i.periodo.de.toISOString());
     expect(q.query.bool.must[0]).toEqual({ multi_match: { query: "123456", type: "phrase", fields: ["*"], lenient: true } });
-    expect(q.query.bool.must[1]).toEqual({ match_phrase: { seller: "loja-x" } });
+    expect(q.query.bool.must[1]).toEqual({ multi_match: { query: "loja-x", type: "phrase", fields: ["seller"], lenient: true } });
     expect(q.query.bool.must_not).toEqual([{ multi_match: { query: "webhook", type: "phrase", fields: ["*"], lenient: true } }]);
     expect(JSON.stringify(q)).not.toContain("script");
   });
@@ -123,5 +123,35 @@ describe("Kibana e resultado", () => {
     expect(t).toContain("Origem: Elastic, índice logs-1, documento abc");
     expect(t).toContain('Consulta (KQL): x:"1"');
     expect(t).toContain("buscado em 07/12 15:30");
+  });
+});
+
+describe("Kibana da Plugg.to", () => {
+  const c = PRESET_PLUGG.campos;
+
+  test("consulta colada do Kibana vira user_id e url", () => {
+    const i = interpretar('user_id : "9997" and url : "https://www.bling.com.br/Api/v3/produtos/4228"', AGORA);
+    expect(i.sellers).toEqual(["9997"]);
+    expect(i.urls).toEqual(["https://www.bling.com.br/Api/v3/produtos/4228"]);
+    expect(i.termos).toEqual([]);
+    expect(i.frases).toEqual([]);
+    expect(montarKql(i, c)).toBe('user_id:"9997" and url:"https://www.bling.com.br/Api/v3/produtos/4228"');
+  });
+
+  test("do jeito falado: seller, método, erro e URL", () => {
+    const i = interpretar("seller 9997 PUT com erro https://www.bling.com.br/Api/v3/produtos/4228 últimos 7 dias", AGORA);
+    expect(i.sellers).toEqual(["9997"]);
+    expect(i.metodos).toEqual(["PUT"]);
+    expect(i.nivel).toBe("erro");
+    expect(i.periodo.rotulo).toBe("Últimos 7 dias");
+    expect(montarKql(i, c)).toBe('user_id:"9997" and url:"https://www.bling.com.br/Api/v3/produtos/4228" and method:"PUT" and success:false');
+    const q = montarConsulta(i, c) as any;
+    expect(q.query.bool.must[0]).toEqual({ multi_match: { query: "9997", type: "phrase", fields: ["user_id"], lenient: true } });
+    expect(q.query.bool.must.at(-1)).toEqual({ terms: { success: ["false", "False"] } });
+  });
+
+  test("linha do resultado mostra método, URL e resposta", () => {
+    const r = resumoDocumento({ id: "1", indice: "x", fonte: { "@timestamp": "2026-12-06T10:00:00Z", method: "PUT", url: "https://api/x", success: false, returned: '{"error":"x"}' } }, c);
+    expect(r).toEqual({ tempo: "2026-12-06T10:00:00Z", nivel: "falhou", texto: 'PUT https://api/x · {"error":"x"}' });
   });
 });
