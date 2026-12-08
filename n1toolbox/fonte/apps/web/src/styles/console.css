@@ -55,7 +55,7 @@ h1, h2, h3 { font-family: var(--display); }
 
 .marca-n1 .mn-fundo, .brand-mark .mn-fundo { fill: var(--surface-3); stroke: var(--border-strong); stroke-width: 6; }
 .marca-n1 .mn-n, .brand-mark .mn-n { fill: var(--text); }
-.marca-n1 .mn-1, .brand-mark .mn-1 { fill: var(--accent); }
+.marca-n1 .mn-1, .brand-mark .mn-1 { fill: #22c463; } /* verde da marca (logo antigo), não é o destaque da interface */
 
 .sb-nova { height: 34px; margin: 4px 0 10px; background: var(--surface-2); border-color: var(--border); }
 .sb-nova:hover { background: var(--surface-3); }

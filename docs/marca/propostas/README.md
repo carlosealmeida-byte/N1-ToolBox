@@ -1,6 +1,6 @@
 # Propostas de logo (redesign Console)
 
-Três direções para acompanhar o redesign. **A proposta C foi a escolhida** (dez/2026) e virou o ícone do app, do instalador, da extensão e a marca da interface (`assets/icone*.svg`, `components/Marca.tsx`). Abaixo de 32 px vai a versão sem o "N1" vazado (`assets/icone-pequeno.svg`).
+Três direções para acompanhar o redesign. **A escolhida foi a B**, com o verde do logo antigo (`#22c463`) no cursor no lugar do violeta (a C chegou a entrar, mas ficou ruim na barra de tarefas e na extensão). Ela é o ícone do app, do instalador, da extensão e a marca da interface (`assets/icone*.svg`, `components/Marca.tsx`). Até 32 px vai a versão sem os colchetes (`assets/icone-pequeno.svg`).
 
 | | Ideia | Onde funciona melhor |
 |---|---|---|
