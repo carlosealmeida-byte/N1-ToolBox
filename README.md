@@ -16,8 +16,10 @@ Análise de chamados, validação para N2, pedidos, consultas de API, logs do El
 
 <br>
 
-<img src="docs/img/app-claro.jpg" width="49%" alt="Painel no tema claro">
-<img src="docs/img/app-escuro.jpg" width="49%" alt="Validação para N2 no tema escuro">
+<img src="docs/img/launcher-claro.jpg" width="49%" alt="Launcher: escolha entre Simplificado e Avançado">
+<img src="docs/img/avancado-escuro.jpg" width="49%" alt="Início no modo Avançado, tema escuro">
+<img src="docs/img/simplificado-claro.jpg" width="49%" alt="Início no modo Simplificado, tema claro">
+<img src="docs/img/elastic.jpg" width="49%" alt="Busca no Elastic com o que o app entendeu e a consulta KQL">
 
 <br><br>
 
@@ -34,15 +36,16 @@ Análise de chamados, validação para N2, pedidos, consultas de API, logs do El
 3. [Experiência: Launcher, modos e navegação](#experiência-launcher-modos-e-navegação)
 4. [Módulos](#módulos)
 5. [Ferramentas](#ferramentas)
-6. [Arquitetura](#arquitetura)
-7. [Integrações](#integrações)
-8. [Dados guardados no computador](#dados-guardados-no-computador)
-9. [Segurança e privacidade](#segurança-e-privacidade)
-10. [Limitações conhecidas](#limitações-conhecidas)
-11. [Estrutura do repositório](#estrutura-do-repositório)
-12. [Como rodar, testar e gerar o instalador](#como-rodar-testar-e-gerar-o-instalador)
-13. [Instalação para a equipe e atualização](#instalação-para-a-equipe-e-atualização)
-14. [Documentos relacionados](#documentos-relacionados)
+6. [Todas as funções, tela por tela](#todas-as-funções-tela-por-tela)
+7. [Arquitetura](#arquitetura)
+8. [Integrações](#integrações)
+9. [Dados guardados no computador](#dados-guardados-no-computador)
+10. [Segurança e privacidade](#segurança-e-privacidade)
+11. [Limitações conhecidas](#limitações-conhecidas)
+12. [Estrutura do repositório](#estrutura-do-repositório)
+13. [Como rodar, testar e gerar o instalador](#como-rodar-testar-e-gerar-o-instalador)
+14. [Instalação para a equipe e atualização](#instalação-para-a-equipe-e-atualização)
+15. [Documentos relacionados](#documentos-relacionados)
 
 ---
 
@@ -153,9 +156,130 @@ Sessões de análise ficam no armazenamento da janela (até 40) para retomar dep
 - Gera a **consulta KQL** (copiar ou **Abrir no Kibana** no Discover, com período) e a consulta `_search` do Elasticsearch, que o motor executa.
 - **Campo `app`**: filtro de canal no topo da tela (ex.: `mercadolivre-v2`), com sugestões dos apps da Plugg.to; vazio = todos.
 - **Kibana da Plugg.to** pré-configurado (`logs.internal.plugg.to`, data view "All logs"): o seller é `user_id`, a mensagem é `returned`, e há campos de `url`, `method`, `success` e `app`. É preciso conectar a **OpenVPN** e usar o mesmo usuário e senha do Kibana no navegador.
-- Conexão direta ao Elasticsearch ou pelo Kibana (`/api/console/proxy`), com API key, usuário e senha, ou sem login. "Guardar só o endereço" serve quando o Kibana entra por SSO (aí só funciona o "Abrir no Kibana").
+- Conexão direta ao Elasticsearch ou pelo Kibana (`/api/console/proxy`), com API key, usuário e senha, ou sem login. Sem conexão salva, a consulta KQL e o "Abrir no Kibana" funcionam mesmo assim; só a busca de dentro do app precisa da conexão.
 - Resultados com horário, nível e mensagem; o documento inteiro abre com "Copiar JSON" e "Copiar como evidência" (índice, consulta e horário).
 - Regras do motor: só `_search` (e `_field_caps` no teste), só nos índices da conexão, no máximo 200 resultados e 31 dias, sem `script` nem agregações. Credencial protegida pelo DPAPI do Windows.
+
+---
+
+## Todas as funções, tela por tela
+
+Lista levantada dos botões e campos de cada tela no código (`n1toolbox/fonte/apps/web/src/`). Se uma função está aqui, ela **já existe**: não é sugestão de melhoria.
+
+### Em todo o app
+- Menu lateral recolhível (`Ctrl+B`), com o modo atual embaixo do logo.
+- Botão **Nova investigação** no topo do menu (`Alt+N`), que abre uma análise em branco.
+- Campo **Buscar ou executar** / Command Palette (`Ctrl+K`): casos, investigações, artigos, telas, ferramentas e ações (nova investigação, ver investigações, verificar conexões agora, recolher ou expandir o menu, abrir o Launcher, abrir Ferramentas e módulos). Reconhece número de chamado, link do Jira ou do Salesforce, pedido e SKU colados.
+- Botão de tema claro/escuro no topo.
+- Barra de status: conexões, versões do app, do motor e da extensão, atalho `Ctrl+K` e troca rápida de modo.
+- Faixa de versão nova com **Atualizar agora** (conferida a cada 30 minutos).
+- Avisos (toasts) ao copiar, salvar e concluir ações.
+
+### Launcher
+- Escolha do modo (Simplificado ou Avançado), por clique ou pelas setas.
+- Campo de número do chamado: **Analisar chamado** com número ou **Entrar** sem número.
+- **Continuar** a última análise não concluída e **Nova análise em branco**.
+- Botões de tema e de Configurações; caixa **Mostrar ao abrir**; estado das conexões no rodapé (clicável, abre Conexões).
+
+### Início (Dashboard)
+- **Nova investigação** com número opcional e **Iniciar investigação**; aviso quando um caso chegou pela extensão ("Recebido da extensão").
+- Busca universal (Avançado) que abre a Command Palette.
+- **Casos** em abas Em andamento, Todos e Concluídos, com caso, assunto, trilha, próxima ação e atualização; botão para atualizar as investigações do motor.
+- **Pendências** com atalho para resolver: devolução do N2, motor local sem resposta, Status da Plugg.to com problema e caso sem movimento há algum tempo.
+- **Atividade** (Avançado): análises, investigações e devoluções do N2 recentes.
+- **Ferramentas** com atalhos e **Todas as ferramentas e módulos**.
+- **Conexões** (Avançado) com **Detalhes e como corrigir**; aviso "Motor local sem resposta" com **Verificar agora**.
+
+### Análise de chamados
+- Abas **Análise** e **Investigações**.
+- Entrada do chamado: **Consultar** pelo número do caso (pela extensão), chamado recebido da extensão (com a hora em que foi lido e link para abrir no Salesforce) ou digitado. Campos: status (Novo, Em atendimento, Aguardando cliente, Escalado N2, Fechado), prioridade (Baixa, Média, Alta, Crítica), cliente/conta, ID do seller, assunto, descrição, área, histórico e comentários do caso.
+- **Evidências** do chamado: print, log/Kibana, retorno de API, link ou outra.
+- Painel de contexto redimensionável (arrastar ou setas do teclado).
+- Etapas com atalhos `Alt+1` a `Alt+4`: **Diagnóstico**, **Checklist**, **Referências**, **Resultado**. `Ctrl+Enter` analisa. **Nova** começa outra análise sem perder a atual.
+- **Diagnóstico**: resumo do caso, tema, canais, identificadores, fatos e hipóteses "a verificar", o que falta; **Copiar** e **Ir para o checklist**.
+- **Checklist técnico**: itens com estado e observação; **Reiniciar**.
+- **Referências**: termos de busca editáveis; **Salesforce · casos PLUGG.TO parecidos** (com responsável, ID do caso, solução, comentários, **Localizar caso no Salesforce**, busca do Salesforce numa janela minimizada); **Jira** (issues com status, **abrir issue**, comentários/análises); **Base de Conhecimento e Central de Ajuda**; **Fontes consultadas** e as não consultadas; refazer só a busca de referências.
+- **Sugestão**: issue vinculada ao chamado, solução registrada no caso parecido (com **Copiar solução** e **Ler o caso de novo**), comentários e e-mails do caso parecido, bug relacionado no Jira e documentação.
+- **Sugestão de resposta ao seller**: "Encontrado no chamado" (SKUs e pedidos já citados), "Informações pendentes no chamado", texto editável, **Copiar**, **Inserir no e-mail do Salesforce** (não envia), **Tom** formal ou próximo, **Gerar novamente**, **Versões editadas anteriores** (até 5) e fontes usadas.
+- **Resultado**: seções para o N2 com **Copiar esta seção**, **Copiar resultado**, **Copiar resumo**, modelo do N2 com **Copiar**, **Restaurar** seção editada, **Enviar para a Validação N2** e caixa **Análise concluída**.
+- **Abrir investigação**: cria (ou completa) a investigação do chamado com as pistas como evidências.
+- **Registrar na base**: cria um rascunho na Base de Conhecimento (aguardando revisão).
+- **Gerar diagnóstico** da extensão: registro técnico para copiar quando a leitura do Salesforce falha.
+- Leitura de mais um lote de e-mails dos casos em segundo plano ao abrir a Análise.
+
+### Investigações
+- Lista com filtros por situação e por canal, contagem por canal e por categoria, **Nova investigação**, **Voltar para a lista**.
+- Ficha: número do chamado, ID do seller, marketplace/canal, categoria, situação, resumo, **Usar chamado aberto**, **Recorrência registrada**.
+- **Evidências** com tipo, origem e print; marca evidência direta ou informação relacionada; remover evidência; anexar o **Status da Plugg.to** do momento como evidência.
+- **Conclusão** e **Relatório técnico** com **Copiar** e **Exportar .md** (para `Downloads\N1 Toolbox`).
+
+### Validação para N2
+- Abas **Validar caso** e **Devoluções do N2**.
+- Texto livre com **Separar nos campos** (separa por palavras como "deveria", "verifiquei" ou por rótulos, sem IA).
+- Campos: número do chamado, ID do seller, canal/integração, pedido(s)/SKU de exemplo, o que está acontecendo, o que era esperado, o que já foi analisado.
+- Evidências: link, imagem (com **Baixar a imagem** para anexar no caso) ou outra.
+- **Checklist** de requisitos (evidência anexada, pedido de exemplo quando envolve pedido, SKU/anúncio quando envolve produto, canal, log do Kibana quando houver).
+- **Texto para o caso** pronto para copiar; **Limpar caso**.
+- **Registrar devolução do N2** (chamado, motivo, detalhe) e **Motivos mais frequentes**.
+
+### Integração de pedidos
+- Modos: pedidos específicos ou todos os pedidos do seller.
+- Canal (Shopee, Magazine Luiza, Mercado Livre, Amazon, Amazon FBA por shipping ID, Netshoes, TikTok Shop, Dafiti, Mobly), identificação da conta e lista de pedidos (até o limite do motor).
+- **Resultado** por pedido, **Copiar com erro**, **Ver último resultado**, **Dicas**, **Sobre a integração**, **Limpar campos**.
+- Sem o motor: aviso "Motor do SyncHub não encontrado", **Verificar de novo** e links para abrir no navegador.
+
+### Consultas de API
+- Escolha do canal e da consulta no catálogo; campos de cada consulta.
+- Token digitado na hora, com opção **Manter o token até fechar o app** (nunca salvo em disco).
+- Consultas que alteram dados pedem **Confirmar envio**.
+- **Resultado** em **Resumo** ou **JSON**, com **Copiar resumo** e **Copiar JSON**.
+- **Histórico**: busca, **Repetir** (só leitura), **Preencher** e apagar o histórico deste computador.
+
+### Status da plataforma
+- **Incidentes em andamento**, **Serviços monitorados** com disponibilidade dos últimos dias e **Histórico de incidentes** com a linha do tempo de cada um.
+- **Atualizar agora** e caixa **Avisar quando surgir um incidente ou um serviço mudar de estado**.
+- Texto para informar o seller sobre o evento sem afirmar que é a causa.
+
+### Recorrências
+- Fonte: base de casos do Salesforce (**Atualizar agora**, **Importar relatório** .csv/.xlsx, **Configurar o relatório**) e chamados analisados.
+- **Casos por dia** (gráfico navegável: **Dia anterior**, **Próximo dia**, **Voltar para hoje**), **Recorrência por tema** com os bugs do Jira de cada tema, **Canais**, **Sellers que voltaram**, lista de casos do dia por tema.
+- **Radar**: sinais de pico do tema no dia, semana com alta de 50% ou mais, canal em metade ou mais dos casos da semana e conta com 3 ou mais casos na semana; com poucos dados, diz que a base é insuficiente.
+
+### Base de conhecimento
+- Busca por problema, canal, erro, pedido ou SKU; filtro por fonte.
+- **Importar documento** (.docx, .md, .txt) com prévia antes de **Importar**; **Novo artigo** (título, categoria, conteúdo).
+- Artigo: **Editar**, **Copiar**, **Aprovar**, **Rejeitar**, **Excluir artigo**, **Remover documento** ou **Excluir esta fonte inteira**; seleção de vários artigos com **Excluir selecionado(s)**.
+- Índice da Central de Ajuda Plugg.to (abre o artigo no site).
+
+### Conexões (Saúde das integrações)
+- Estado, resumo, última comunicação, erro recente, permissões e **Como corrigir** de cada integração: motor local, extensão (inclusive desatualizada), Jira, Salesforce, Status da Plugg.to, Elastic e IA (não usada).
+- **Verificar agora**; comunicação entre a janela e o motor; uso da Base de Conhecimento e dos dados locais.
+
+### Configurações
+- **Experiência**: modo Simplificado ou Avançado, **Mostrar o Launcher ao abrir** e **Abrir o Launcher agora**.
+- **Aparência**: tema Claro, Escuro ou Automático (sistema); cor de destaque pronta, personalizada (seletor ou código) e **Restaurar padrão**.
+- **Perfil**: seu nome (usado na saudação).
+- **Integrações**: endereço do Salesforce, estado do SyncHub, Jira pela sessão, Salesforce (chamado aberto e API oficial ainda não liberada).
+- **Extensão de navegador**: **Instalar extensão** (abre a pasta e os passos: Modo do desenvolvedor, Carregar sem compactação) e reconhecimento de chamados.
+- **Token de acesso pessoal do Jira** (opcional): **Salvar e testar**, **Testar**, **Apagar**, com o passo a passo para criar o token.
+- **Base de casos do Salesforce**: link do relatório, **Atualizar base**, **Importar arquivo** (.csv ou .xlsx), passo a passo para criar o relatório (Unidade de Negócio = PLUGG.TO, colunas de solução/causa), passos quando o Salesforce pede o código do autenticador.
+- **Troca de e-mails dos casos**: **Ler e-mails dos casos** / **Continuar lendo**, **Parar**, barra de progresso, casos por minuto e tempo estimado.
+- **Recursos de IA**: informa que não são usados.
+- **Versão e atualização**: versão atual e verificação de atualização.
+- **Dados locais**: **Apagar dados locais** com confirmação.
+
+### Ferramentas
+- **Busca no Elastic**: conexão (Kibana ou Elasticsearch, usuário e senha, API key ou sem login, índices, campos em "Avançado"), **Salvar e testar**, **Testar**; campo `app` com lista de apps; texto livre com exemplos e **Recentes**; **O que entendi**; **Consulta (KQL)** com **Copiar** e **Abrir no Kibana**; escolha de índice e de quantos resultados; resultados com documento completo, **Copiar JSON** e **Copiar como evidência**.
+- **Validador de planilhas**: modelos oficiais e **Cadastrados por você** (**Cadastrar modelo**, **Duplicar para ajustar**, **Editar**, **Remover**, **Importar cabeçalhos do arquivo modelo oficial**); envio da planilha do seller; resultado por cabeçalhos, colunas obrigatórias, formato dos dados, campos vazios, colunas não reconhecidas e cabeçalhos com texto diferente; **Conferência do conteúdo** com filtro por tipo de aviso.
+- **Formatador de pedidos**: cola pedidos separados por linha, espaço, vírgula ou ponto e vírgula; **Remover duplicados**; **Copiar**; **Limpar**.
+- **Templates de mensagens**: busca, categorias (com **+ Categoria**), variáveis no formato `{{nome_cliente}}`, **Novo template**, **Editar**, desativar/reativar, **Mostrar desativados**, **Restaurar original**, **Copiar mensagem**.
+- **Erros e payloads**: aba **Decodificar erro** (o que o erro diz, código HTTP e significado, identificadores no texto, passos para verificar, **Onde já apareceu**, atalhos para Consultas de API, comparador e Status, e abrir uma análise com o erro na descrição); aba **Comparar payloads** (A e B, **Trocar A e B**, **Ignorar campos**, filtro de diferenças, **Copiar**, **Limpar**).
+
+### Extensão do navegador (popup)
+- Mostra o chamado aberto no Salesforce (ou pede para abrir um Case).
+- **Analisar no N1 Toolbox**, **Preparar para N2**, **Copiar número**, **Abrir N1 Toolbox**.
+- Formatador de pedidos rápido com **Remover duplicados** e **Copiar**.
+- Tema claro/escuro; reconecta ao motor sozinha a cada minuto e se recarrega quando a versão muda.
 
 ---
 
@@ -263,7 +387,7 @@ Relatórios exportados vão para `Downloads\N1 Toolbox`.
 - **Base de casos**: quando o Salesforce exige o código do autenticador para exportar, a extensão lê a visualização do relatório, que traz até 2.000 linhas. O relatório deve estar ordenado pela data de abertura, do mais novo para o mais antigo.
 - **E-mails dos casos**: ler uma base inteira (dezenas de milhares de casos) leva horas; a leitura só anda com o app aberto e a extensão conectada.
 - **Token pessoal do Jira** pode estar bloqueado pela Linx; nesse caso o Jira funciona só pela extensão.
-- **Elastic** depende da OpenVPN; com Kibana por SSO, só funciona o "Abrir no Kibana".
+- **Elastic** depende da OpenVPN e do usuário e senha do Kibana; sem conexão, só dá para copiar a consulta ou abrir no Kibana.
 - **Recorrências e Radar** precisam de dados: com menos de 20 casos ou menos de 7 dias com casos, o Radar diz que não há base suficiente.
 - **Validador de planilhas**: só aplica o que os arquivos oficiais declaram; tipos de dado não declarados ficam livres.
 - **Extensão** é instalada em modo desenvolvedor ("Carregar sem compactação"); não está na loja do Chrome.
