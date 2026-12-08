@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { LuCheck, LuDownload, LuLoader, LuRefreshCw, LuCircleCheck, LuCircleX, LuLayoutPanelLeft, LuMonitor, LuMoon, LuPalette, LuPlug, LuPuzzle, LuRotateCcw, LuSparkles, LuSun } from "react-icons/lu";
 import { ACCENT_PRESETS, DEFAULT_ACCENT, isValidHex, type ThemeMode, type useTheme } from "../../data/theme";
 import { Notice, PageHeader, useToast } from "../../components/ui";
@@ -6,10 +6,10 @@ import { EscolhaModo } from "../../components/Launcher";
 import { abrirLauncher, definirModo, useExperiencia } from "../../data/experiencia";
 import { useSetting } from "../../data/storage";
 import { instalarAtualizacao, statusSyncHub, verificarAtualizacao, type Atualizacao } from "../../data/synchub";
-import { atualizarBaseCasos, carregarBaseCasos, carregarConversas, coletarEmailsCasos, importarArquivoBaseCasos, configurarTokenJira, prepararInstalacaoExtensao, statusExtensao, statusTokenJira } from "../../data/extension";
+import { atualizarBaseCasos, carregarBaseCasos, carregarConversas, estadoColeta, iniciarColeta, msPorCasoEstimado, ouvirColeta, pararColeta, importarArquivoBaseCasos, configurarTokenJira, prepararInstalacaoExtensao, statusExtensao, statusTokenJira } from "../../data/extension";
 import { SF_PADRAO } from "../analysis/Analysis";
 import { idDoRelatorio, type CasoBase } from "../../../../../packages/core/casos-base";
-import { progressoConversas, type ConversaCaso } from "../../../../../packages/core/conversa-casos";
+import { formatarDuracao, progressoConversas, type ConversaCaso } from "../../../../../packages/core/conversa-casos";
 
 type ExtState = "checking" | "found" | "absent";
 
@@ -129,42 +129,27 @@ function BaseCasosSalesforce({ sfBase }: { sfBase: string }) {
  * A extensão lê os e-mails dos casos da base aos poucos (sem abrir abas) e a Análise passa a sugerir a
  * resposta já dada em casos parecidos, sem IA.
  */
-/** Estimativa: um lote de 12 casos leva cerca de 30 s. */
-const duracao = (casos: number) => {
-  const min = Math.max(1, Math.round((casos / 12) * 0.5));
-  return min < 90 ? `cerca de ${min} min` : `cerca de ${Math.round(min / 60)} h; pode parar e continuar depois`;
-};
-
 function EmailsDosCasos({ sfBase, versaoBase }: { sfBase: string; versaoBase: string }) {
   const [casos, setCasos] = useState<CasoBase[]>([]);
-  const [conversas, setConversas] = useState<Record<string, ConversaCaso>>({});
-  const [rodando, setRodando] = useState(false);
-  const [msg, setMsg] = useState<{ tom: "ok" | "erro"; texto: string } | null>(null);
-  const [lidosAgora, setLidosAgora] = useState(0);
-  const parar = useRef(false);
+  const [salvas, setSalvas] = useState<Record<string, ConversaCaso>>({});
+  const [c, setC] = useState(estadoColeta());
+  const [, setAgora] = useState(0);
+  useEffect(() => ouvirColeta(setC), []);
   useEffect(() => {
-    void Promise.all([carregarBaseCasos(), carregarConversas()]).then(([b, c]) => { setCasos(b.casos); setConversas(c); });
+    void Promise.all([carregarBaseCasos(), carregarConversas()]).then(([b, conv]) => { setCasos(b.casos); setSalvas(conv); });
   }, [versaoBase]);
+  useEffect(() => {
+    if (!c.rodando) return;
+    const t = setInterval(() => setAgora(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [c.rodando]);
+  const conversas = c.conversas ?? salvas;
   const p = progressoConversas(casos, conversas);
-  const coletar = async () => {
-    parar.current = false;
-    setRodando(true); setMsg(null); setLidosAgora(0);
-    let atuais = conversas, total = 0, comResposta = 0;
-    const tentados = new Set<string>();
-    try {
-      while (!parar.current) {
-        const r = await coletarEmailsCasos(sfBase, casos, atuais, 12, tentados);
-        if (!r.pedidos) break;
-        atuais = r.conversas; total += r.lidos; comResposta += r.comResposta;
-        setConversas(atuais); setLidosAgora(total);
-        if (!r.lidos && !total) throw new Error("A extensão não conseguiu ler nenhum caso. Abra o Salesforce neste navegador (logado) e tente de novo; o registro da extensão (Análise > Copiar diagnóstico) mostra o que aconteceu.");
-      }
-      setMsg({ tom: "ok", texto: `${parar.current ? "Parado" : "Pronto"}: li a troca de e-mails de ${total} casos agora (${comResposta} com resposta do time). A Análise já usa essas respostas nos casos parecidos.` });
-    } catch (e) {
-      setMsg({ tom: "erro", texto: `${(e as Error).message}${total ? ` Antes disso, li ${total} casos (já guardados).` : ""}` });
-    }
-    setRodando(false);
-  };
+  const restante = p.faltam * msPorCasoEstimado();
+  const porMin = c.lidosRodada && c.rodando ? Math.round(c.lidosRodada / Math.max(1, (Date.now() - c.inicio) / 60_000)) : 0;
+  const msg = c.erro ? { tom: "erro" as const, texto: c.erro }
+    : !c.rodando && c.lidosRodada ? { tom: "ok" as const, texto: `${c.parado ? "Parado" : "Pronto"}: li a troca de e-mails de ${c.lidosRodada} casos (${c.comRespostaRodada} com resposta do time) em ${formatarDuracao(Date.now() - c.inicio)}. A Análise já usa essas respostas nos casos parecidos.` }
+    : !c.rodando && c.concluido ? { tom: "ok" as const, texto: "Nenhum caso novo ou alterado para ler." } : null;
   return (
     <div style={{ marginTop: 16, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
       <div className="row" style={{ gap: 8 }}>
@@ -174,15 +159,21 @@ function EmailsDosCasos({ sfBase, versaoBase }: { sfBase: string; versaoBase: st
       <p className="muted small" style={{ marginTop: 4 }}>
         Os casos PLUGG.TO são resolvidos por e-mail. A extensão lê a troca de e-mails de cada caso da base (sem abrir abas e sem alterar nada)
         e guarda neste computador a pergunta do seller e a resposta do time. Com isso a Análise acha casos parecidos pelo que o seller escreveu
-        e sugere a resposta que já foi dada, sem IA. Começa pelos casos fechados mais recentes; dá para parar e continuar depois.
+        e sugere a resposta que já foi dada, sem IA. Começa pelos casos fechados mais recentes. Caso já lido não é lido de novo: só os casos
+        novos da base e os que mudaram de status (chegou e-mail novo e o caso foi fechado, por exemplo).
       </p>
+      {c.rodando && p.total > 0 && (
+        <div style={{ marginTop: 8, height: 6, borderRadius: 3, background: "var(--border)", overflow: "hidden", maxWidth: 620 }}>
+          <div style={{ width: `${Math.round((p.lidos / p.total) * 100)}%`, height: "100%", background: "var(--accent)" }} />
+        </div>
+      )}
       <div className="row" style={{ marginTop: 8, gap: 8 }}>
-        {rodando
-          ? <button className="btn sm" onClick={() => { parar.current = true; }}>Parar</button>
-          : <button className="btn sm primary" disabled={!p.faltam} onClick={() => void coletar()}><LuRefreshCw /> {p.lidos ? "Continuar lendo os e-mails" : "Ler e-mails dos casos"}</button>}
+        {c.rodando
+          ? <button className="btn sm" onClick={pararColeta}>Parar</button>
+          : <button className="btn sm primary" disabled={!p.faltam} onClick={() => void iniciarColeta(sfBase, casos, conversas)}><LuRefreshCw /> {p.lidos ? "Continuar lendo os e-mails" : "Ler e-mails dos casos"}</button>}
         <span className="small muted">
-          {rodando ? <><LuLoader className="spin" /> Lendo… {lidosAgora} casos nesta rodada, faltam {p.faltam}. Deixe esta tela aberta.</>
-            : p.faltam ? `Faltam ${p.faltam} casos (${duracao(p.faltam)}).` : p.lidos ? `Todos lidos · ${p.comResposta} com resposta do time.` : ""}
+          {c.rodando ? <><LuLoader className="spin" /> {c.lidosRodada} casos nesta rodada{porMin ? ` (${porMin} por minuto)` : ""} · faltam {p.faltam} · {c.lidosRodada >= 10 ? `termina em cerca de ${formatarDuracao(restante)}` : "calculando o tempo…"}. Pode trocar de tela; só não feche o app.</>
+            : p.faltam ? `Faltam ${p.faltam} casos (cerca de ${formatarDuracao(restante)}${c.msPorCaso ? "" : ", estimativa até medir"}).` : p.lidos ? `Todos lidos · ${p.comResposta} com resposta do time.` : ""}
         </span>
       </div>
       {msg && <div style={{ marginTop: 8 }}><Notice tone={msg.tom === "ok" ? undefined : "amber"}>{msg.texto}</Notice></div>}

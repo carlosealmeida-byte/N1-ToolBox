@@ -251,30 +251,72 @@ export const apagarConversas = () => motorJson("/api/sf/emails", { acao: "limpar
 interface LidoDaExtensao { id: string; numero: string; responsavel?: string; emails?: EmailCaso[]; semId?: boolean; outraUnidade?: boolean }
 
 /**
- * Um lote: a extensão lê os e-mails de até `tamanho` casos ainda sem conversa (fechados e mais recentes primeiro),
- * a janela resume cada troca (pergunta + respostas do time) e o motor junta ao que já está guardado.
- * Devolve quantos casos foram lidos no lote (0 = nada mais para ler).
+ * Um lote: a extensão lê os e-mails de até `tamanho` casos que precisam de leitura (novos, ou que mudaram de
+ * status desde a última leitura), a janela resume cada troca e o motor junta ao que já está guardado.
+ * `tentados`: casos que a extensão já tentou nesta rodada (um que falhou não volta para o começo da fila).
  */
-export async function coletarEmailsCasos(base: string, casos: CasoBase[], conversas: Record<string, ConversaCaso>, tamanho = 12,
+export async function coletarEmailsCasos(base: string, casos: CasoBase[], conversas: Record<string, ConversaCaso>, tamanho = 40,
   tentados = new Set<string>()) {
-  // Caso que falhou neste ciclo (fora do ar, sem permissão) não volta para o começo da fila.
   const lote = casosParaColetar(casos.filter((c) => !tentados.has(chaveConversa(c))), conversas, tamanho);
-  lote.forEach((c) => tentados.add(chaveConversa(c)));
-  if (!lote.length) return { lidos: 0, comResposta: 0, pedidos: 0, conversas };
-  const r = await pedir<{ casos: LidoDaExtensao[]; pedidos: number }>("sfEmailsCasos",
+  if (!lote.length) return { lidos: 0, comResposta: 0, pedidos: 0, tentados: 0, conversas };
+  const r = await pedir<{ casos: LidoDaExtensao[]; pedidos: number; tentados?: string[] }>("sfEmailsCasos",
     { base, casos: lote.map((c) => ({ id: c.id, numero: c.numero })), unidade: UNIDADE_ESPERADA }, 110_000);
+  // Extensão antiga não manda "tentados": conta o lote inteiro como tentado.
+  const tentadosAgora = r.tentados ? lote.filter((c) => r.tentados!.includes(c.numero || c.id)) : lote;
+  tentadosAgora.forEach((c) => tentados.add(chaveConversa(c)));
   const novas: Record<string, ConversaCaso> = {};
   for (const x of r.casos ?? []) {
     const original = lote.find((c) => (x.numero && c.numero === x.numero) || (x.id && c.id && c.id.slice(0, 15) === x.id.slice(0, 15)));
     const chave = chaveConversa(original ?? x);
     if (!chave) continue;
     const conv = resumirConversa(x.emails ?? [], { id: x.id, numero: original?.numero || x.numero, responsavel: x.responsavel || original?.responsavel });
-    novas[chave] = { ...conv, ...(x.semId ? { semId: true } : {}), ...(x.outraUnidade ? { outraUnidade: true } : {}) };
+    novas[chave] = { ...conv, statusColeta: original?.status ?? "", ...(x.semId ? { semId: true } : {}), ...(x.outraUnidade ? { outraUnidade: true } : {}) };
   }
   if (Object.keys(novas).length) await motorJson("/api/sf/emails", { conversas: novas }, 30_000);
   return {
-    lidos: Object.keys(novas).length, pedidos: lote.length,
+    lidos: Object.keys(novas).length, pedidos: lote.length, tentados: tentadosAgora.length,
     comResposta: Object.values(novas).filter((c) => c.respostas.length).length,
     conversas: { ...conversas, ...novas },
   };
+}
+
+/* Leitura contínua: continua rodando se o analista sair de Configurações (só para com o app fechado ou em Parar). */
+export interface EstadoColeta {
+  rodando: boolean; lidosRodada: number; comRespostaRodada: number; inicio: number; msPorCaso: number;
+  conversas: Record<string, ConversaCaso> | null; erro?: string; parado?: boolean; concluido?: boolean;
+}
+const RITMO = "n1.coleta.msPorCaso";
+const ritmoSalvo = () => { try { return Number(window.localStorage.getItem(RITMO)) || 0; } catch { return 0; } };
+let coleta: EstadoColeta = { rodando: false, lidosRodada: 0, comRespostaRodada: 0, inicio: 0, msPorCaso: ritmoSalvo(), conversas: null };
+let pararPedido = false;
+const ouvintes = new Set<(e: EstadoColeta) => void>();
+const avisar = (mudou: Partial<EstadoColeta>) => { coleta = { ...coleta, ...mudou }; ouvintes.forEach((f) => f(coleta)); };
+export const estadoColeta = () => coleta;
+export function ouvirColeta(f: (e: EstadoColeta) => void) { ouvintes.add(f); return () => { ouvintes.delete(f); }; }
+export function pararColeta() { pararPedido = true; }
+
+/** Tempo médio por caso: medido nesta rodada; antes disso, o da última rodada; sem nenhum, ~2 s. */
+export const msPorCasoEstimado = () => coleta.msPorCaso || 2000;
+
+export async function iniciarColeta(base: string, casos: CasoBase[], conversas: Record<string, ConversaCaso>) {
+  if (coleta.rodando) return;
+  pararPedido = false;
+  const inicio = Date.now();
+  avisar({ rodando: true, lidosRodada: 0, comRespostaRodada: 0, inicio, conversas, erro: undefined, parado: false, concluido: false });
+  let atuais = conversas, lidos = 0, comResposta = 0;
+  const tentados = new Set<string>();
+  try {
+    while (!pararPedido) {
+      const r = await coletarEmailsCasos(base, casos, atuais, 40, tentados);
+      if (!r.pedidos) { avisar({ concluido: true }); break; }
+      atuais = r.conversas; lidos += r.lidos; comResposta += r.comResposta;
+      const ms = lidos ? (Date.now() - inicio) / lidos : coleta.msPorCaso;
+      if (lidos >= 20) try { window.localStorage.setItem(RITMO, String(Math.round(ms))); } catch { /* sem localStorage */ }
+      avisar({ lidosRodada: lidos, comRespostaRodada: comResposta, conversas: atuais, msPorCaso: ms });
+      if (!r.lidos && !lidos) throw new Error("A extensão não conseguiu ler nenhum caso. Abra o Salesforce neste navegador (logado) e tente de novo; o registro da extensão (Análise > Copiar diagnóstico) mostra o que aconteceu.");
+    }
+    avisar({ rodando: false, parado: pararPedido });
+  } catch (e) {
+    avisar({ rodando: false, erro: `${(e as Error).message}${lidos ? ` Antes disso, li ${lidos} casos (já guardados).` : ""}` });
+  }
 }

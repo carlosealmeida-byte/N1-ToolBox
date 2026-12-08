@@ -13,7 +13,7 @@ import { investigacaoDaAnalise } from "../../../../../packages/core/investigacao
 import { listarInvestigacoes, salvarInvestigacao } from "../../data/investigacoes";
 import { ABRIR, Investigacoes } from "../investigations/Investigacoes";
 import {
-  atualizarBaseCasos, buscarCasosSalesforce, carregarConversas, coletarEmailsCasos, type CasoSalesforce as CasoSf, idCasoSalesforce, inserirEmailSalesforce, lerCasoSalesforce, buscarJira, carregarBaseCasos, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, urlBuscaSalesforce, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
+  atualizarBaseCasos, buscarCasosSalesforce, carregarConversas, coletarEmailsCasos, estadoColeta, type CasoSalesforce as CasoSf, idCasoSalesforce, inserirEmailSalesforce, lerCasoSalesforce, buscarJira, carregarBaseCasos, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, urlBuscaSalesforce, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
   type BaseCasos, type BuscaCasos, type CasoParecido, type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
 } from "../../data/extension";
 import type { RouteId } from "../../app/routes";
@@ -241,10 +241,10 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const [conversas, setConversas] = useState<Record<string, ConversaCaso>>({});
   useEffect(() => { void carregarConversas().then(setConversas); }, []);
   useEffect(() => {
-    if (!ext || !baseCasos?.casos.length || coletaAutomaticaFeita) return;
+    if (!ext || !baseCasos?.casos.length || coletaAutomaticaFeita || estadoColeta().rodando) return;
     coletaAutomaticaFeita = true;
     // Em segundo plano, sem abrir abas: lê mais alguns casos para a base ir crescendo sozinha.
-    void carregarConversas().then((atuais) => coletarEmailsCasos(sfBase, baseCasos.casos, atuais, 12))
+    void carregarConversas().then((atuais) => coletarEmailsCasos(sfBase, baseCasos.casos, atuais, 30))
       .then((r) => { if (r.lidos) setConversas(r.conversas); }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ext, baseCasos]);
