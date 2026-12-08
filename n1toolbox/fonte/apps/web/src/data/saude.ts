@@ -52,3 +52,34 @@ export function useSaude(): Saude & { verificar: (forcar?: boolean) => Promise<v
 }
 
 export const item = (s: Saude, chave: string) => s.itens.find((i) => i.chave === chave);
+
+export interface Conexao {
+  chave: "motor" | "extensao" | "salesforce" | "jira" | "status";
+  nome: string; nomeCompleto: string;
+  estado: EstadoConexao | "verificando";
+  resumo: string; erroRecente: string; orientacao: string; ultimaComunicacao: string | null;
+}
+
+const NOMES: Record<Conexao["chave"], string> = { motor: "Motor local", extensao: "Extensão", salesforce: "Salesforce", jira: "Jira", status: "Plugg.to" };
+
+/**
+ * As cinco conexões que a operação usa, no mesmo formato (menu, Dashboard e Command Palette).
+ * Sem o motor, nenhuma das outras pode ser verificada: aparecem como inativas, com o motivo.
+ */
+export function conexoesDe(s: Saude): Conexao[] {
+  const motor: Conexao = {
+    chave: "motor", nome: NOMES.motor, nomeCompleto: "Motor local (127.0.0.1)",
+    estado: s.motor === "verificando" ? "verificando" : s.motor === "ok" ? "ok" : "erro",
+    resumo: s.motor === "ok" ? "Respondendo em 127.0.0.1." : s.motor === "erro" ? s.erro : "Verificando…",
+    erroRecente: "", orientacao: s.motor === "erro" ? "Feche e abra o N1 Toolbox pelo atalho." : "", ultimaComunicacao: s.motor === "ok" ? s.verificadoEm : null,
+  };
+  const outras = (["extensao", "salesforce", "jira", "status"] as const).map<Conexao>((k) => {
+    const i = item(s, k);
+    if (s.motor === "verificando" && !i) return { chave: k, nome: NOMES[k], nomeCompleto: NOMES[k], estado: "verificando", resumo: "Verificando…", erroRecente: "", orientacao: "", ultimaComunicacao: null };
+    if (!i) return { chave: k, nome: NOMES[k], nomeCompleto: NOMES[k], estado: "inativo", resumo: "Não verificável: depende do motor local, que não respondeu.", erroRecente: "", orientacao: "", ultimaComunicacao: null };
+    return { chave: k, nome: NOMES[k], nomeCompleto: i.nome, estado: i.estado, resumo: i.resumo, erroRecente: i.erroRecente, orientacao: i.orientacao, ultimaComunicacao: i.ultimaComunicacao };
+  });
+  return [motor, ...outras];
+}
+
+export const ROTULO_ESTADO: Record<Conexao["estado"], string> = { ok: "ok", atencao: "atenção", erro: "erro", inativo: "inativo", verificando: "verificando" };

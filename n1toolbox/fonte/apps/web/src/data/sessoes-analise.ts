@@ -55,3 +55,47 @@ export const CAPTURA_VISTA = "n1toolbox:analise.capturaVista";
 
 /** Pedido de outra tela (Dashboard) para abrir uma sessão na Análise. */
 export const ABRIR_SESSAO = "n1toolbox:analise.abrirSessao";
+
+/** Evento para a Análise já aberta trocar de sessão (Command Palette, Dashboard). */
+export const EVENTO_ABRIR_SESSAO = "n1:abrir-sessao";
+/** Pedido para a Análise consultar o número no Salesforce assim que abrir a sessão (lançador do Dashboard). */
+export const CONSULTAR_AO_ABRIR = "n1toolbox:analise.consultarAoAbrir";
+
+/**
+ * Abre uma sessão (ou "nova") na Análise de Chamados, esteja ela aberta ou não: grava o pedido para quando a
+ * tela montar e avisa a tela já montada pelo evento.
+ */
+export function pedirSessao(id: string | "nova", go: (r: "analysis") => void, opcoes: { consultar?: boolean } = {}) {
+  try {
+    window.sessionStorage.setItem(ABRIR_SESSAO, id);
+    if (opcoes.consultar) window.sessionStorage.setItem(CONSULTAR_AO_ABRIR, "1"); else window.sessionStorage.removeItem(CONSULTAR_AO_ABRIR);
+  } catch { /* sem sessionStorage */ }
+  go("analysis");
+  window.setTimeout(() => window.dispatchEvent(new Event(EVENTO_ABRIR_SESSAO)), 0);
+}
+
+/** Cria (ou completa) a sessão de um chamado a partir do lançador do Dashboard e devolve o id. */
+export function criarSessaoRapida(numero: string, descricao: string, novoId: () => string): string {
+  const n = numero.trim();
+  const existente = n ? sessaoDoChamado(n) : undefined;
+  const agora = new Date().toISOString();
+  if (existente) {
+    if (descricao.trim() && !existente.entrada.descricao.trim()) salvarSessao({ ...existente, entrada: { ...existente.entrada, descricao: descricao.trim() }, atualizadaEm: agora });
+    return existente.id;
+  }
+  const s: SessaoAnalise = {
+    id: novoId(), criadaEm: agora, atualizadaEm: agora, checklist: [], edicoes: {}, tipo: "", progresso: { resolvidos: 0, total: 0 }, concluida: false, caso: null,
+    entrada: { numero: n, assunto: "", descricao: descricao.trim(), status: "", prioridade: "", conta: "", seller: "", historico: [], evidencias: [], origem: "manual" },
+  };
+  salvarSessao(s);
+  return s.id;
+}
+
+/** Evento para a Análise já aberta ir para a aba Investigações. */
+export const EVENTO_ABA_INVESTIGACOES = "n1:analise-investigacoes";
+/** Abre a Análise de Chamados na aba Investigações (mesma chave que a tela lê ao montar). */
+export function pedirInvestigacoes(go: (r: "analysis") => void) {
+  try { window.sessionStorage.setItem("n1toolbox:analise.aba", "investigacoes"); } catch { /* sem sessionStorage */ }
+  go("analysis");
+  window.setTimeout(() => window.dispatchEvent(new Event(EVENTO_ABA_INVESTIGACOES)), 0);
+}
