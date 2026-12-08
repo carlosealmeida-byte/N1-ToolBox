@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuBookOpen, LuCircleAlert, LuClipboardCheck, LuFileCheck, LuLibrary, LuPlus, LuScanSearch, LuTrash2, LuClipboardList, LuCopy, LuExternalLink, LuFolderSearch, LuLightbulb, LuLoader, LuMessageSquareText, LuRefreshCw, LuSearch, LuSend, LuShieldCheck } from "react-icons/lu";
+import { LuIdCard, LuBookOpen, LuCircleAlert, LuClipboardCheck, LuFileCheck, LuLibrary, LuPlus, LuScanSearch, LuTrash2, LuClipboardList, LuCopy, LuExternalLink, LuFolderSearch, LuLightbulb, LuLoader, LuMessageSquareText, LuRefreshCw, LuSearch, LuSend, LuShieldCheck } from "react-icons/lu";
 import { searchKb, type KbArticle } from "../../../../../packages/core/knowledge";
 import { Notice, PageHeader, useCopy, useToast } from "../../components/ui";
 import { uid, useCollection, useSetting } from "../../data/storage";
@@ -21,7 +21,11 @@ import { registrarAnalise } from "../../data/historico-analises";
 import { analisarChamado, checklistPadrao, mesclarChecklist, progressoChecklist, type EntradaChamado, type EvidenciaChamado, type ItemChecklist, type OrigemEntrada } from "../../../../../packages/core/analise-chamado";
 import { aplicarEdicoes, camposN2DaAnalise, montarResultado, recomendarEscalonamento, type Referencias, type SecaoId } from "../../../../../packages/core/resultado-analise";
 import { ABRIR_SESSAO, CAPTURA_VISTA, CONSULTAR_AO_ABRIR, EVENTO_ABA_INVESTIGACOES, EVENTO_ABRIR_SESSAO, SESSAO_ATIVA, lerSessoes, salvarSessao, sessaoDoChamado, type SessaoAnalise } from "../../data/sessoes-analise";
-import { Diagnostico } from "./Diagnostico";
+import { Diagnostico, SemTexto } from "./Diagnostico";
+import { Identificacao, ProximasAcoes } from "./Etapas";
+
+const ETAPAS = ["identificacao", "diagnostico", "investigacao", "acoes", "encaminhamento"] as const;
+type Etapa = typeof ETAPAS[number];
 import { useExperiencia } from "../../data/experiencia";
 import { ChecklistTecnico } from "./ChecklistTecnico";
 import { Resultado } from "./Resultado";
@@ -52,7 +56,7 @@ function solucaoDoCaso(c: CasoParecido): string {
 /** Separador dos itens do histórico no campo de texto (um comentário por bloco). */
 const SEP = "\n---\n";
 
-const LARGURA_MIN = 300, LARGURA_MAX = 640, LARGURA_PADRAO = 400;
+const LARGURA_MIN = 300, LARGURA_MAX = 640, LARGURA_PADRAO = 344;
 const limitarLargura = (l: number) => Math.round(Math.min(LARGURA_MAX, Math.max(LARGURA_MIN, l)));
 
 export const SF_PADRAO = "https://suportelinx.lightning.force.com";
@@ -92,7 +96,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const [checklist, setChecklist] = useState<ItemChecklist[]>(() => checklistPadrao("outros"));
   const [edicoes, setEdicoes] = useState<Partial<Record<SecaoId, string>>>({});
   const [concluida, setConcluida] = useState(false);
-  const [sub, setSub] = useState<"diagnostico" | "checklist" | "referencias" | "resultado">("diagnostico");
+  const [sub, setSub] = useState<Etapa>("identificacao");
   const [consulta, setConsulta] = useState<{ carregando: boolean; erro?: string; aviso?: string }>({ carregando: false });
   const texto = [assunto, descricao].filter((x) => x.trim()).join("\n\n");
   const [termos, setTermos] = useState("");
@@ -126,7 +130,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
     setNumero(e.numero); setAssunto(e.assunto); setDescricao(e.descricao); setStatusCaso(e.status); setPrioridade(e.prioridade);
     setConta(e.conta); setSeller(e.seller); setHistoricoTxt(e.historico.join(SEP)); setEvidencias(e.evidencias); setOrigem(e.origem); setUrlCaso(e.url ?? "");
     setChecklist(mesclarChecklist(s.checklist, "outros")); setEdicoes(s.edicoes ?? {}); setConcluida(s.concluida);
-    setConsulta({ carregando: false }); setSub("diagnostico");
+    setConsulta({ carregando: false }); setSub("identificacao");
     try { window.sessionStorage.setItem(SESSAO_ATIVA, s.id); } catch { /* sem sessionStorage */ }
     if (buscar) iniciarBusca(e.assunto, e.descricao); else { setTermos(""); setBusca(""); }
   };
@@ -469,7 +473,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
     if (!texto.trim()) return;
     registrarAnalise({ id: caso?.id ?? "", numero: numero.trim(), url: entrada.url ?? "", assunto, descricao, status: statusCaso, prioridade, conta, campos: caso?.campos ?? {}, comentarios: [] });
     pesquisar();
-    setSub("diagnostico");
+    setSub("identificacao");
   };
 
   // Referências que as buscas devolveram de verdade (e as fontes que não puderam ser consultadas).
@@ -552,13 +556,13 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
     return () => ro.disconnect();
   }, []);
 
-  // Atalhos do workspace: Alt+1..4 troca de etapa; Ctrl+Enter analisa.
+  // Atalhos do workspace: Alt+1..5 troca de etapa; Ctrl+Enter analisa.
   useEffect(() => {
     if (aba !== "analisar") return;
     const on = (e: KeyboardEvent) => {
-      if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-4]$/.test(e.code)) {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-5]$/.test(e.code)) {
         e.preventDefault();
-        setSub((["diagnostico", "checklist", "referencias", "resultado"] as const)[Number(e.code.slice(5)) - 1]);
+        setSub(ETAPAS[Number(e.code.slice(5)) - 1]);
       } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && texto.trim()) {
         e.preventDefault();
         analisar();
@@ -605,11 +609,15 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
 
   const DECISAO_TOM: Record<string, string> = { escalar: "accent", nao_escalar: "green", aguardar: "amber", concluir_checklist: "amber" };
   const tomPrioridade = /cr[ií]tic|urgent|alta|high/i.test(prioridade) ? "red" : /m[ée]dia|normal/i.test(prioridade) ? "amber" : "neutral";
+  // As cinco etapas da análise. "feita" acende o número da etapa quando ela já tem o que precisa.
+  const criticos = analise.ausentes.filter((x) => x.critico).length;
+  const nRefs = refs.casos.length + refs.jira.length + refs.artigos.length;
   const abas = [
-    { id: "diagnostico" as const, nome: "Diagnóstico", icon: LuScanSearch, cont: analise.ausentes.some((x) => x.critico) ? String(analise.ausentes.filter((x) => x.critico).length) : "", dica: "Informações essenciais ausentes" },
-    { id: "checklist" as const, nome: "Checklist", icon: LuClipboardCheck, cont: `${progresso.resolvidos}/${progresso.total}`, dica: "Itens resolvidos" },
-    { id: "referencias" as const, nome: "Referências", icon: LuLibrary, cont: busca ? String(refs.casos.length + refs.jira.length + refs.artigos.length) : "–", dica: "Casos, Jira e Base de Conhecimento" },
-    { id: "resultado" as const, nome: "Resultado", icon: LuFileCheck, cont: "", dica: "" },
+    { id: "identificacao" as const, nome: "Identificação", icon: LuIdCard, cont: criticos ? String(criticos) : "", dica: "Dados essenciais faltando", feita: analise.suficiente && !criticos },
+    { id: "diagnostico" as const, nome: "Diagnóstico", icon: LuScanSearch, cont: analise.suficiente ? `${analise.fatos.length}·${analise.hipoteses.length}` : "", dica: "Fatos · hipóteses", feita: analise.suficiente },
+    { id: "investigacao" as const, nome: "Investigação", icon: LuLibrary, cont: busca ? String(nRefs) : "–", dica: "Casos parecidos, Jira e Base de Conhecimento encontrados", feita: !!busca },
+    { id: "acoes" as const, nome: "Próximas ações", icon: LuClipboardCheck, cont: `${progresso.resolvidos}/${progresso.total}`, dica: "Itens do checklist resolvidos", feita: progresso.total > 0 && progresso.resolvidos === progresso.total },
+    { id: "encaminhamento" as const, nome: "Encaminhamento", icon: LuFileCheck, cont: "", dica: "", feita: concluida },
   ];
 
   return (
@@ -641,15 +649,6 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
               {avancado && caso?.capturadoEm && <small className="mono" title="Hora em que a extensão leu o chamado"> · {new Date(caso.capturadoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</small>}</span>
             {entrada.url && <a className="btn ghost sm" href={entrada.url} target="_blank" rel="noreferrer" title="Abrir o chamado no Salesforce"><LuExternalLink /> Salesforce</a>}
             <button className="btn ghost sm" onClick={novaAnalise} title="Começa uma análise em branco (a atual fica salva). Atalho: Alt+N"><LuPlus /> Nova</button>
-          </div>
-          <div className="ws-barra">
-            <nav className="tabs ws-tabs" role="tablist" aria-label="Etapas da análise">
-              {abas.map((t, i) => (
-                <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={sub === t.id} aria-controls="ws-painel" className={sub === t.id ? "on" : ""} onClick={() => setSub(t.id)} title={`${t.nome} (Alt+${i + 1})`}>
-                  <span className="ws-tab-n mono">{i + 1}</span><t.icon /> {t.nome}{t.cont && <span className="cont" title={t.dica}>{t.cont}</span>}
-                </button>
-              ))}
-            </nav>
             <div className="ws-acoes">
               {texto.trim() && <button className="btn sm" disabled={abrindoInv} onClick={() => void abrirInvestigacao()}
                 title="Cria uma investigação com o chamado e as pistas encontradas (caso parecido, Jira, artigo), cada uma com a origem.">
@@ -658,6 +657,15 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
               <button className="btn primary sm" disabled={!texto.trim()} onClick={analisar} title={texto.trim() ? "Busca referências e atualiza o diagnóstico (Ctrl+Enter)" : "Preencha assunto ou descrição para analisar"}>
                 <LuScanSearch /> Analisar</button>
             </div>
+          </div>
+          <div className="ws-barra">
+            <nav className="tabs ws-tabs" role="tablist" aria-label="Etapas da análise">
+              {abas.map((t, i) => (
+                <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={sub === t.id} aria-controls="ws-painel" className={sub === t.id ? "on" : ""} onClick={() => setSub(t.id)} title={`${t.nome} (Alt+${i + 1})`}>
+                  <span className={`ws-tab-n mono ${t.feita ? "feita" : ""}`} aria-label={t.feita ? "etapa com dados" : undefined}>{i + 1}</span>{t.nome}{t.cont && <span className="cont" title={t.dica}>{t.cont}</span>}
+                </button>
+              ))}
+            </nav>
           </div>
         </header>
         <div className="ws-corpo" style={{ ["--ctx-w" as string]: `${largura}px` }}>
@@ -745,16 +753,31 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
           }} onDoubleClick={() => setLargura(LARGURA_PADRAO)} />
 
         <section className="ws-painel" id="ws-painel" role="tabpanel" aria-labelledby={`tab-${sub}`}>
-          {sub === "diagnostico" && <Diagnostico a={analise} onChecklist={() => setSub("checklist")} />}
-          {sub === "checklist" && <ChecklistTecnico itens={checklist}
+          {sub === "identificacao" && <Identificacao a={analise} vazio={<SemTexto a={analise} />}
+            d={{ numero, assunto, status: statusCaso, prioridade, conta, seller, unidadeNegocio: caso?.unidadeNegocio, origem,
+              lidoEm: caso?.capturadoEm ? `${Object.keys(caso.campos).length} campos e ${caso.comentarios.length} comentários às ${new Date(caso.capturadoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : undefined }} />}
+          {sub === "diagnostico" && <Diagnostico a={analise} onAcoes={() => setSub("acoes")} />}
+          {sub === "acoes" && <ProximasAcoes a={analise} proximaAcao={trilha.proximaAcao}><ChecklistTecnico itens={checklist}
             onChange={(id, p) => setChecklist((l) => l.map((i) => (i.id === id ? { ...i, ...p } : i)))}
-            onReiniciar={() => setChecklist(checklistPadrao(analise.tipo.id))} />}
-          {sub === "resultado" && (analise.suficiente
+            onReiniciar={() => setChecklist(checklistPadrao(analise.tipo.id))} /></ProximasAcoes>}
+          {sub === "encaminhamento" && (analise.suficiente
             ? <Resultado secoes={secoes} editadas={new Set(Object.keys(edicoes) as SecaoId[])} esc={escalonamento} n2={camposN2} concluida={concluida}
                 onEditar={(id, t) => setEdicoes((e) => ({ ...e, [id]: t }))} onRestaurar={(id) => setEdicoes((e) => { const n = { ...e }; delete n[id]; return n; })}
                 onN2={levarN2} onConcluir={setConcluida} />
             : <div className="bloco"><div className="vazio"><LuFileCheck /><strong>Resultado indisponível</strong>Preencha o chamado (assunto e descrição) para gerar o resultado.</div></div>)}
-          <div className="stack" style={{ display: sub === "referencias" ? undefined : "none" }}>
+          <div className="stack" style={{ display: sub === "investigacao" ? undefined : "none" }}>
+          <div className="bloco">
+            <div className="bloco-head"><LuFolderSearch /> Evidências e histórico da investigação <span className="badge">{evidencias.length}</span><div className="spacer" />
+              {vinculada
+                ? <button className="btn ghost sm" onClick={abrirVinculada}>Abrir investigação ({SITUACOES[vinculada.situacao]})</button>
+                : texto.trim() && <button className="btn ghost sm" disabled={abrindoInv} onClick={() => void abrirInvestigacao()}>Abrir investigação</button>}</div>
+            <div className="bloco-body">
+              {evidencias.length === 0
+                ? <p className="muted small">Nenhuma evidência registrada. Adicione prints, logs do Kibana ou retornos de API no painel de contexto (à esquerda); elas entram no diagnóstico e no encaminhamento.</p>
+                : <ul>{evidencias.map((ev) => <li key={ev.id}>{ev.descricao || <span className="muted">sem descrição</span>}{ev.link && <> · <a href={ev.link} target="_blank" rel="noreferrer">link</a></>}<span className="origem">{ev.tipo}</span></li>)}</ul>}
+              {vinculada && <p className="muted small" style={{ marginTop: 6 }}>Investigação vinculada: {vinculada.evidencias.length} {vinculada.evidencias.length === 1 ? "evidência" : "evidências"} com origem, relatório técnico na aba Investigações.</p>}
+            </div>
+          </div>
           <details className="card stack ws-fontes" style={{ gap: 8 }} open={avancado}>
             <summary><h2>Fontes consultadas</h2><span className="muted small">{avancado ? "Base, Jira, Salesforce e diagnóstico técnico" : "Onde a análise procurou e diagnóstico para suporte"}</span></summary>
             <Fonte ok label="Base de Conhecimento e Central de Ajuda" detalhe="Pesquisa local." />
@@ -982,13 +1005,13 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
             <dt>{seller.trim() ? "Seller" : "Conta"}</dt><dd className={seller.trim() ? "mono" : ""}>{seller.trim() || conta || <span className="muted">não informado</span>}</dd>
             {avancado && caso && <><dt>Lido da tela</dt><dd className="mono">{Object.keys(caso.campos).length} campos · {caso.comentarios.length} coment.</dd></>}
           </dl>
-          <button className="wr-bloco wr-prog" onClick={() => setSub("checklist")} title="Abrir o checklist">
+          <button className="wr-bloco wr-prog" onClick={() => setSub("acoes")} title="Abrir próximas ações e checklist">
             <small>Checklist</small>
             <span className="wr-prog-num mono">{progresso.resolvidos}<i>/{progresso.total}</i></span>
             <span className="regua" aria-hidden="true">{Array.from({ length: Math.max(1, progresso.total) }, (_, k) => <i key={k} className={k < progresso.resolvidos ? "on" : ""} />)}</span>
           </button>
           {analise.suficiente && (
-            <button className="wr-bloco wr-decisao" onClick={() => setSub("resultado")} title="Ver a recomendação no Resultado">
+            <button className="wr-bloco wr-decisao" onClick={() => setSub("encaminhamento")} title="Ver a recomendação no Encaminhamento">
               <small>Recomendação</small><span className={`estado ${DECISAO_TOM[escalonamento.decisao] ?? "neutral"}`}>{escalonamento.titulo}</span>
             </button>
           )}
