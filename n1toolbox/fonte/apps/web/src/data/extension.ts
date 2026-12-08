@@ -5,6 +5,7 @@
  */
 import { BASE_MOTOR } from "./synchub";
 import { juntarCasos, lerRelatorioCsv, lerRelatorioLinhas, type CasoBase } from "../../../../packages/core/casos-base";
+import { casosParaColetar, chaveConversa, resumirConversa, type ConversaCaso, type EmailCaso } from "../../../../packages/core/conversa-casos";
 import { parseCsv } from "../../../../packages/core/sheet-validator";
 import { readXlsx } from "../../../../packages/core/xlsx-reader";
 import { ranquearPorTema, temaDoChamado, termosJira } from "../../../../packages/core/tema-chamado";
@@ -237,4 +238,43 @@ export async function importarArquivoBaseCasos(arquivo: File, etapa: Etapa = () 
   etapa(`Salvando ${r.casos.length} casos neste computador…`);
   await motorJson("/api/sf/base", { casos: r.casos, atualizadoEm: new Date().toISOString(), relatorio: "arquivo", colunas: r.colunas }, 30_000);
   return { total: r.casos.length, outrasUnidades: r.outrasUnidades, colunas: r.colunas };
+}
+
+/* ---------- Troca de e-mails dos casos da base ---------- */
+
+export async function carregarConversas(): Promise<Record<string, ConversaCaso>> {
+  try { return (await motorJson<{ conversas: Record<string, ConversaCaso> }>("/api/sf/emails", undefined, 15_000)).conversas ?? {}; } catch { return {}; }
+}
+
+export const apagarConversas = () => motorJson("/api/sf/emails", { acao: "limpar" }, 15_000);
+
+interface LidoDaExtensao { id: string; numero: string; responsavel?: string; emails?: EmailCaso[]; semId?: boolean; outraUnidade?: boolean }
+
+/**
+ * Um lote: a extensão lê os e-mails de até `tamanho` casos ainda sem conversa (fechados e mais recentes primeiro),
+ * a janela resume cada troca (pergunta + respostas do time) e o motor junta ao que já está guardado.
+ * Devolve quantos casos foram lidos no lote (0 = nada mais para ler).
+ */
+export async function coletarEmailsCasos(base: string, casos: CasoBase[], conversas: Record<string, ConversaCaso>, tamanho = 12,
+  tentados = new Set<string>()) {
+  // Caso que falhou neste ciclo (fora do ar, sem permissão) não volta para o começo da fila.
+  const lote = casosParaColetar(casos.filter((c) => !tentados.has(chaveConversa(c))), conversas, tamanho);
+  lote.forEach((c) => tentados.add(chaveConversa(c)));
+  if (!lote.length) return { lidos: 0, comResposta: 0, pedidos: 0, conversas };
+  const r = await pedir<{ casos: LidoDaExtensao[]; pedidos: number }>("sfEmailsCasos",
+    { base, casos: lote.map((c) => ({ id: c.id, numero: c.numero })), unidade: UNIDADE_ESPERADA }, 110_000);
+  const novas: Record<string, ConversaCaso> = {};
+  for (const x of r.casos ?? []) {
+    const original = lote.find((c) => (x.numero && c.numero === x.numero) || (x.id && c.id && c.id.slice(0, 15) === x.id.slice(0, 15)));
+    const chave = chaveConversa(original ?? x);
+    if (!chave) continue;
+    const conv = resumirConversa(x.emails ?? [], { id: x.id, numero: original?.numero || x.numero, responsavel: x.responsavel || original?.responsavel });
+    novas[chave] = { ...conv, ...(x.semId ? { semId: true } : {}), ...(x.outraUnidade ? { outraUnidade: true } : {}) };
+  }
+  if (Object.keys(novas).length) await motorJson("/api/sf/emails", { conversas: novas }, 30_000);
+  return {
+    lidos: Object.keys(novas).length, pedidos: lote.length,
+    comResposta: Object.values(novas).filter((c) => c.respostas.length).length,
+    conversas: { ...conversas, ...novas },
+  };
 }
