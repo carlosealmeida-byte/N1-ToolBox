@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LuCopy, LuEye, LuEyeOff, LuHistory, LuPencilLine, LuRotateCw, LuSearch, LuTrash2, LuTriangleAlert } from "react-icons/lu";
-import { useCopy } from "../../components/ui";
+import { PageHeader, useCopy } from "../../components/ui";
 import { catalogoConsultas, consultar, NOME_CURTO, type Consulta, type ResultadoConsulta } from "../../data/synchub";
 import { CATALOGO_PADRAO } from "../../data/consultas-catalogo";
 import { ChannelLogo, MotorOffline, useMotor } from "../order-integration/OrderIntegration";
@@ -148,14 +148,9 @@ export function ApiQueries() {
   const corCodigo = resultado ? (resultado.ok ? "ok" : resultado.codigo ? "bad" : "warn") : "";
 
   return (
+    <>
+      <PageHeader title="Consultas de API" subtitle="Consulte pedidos, produtos e imagens direto nas APIs dos canais e da Plugg.to, sem precisar do Postman." />
     <div className="hub">
-      <div className="hub-head">
-        <div>
-          <h1>Consultas de <b>API</b></h1>
-          <p>Consulte pedidos, produtos e imagens direto nas APIs dos canais e da Plugg.to, sem precisar do Postman.</p>
-        </div>
-      </div>
-
       <div className="hub-body">
         {motor === "offline" && <MotorOffline onRetry={verificar} extra="Você pode escolher a consulta e preencher os campos, mas ela só é executada pelo motor, no seu computador." />}
         {erroCatalogo && <MotorOffline onRetry={verificar} extra={erroCatalogo} />}
@@ -320,5 +315,6 @@ export function ApiQueries() {
         </div>
       )}
     </div>
+    </>
   );
 }

@@ -87,4 +87,6 @@ A próxima ação segue esta prioridade: descrever o problema, informar o dado c
 
 - Limpeza: 93 classes antigas que nenhuma tela usa mais (dashboard, lançador, linha do tempo e painéis da versão anterior) saíram de `app.css` e `bancada.css` (106 KB → 84 KB). A busca considera classes montadas em código (`prefixo-${…}`). As 15 telas foram comparadas em tema escuro e claro, antes e depois, sem diferença de layout.
 
+- Cabeçalho único: Consultas de API e Integração de pedidos passaram a usar o mesmo `PageHeader` das outras telas (título simples, subtítulo e, na Integração, a escolha de modo como ação). O conteúdo e a comunicação com o motor não mudaram. A Base de conhecimento já usava o `PageHeader`. As regras `.hub-head` e as últimas classes antigas sem uso saíram do CSS.
+
 Tabela densa reutilizável: `.tabela`, `.tabela-cab`, `.tabela-linha` (`.clicavel` para linhas que abrem algo), `.tabela-vazia`; a grade de colunas vem de uma classe própria de cada uso (ex.: `.db-casos-grade`).

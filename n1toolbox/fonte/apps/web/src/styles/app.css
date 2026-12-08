@@ -210,11 +210,6 @@ a.btn { background: var(--surface); }
 
 /* Telas do SyncHub (Pedidos / Consultas) ------------------------------------ */
 .hub { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
-.hub-head { display: flex; align-items: flex-end; gap: 20px; padding: 32px 32px 26px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-.hub-head img { width: 44px; height: 44px; border-radius: 12px; }
-.hub-head h1 { font-family: var(--display); font-size: clamp(28px, 3vw, 38px); font-weight: 500; letter-spacing: -0.035em; line-height: 1.05; }
-.hub-head h1 b { font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -0.01em; color: var(--accent); }
-.hub-head p { color: var(--muted); margin-top: 8px; font-size: 14.5px; }
 .hub-body { padding: 24px 32px 32px; }
 .seg { display: inline-flex; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 3px; gap: 2px; margin-left: auto; }
 .seg button { border: 0; background: none; border-radius: 999px; padding: 7px 15px; font-weight: 500; color: var(--muted); cursor: pointer; font-size: 13px; transition: background 0.25s var(--ease), color 0.2s; }
@@ -367,7 +362,7 @@ a.btn { background: var(--surface); }
 @media (max-width: 1100px) { .hub-grid { grid-template-columns: 1fr; } }
 @media (max-width: 960px) {
   .grid-2, .split, .theme-options { grid-template-columns: 1fr; }
-  .hub-head, .hub-body { padding-left: 20px; padding-right: 20px; }
+  .hub-body { padding-left: 20px; padding-right: 20px; }
 }
 
 /* Diagnóstico e Recorrências -------------------------------------------- */
@@ -542,10 +537,9 @@ button.dg-bar:hover { background: var(--surface-2); }
 /* títulos: sem itálico serifado; a última palavra ganha só a cor de destaque */
 .page-head { margin-bottom: 24px; padding-bottom: 18px; }
 .page-head h1 { font-size: clamp(24px, 2.4vw, 30px); font-weight: 600; letter-spacing: -0.025em; }
-.page-head h1 b, .hub-head h1 b { font-family: var(--display); font-style: normal; font-weight: 600; letter-spacing: -0.025em;
+.page-head h1 b { font-family: var(--display); font-style: normal; font-weight: 600; letter-spacing: -0.025em;
   background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .page-head p { font-size: 13.5px; margin-top: 6px; }
-.hub-head h1 { font-size: clamp(24px, 2.4vw, 30px); font-weight: 600; letter-spacing: -0.025em; }
 .content { padding: 32px 40px 64px; max-width: 1440px; }
 .crumb { margin-bottom: 12px; }
 
@@ -795,7 +789,7 @@ body { font-size: 13.5px; background: var(--bg); font-feature-settings: "ss01", 
 .input:focus, .textarea:focus, .select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
 .card { border-color: var(--border); border-radius: var(--radius-lg); }
 .badge { border-radius: 5px; }
-.page-head h1 b, .hub-head h1 b { background: none; -webkit-background-clip: initial; background-clip: initial; color: var(--accent-strong); }
+.page-head h1 b { background: none; -webkit-background-clip: initial; background-clip: initial; color: var(--accent-strong); }
 .page-head h1 { font-size: clamp(22px, 2.1vw, 26px); letter-spacing: -0.03em; }
 .page-head { border-bottom-color: var(--border-soft); }
 
@@ -838,10 +832,6 @@ body { font-size: 13.5px; background: var(--bg); font-feature-settings: "ss01", 
 .conexoes { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); padding: 10px 12px 12px; }
 
 /* Responsivo --------------------------------------------------------------- */
-@media (max-width: 1280px) {
-  .dash { grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; }
-  .fila-cab, .fila-linha { grid-template-columns: 104px minmax(0, 1fr) 108px 92px 60px 20px; }
-}
 @media (max-width: 1100px) {
   .app:not(.recolhido) { --sb-w: 60px; }
   .app:not(.recolhido) .brand-txt, .app:not(.recolhido) .nav-txt, .app:not(.recolhido) .sb-nova span, .app:not(.recolhido) .sb-versao { display: none; }

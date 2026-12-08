@@ -6,7 +6,7 @@ import {
   CAMPOS_ID, MAX_PEDIDOS, NOMES_MODO, ROTAS_PADRAO, extrairPedidos, idsDaRota, montarUrl,
   type Modo, type Rotas,
 } from "../../../../../packages/core/order-integration";
-import { Notice, useCopy } from "../../components/ui";
+import { Notice, PageHeader, useCopy } from "../../components/ui";
 import { useSetting } from "../../data/storage";
 import { DICA_CANAL, NOME_CURTO, integrar, rotasSyncHub, statusSyncHub } from "../../data/synchub";
 import { CHANNEL_LOGOS } from "../../data/channel-logos";
@@ -116,19 +116,16 @@ export function OrderIntegration() {
   const semMotor = motor !== "online" && linhas.length > 0;
 
   return (
+    <>
+      <PageHeader title="Integração de pedidos" subtitle="Pedidos dos marketplaces integrados à Plugg.to, sem abrir o aplicativo de cada canal."
+        actions={
+          <div className="seg" role="tablist">
+            {(["pedido", "todos"] as Modo[]).map((m) => (
+              <button key={m} className={m === modo ? "on" : ""} disabled={rodando || !modoTemCanais(m)} onClick={() => setModo(m)}>{NOMES_MODO[m]}</button>
+            ))}
+          </div>
+        } />
     <div className="hub">
-      <div className="hub-head">
-        <div>
-          <h1>Integração de <b>Pedidos</b></h1>
-          <p>Pedidos dos marketplaces integrados à Plugg.to, sem abrir o aplicativo de cada canal.</p>
-        </div>
-        <div className="seg" role="tablist">
-          {(["pedido", "todos"] as Modo[]).map((m) => (
-            <button key={m} className={m === modo ? "on" : ""} disabled={rodando || !modoTemCanais(m)} onClick={() => setModo(m)}>{NOMES_MODO[m]}</button>
-          ))}
-        </div>
-      </div>
-
       <div className="hub-body">
         {motor === "offline" && <MotorOffline onRetry={verificar} extra="Sem ele, esta tela só gera os links das rotas." />}
         {erroRotas && <div style={{ marginBottom: 16 }}><Notice tone="amber">{erroRotas}</Notice></div>}
@@ -271,5 +268,6 @@ export function OrderIntegration() {
         </div>
       </div>
     </div>
+    </>
   );
 }

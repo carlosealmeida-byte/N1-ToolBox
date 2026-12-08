@@ -90,9 +90,9 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 
 /* Títulos de tela: 20 px, neutros. A palavra em destaque deixa de ser colorida. */
 .page-head { margin-bottom: 20px; padding-bottom: 16px; }
-.page-head h1, .hub-head h1 { font-family: var(--font); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; }
-.page-head h1 b, .hub-head h1 b { font: inherit; color: inherit; background: none; -webkit-background-clip: initial; background-clip: initial; }
-.page-head p, .hub-head p { font-size: 13.5px; color: var(--muted); margin-top: 4px; }
+.page-head h1 { font-family: var(--font); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; }
+.page-head h1 b { font: inherit; color: inherit; background: none; -webkit-background-clip: initial; background-clip: initial; }
+.page-head p { font-size: 13.5px; color: var(--muted); margin-top: 4px; }
 .card h2 { font-size: 15px; font-weight: 600; letter-spacing: 0; }
 
 /* Controles ----------------------------------------------------------------- */
@@ -138,8 +138,6 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .card .card, .card .panel-green, .hub .panel-green, .card .notice:not(.amber) { background: none; border: 0; padding: 0; border-radius: 0; }
 .card .card { border-top: 1px solid var(--border); padding-top: 16px; }
 .hub { border-radius: var(--radius-lg); }
-.hub-head { padding: 20px 24px 16px; }
-.hub-head img { width: 32px; height: 32px; border-radius: 8px; }
 .hub-body { padding: 20px 24px 24px; }
 .panel-green { border-radius: var(--radius-lg); background: none; }
 .notice { border-radius: var(--radius); }
