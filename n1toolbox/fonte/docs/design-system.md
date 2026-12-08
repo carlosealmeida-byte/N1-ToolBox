@@ -89,4 +89,6 @@ A próxima ação segue esta prioridade: descrever o problema, informar o dado c
 
 - Cabeçalho único: Consultas de API e Integração de pedidos passaram a usar o mesmo `PageHeader` das outras telas (título simples, subtítulo e, na Integração, a escolha de modo como ação). O conteúdo e a comunicação com o motor não mudaram. A Base de conhecimento já usava o `PageHeader`. As regras `.hub-head` e as últimas classes antigas sem uso saíram do CSS.
 
+- Conciliação com o PR 48 (revisão do motor e da extensão): as correções do motor, da extensão 0.7.4 e o tempo de espera do Jira entram sem mudança. Nas telas, ficou a versão do redesign: o rodapé fixo do menu, que o PR 48 trocava por estado real, já foi substituído pela contagem de conexões; a saudação de madrugada e o botão primário desativado já estavam iguais. Do PR 48 veio também o texto "Gerados do chamado" nos termos de busca.
+
 Tabela densa reutilizável: `.tabela`, `.tabela-cab`, `.tabela-linha` (`.clicavel` para linhas que abrem algo), `.tabela-vazia`; a grade de colunas vem de uma classe própria de cada uso (ex.: `.db-casos-grade`).

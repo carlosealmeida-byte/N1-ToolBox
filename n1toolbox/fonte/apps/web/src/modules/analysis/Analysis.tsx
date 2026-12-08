@@ -734,7 +734,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
             <div>
               <label className="label" htmlFor="an-q">Termos de busca</label>
               <div className="input-wrap">
-                <input id="an-q" className="input" value={termos} onChange={(e) => setTermos(e.target.value)} onKeyDown={(e) => e.key === "Enter" && pesquisar()} placeholder="Gerados do chamado — ajuste se quiser" />
+                <input id="an-q" className="input" value={termos} onChange={(e) => setTermos(e.target.value)} onKeyDown={(e) => e.key === "Enter" && pesquisar()} placeholder="Gerados do chamado" />
                 <button className="btn" disabled={!texto.trim() && !termos.trim()} onClick={pesquisar} title="Refaz só a busca de referências"><LuRefreshCw /></button>
               </div>
             </div>

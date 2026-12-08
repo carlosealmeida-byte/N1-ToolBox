@@ -169,7 +169,10 @@ def _get_uma_vez(caminho, token=None):
         raise RuntimeError("O Jira não respondeu em 15 s. Confira se o jira.linx.com.br abre no navegador.") from None
     if "json" not in tipo:
         raise RuntimeError("O Jira não aceitou o token (pediu login). Confira se o token está certo.")
-    return json.loads(corpo)
+    try:
+        return json.loads(corpo)
+    except ValueError:
+        raise RuntimeError("O Jira devolveu uma resposta incompleta. Tente de novo.") from None
 
 
 def testar(token=None):
@@ -256,3 +259,5 @@ def atender(acao, payload):
         return {"ok": True, "data": issue(payload.get("key"))}
     except RuntimeError as erro:
         return {"ok": False, "erro": f"Jira (token): {erro}"}
+    except (KeyError, TypeError, AttributeError):  # resposta fora do formato esperado (issue sem chave etc.)
+        return {"ok": False, "erro": "Jira (token): o Jira respondeu algo inesperado. Tente de novo."}

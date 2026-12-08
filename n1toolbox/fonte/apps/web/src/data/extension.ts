@@ -87,7 +87,7 @@ export async function casoCapturado(): Promise<CasoSalesforce | null> {
 export async function buscarJira(termos: string, texto = "", titulo = "") {
   const tema = temaDoChamado(texto || termos, titulo);
   const consulta = termosJira(tema, termos);
-  const r = await pedir<{ jql: string; urlBusca: string; issues: JiraIssueResumo[] }>("jiraSearch", { termos: consulta, max: 40 });
+  const r = await pedir<{ jql: string; urlBusca: string; issues: JiraIssueResumo[] }>("jiraSearch", { termos: consulta, max: 40 }, 45_000);
   return { ...r, issues: ranquearPorTema(r.issues, tema, `${consulta} ${termos}`), tema: [...tema.assuntos.slice(0, 1).map((a) => a.nome), ...tema.canais.map((c) => c.nome)] };
 }
 export const detalheJira = (key: string) => pedir<JiraIssueDetalhe>("jiraIssue", { key });

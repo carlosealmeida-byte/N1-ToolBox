@@ -80,6 +80,14 @@ class TestJiraDireto(unittest.TestCase):
         self.assertEqual(i["descricao"], "a link b")
         self.assertEqual(i["comentarios"][0]["autor"], "Dev")
 
+    def test_resposta_fora_do_formato_vira_erro(self):
+        # Issue sem "key" na busca: antes o KeyError escapava e a janela ficava sem resposta.
+        jira_direto.salvar_token(TOKEN)
+        with mock.patch.object(jira_direto, "_get", return_value={"issues": [{"fields": {}}]}):
+            r = jira_direto.atender("jiraSearch", {"termos": "notas shopee"})
+        self.assertFalse(r["ok"])
+        self.assertIn("inesperado", r["erro"])
+
     def test_token_recusado_explica(self):
         with self.assertRaises(RuntimeError) as e:
             jira_direto.testar("TokenErrado1234567890abcdefgh")
