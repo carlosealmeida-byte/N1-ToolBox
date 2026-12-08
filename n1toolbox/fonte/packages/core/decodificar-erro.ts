@@ -47,7 +47,7 @@ const HTTP: Record<number, { nome: string; significado: string }> = {
 function verificarPara(codigo: number): string[] {
   if (codigo === 400 || codigo === 422) return [
     "Ler a mensagem da API e conferir no payload enviado o campo que ela cita.",
-    "Comparar com um payload que funcionou (Ferramentas > Comparador de payloads).",
+    "Comparar com um payload que funcionou (Ferramentas > Erros e payloads, aba Comparar payloads).",
   ];
   if (codigo === 401) return ["Testar o token do seller em Consultas de API, no mesmo canal.", "Ver no histórico do chamado se a conta foi reconectada ou o token trocado."];
   if (codigo === 403) return ["Conferir as permissões concedidas ao aplicativo no canal.", "Repetir a mesma consulta com a credencial do seller para comparar."];
