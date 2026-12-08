@@ -378,3 +378,8 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .dec-oc small { font-size: 11.5px; color: var(--muted); }
 .dec-res .db-atalhos button { height: auto; min-height: 40px; padding: 6px 8px; }
 @media (max-width: 1000px) { .dec { grid-template-columns: minmax(0, 1fr); } }
+
+/* Fase 4: conferência do conteúdo da planilha */
+.conf-grade { grid-template-columns: 90px minmax(0, 0.9fr) minmax(0, 0.8fr) minmax(0, 2fr); }
+.conf-valor { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.conf-grade .estado { margin-right: 6px; }

@@ -5,6 +5,7 @@ import {
 } from "../../../../../packages/core/sheet-validator";
 import { OFFICIAL_SHEET_MODELS } from "../../data/official-sheet-models";
 import { readXlsx } from "../../../../../packages/core/xlsx-reader";
+import { conferirConteudo, NOME_AVISO } from "../../../../../packages/core/conferencia-planilha";
 import { Notice, PageHeader, useToast } from "../../components/ui";
 import { uid, useCollection } from "../../data/storage";
 
@@ -58,6 +59,7 @@ export function SheetValidator({ onBack }: { onBack?: () => void }) {
   const model = models.find((m) => m.id === modelId) ?? models[0];
   const result = useMemo(() => (data && model ? validateSheet(data, model) : null), [data, model]);
   const issues = result?.issues.filter((i) => filter === "all" || i.kind === filter) ?? [];
+  const avisos = useMemo(() => (data ? conferirConteudo(data) : []), [data]);
 
   const onFile = async (f: File) => {
     setError(null);
@@ -133,7 +135,9 @@ export function SheetValidator({ onBack }: { onBack?: () => void }) {
               <h2>Resultado</h2>
               <span className="muted small">{data.fileName} · {result.totalRows} linhas de dados</span>
               <div className="spacer" />
-              {result.issues.length === 0 ? <span className="badge green"><LuCircleCheck /> Planilha OK</span> : <span className="badge red">{result.issues.length} problema(s)</span>}
+              {result.issues.length > 0 ? <span className="badge red">{result.issues.length} problema(s)</span>
+                : avisos.length > 0 ? <span className="badge amber"><LuTriangleAlert /> Estrutura OK · {avisos.length} aviso(s)</span>
+                : <span className="badge green"><LuCircleCheck /> Planilha OK</span>}
             </div>
 
             <div className="status-list">
@@ -143,7 +147,31 @@ export function SheetValidator({ onBack }: { onBack?: () => void }) {
               <SummaryLine ok={result.emptyCells === 0} label="Campos vazios" value={`${result.emptyCells} encontrado(s)`} warn />
               <SummaryLine ok={result.unknownColumns === 0} label="Colunas não reconhecidas" value={`${result.unknownColumns} encontrada(s)`} warn />
               {result.headerVariations > 0 && <SummaryLine ok={false} label="Cabeçalhos com texto diferente do modelo" value={`${result.headerVariations} (reconhecidos)`} warn />}
+              <SummaryLine ok={avisos.length === 0} label="Conferência do conteúdo" value={`${avisos.length} aviso(s)`} warn />
             </div>
+
+            {avisos.length > 0 && (
+              <section className="db-sec" aria-labelledby="conf-tit">
+                <header className="db-sec-head">
+                  <h2 id="conf-tit">Conferência do conteúdo</h2>
+                  <span className="muted small">avisos sobre os valores; não mudam o resultado do modelo oficial</span>
+                </header>
+                <div className="tabela" role="table" aria-label="Avisos do conteúdo">
+                  <div className="tabela-cab conf-grade" role="row">
+                    <span role="columnheader">Linha</span><span role="columnheader">Coluna</span><span role="columnheader">Valor</span><span role="columnheader">Aviso</span>
+                  </div>
+                  {avisos.slice(0, 200).map((a, n) => (
+                    <div key={n} className="tabela-linha conf-grade" role="row">
+                      <span role="cell" className="mono small">{a.linhas.length > 4 ? `${a.linhas.slice(0, 4).join(", ")}…` : a.linhas.join(", ")}</span>
+                      <span role="cell" className="small"><span className="mono muted">{a.colunaLetra} · </span>{a.coluna}</span>
+                      <span role="cell" className="mono small conf-valor" title={JSON.stringify(a.valor)}>{JSON.stringify(a.valor)}</span>
+                      <span role="cell" className="small"><span className={`estado ${a.nivel === "info" ? "blue" : "amber"}`}>{NOME_AVISO[a.tipo]}</span> <span className="muted">{a.mensagem}</span></span>
+                    </div>
+                  ))}
+                </div>
+                {avisos.length > 200 && <p className="muted small">Mostrando 200 de {avisos.length}.</p>}
+              </section>
+            )}
 
             {result.issues.length > 0 && (
               <>
