@@ -375,3 +375,38 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .conf-valor { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .conf-grade .estado { margin-right: 6px; }
 .dg-radar { margin: 4px 0 18px; }
+
+/* Busca no Elastic */
+.els-busca { display: flex; align-items: flex-start; gap: 10px; }
+.els-caixa { position: relative; flex: 1; min-width: 0; display: flex; }
+.els-lupa { position: absolute; left: 14px; top: 15px; width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
+.els-entrada { flex: 1; min-height: 50px; resize: vertical; padding: 13px 44px 13px 40px; font-size: 15px; line-height: 1.45; }
+.els-limpar { position: absolute; right: 8px; top: 10px; width: 30px; height: 30px; border: 0; background: none; }
+.els-busca > .btn { height: 50px; padding: 0 18px; flex: none; }
+.els-exemplos { margin: 10px 0 22px; align-items: center; }
+.els-exemplos .chip { font-size: 12.5px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.els-meio { margin-bottom: 26px; }
+.els-meio .dec-dl dd { align-items: center; }
+.els-de-ate { font-variant-numeric: tabular-nums; }
+.els-fora { text-decoration: line-through; color: var(--danger) !important; }
+.els-kql { margin: 0; padding: 12px 14px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--border-soft); font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+.els-lista { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.els-doc + .els-doc { border-top: 1px solid var(--border-soft); }
+.els-doc-cab { display: grid; grid-template-columns: 16px 132px 70px minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; min-height: 40px; padding: 6px 12px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.els-doc-cab:hover, .els-doc.on .els-doc-cab { background: var(--surface-2); }
+.els-doc-cab svg { width: 14px; height: 14px; color: var(--muted); }
+.els-hora { color: var(--text-2); font-size: 12px; }
+.els-txt { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.els-doc-corpo { padding: 10px 14px 14px 40px; display: flex; flex-direction: column; gap: 10px; background: var(--surface-2); }
+.els-json { margin: 0; max-height: 420px; overflow: auto; padding: 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border-soft); font-size: 12px; line-height: 1.5; }
+.els-conexao { margin-bottom: 24px; padding: 16px 18px; border: 1px solid var(--border); border-radius: var(--radius); gap: 14px; }
+.els-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px 16px; }
+.els-campo { display: flex; flex-direction: column; min-width: 0; }
+.els-campo .seg { align-self: flex-start; }
+.els-larga { grid-column: 1 / -1; }
+.els-mais summary { cursor: pointer; color: var(--text-2); }
+.els-mais[open] { display: flex; flex-direction: column; gap: 10px; }
+.els-mais p { margin: 4px 0 0; }
+.els-campo .seg button { white-space: nowrap; padding: 7px 12px; }
+.els-dupla { grid-column: span 2; }
+@media (max-width: 900px) { .els-dupla { grid-column: auto; } }

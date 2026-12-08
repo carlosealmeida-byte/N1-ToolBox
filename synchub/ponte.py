@@ -28,6 +28,7 @@ from urllib.parse import parse_qs, urlparse
 from . import base_conhecimento
 from . import __version__
 from .caminhos import RAIZ
+from . import elastic
 from . import jira_direto
 from .status_plugg import StatusPlugg
 from . import saude
@@ -289,6 +290,8 @@ class Ponte(BaseHTTPRequestHandler):
                 return self._json(400, {"erro": "Incidente inválido."})
             except Exception:
                 return self._json(502, {"erro": "Não foi possível abrir o incidente na página de status agora."})
+        if caminho == "/api/elastic/config":
+            return self._json(200, elastic.config_publica())
         if caminho == "/api/jira/status":
             return self._json(200, {"token": jira_direto.tem_token()})
         if caminho == "/api/caso":
@@ -324,7 +327,8 @@ class Ponte(BaseHTTPRequestHandler):
         caminho = urlparse(self.path).path
         if caminho not in ("/api/integrar", "/api/consultar", "/api/extensao/pedir", "/api/extensao/instalar", "/api/janela/abrir",
                            "/api/app/atualizar", "/api/jira/token", "/api/sf/base", "/api/kb/imagem",
-                           "/api/investigacoes", "/api/relatorio/exportar", "/api/kb/artigos") \
+                           "/api/investigacoes", "/api/relatorio/exportar", "/api/kb/artigos",
+                           "/api/elastic/config", "/api/elastic/buscar") \
                 and ("POST", caminho) not in ROTAS_DA_EXTENSAO:
             return self._json(404, {"erro": "Rota não encontrada."})
         try:
@@ -347,6 +351,8 @@ class Ponte(BaseHTTPRequestHandler):
             return self._json(200, {"ok": True})
         if caminho == "/api/jira/token":
             return self._json(*jira_token(dados))
+        if caminho in ("/api/elastic/config", "/api/elastic/buscar"):
+            return self._json(*elastic_post(caminho, dados))
         if caminho == "/api/sf/base":
             return self._json(*salvar_base_casos(dados))
         if caminho == "/api/investigacoes":
@@ -535,6 +541,18 @@ def jira_token(dados):
         return 200, {"token": True, **usuario}
     except (RuntimeError, ValueError, OSError) as erro:
         return 400, {"erro": str(erro)}
+
+
+def elastic_post(caminho, dados):
+    """Busca no Elastic: conexão (salvar/testar/apagar) e busca somente leitura. Nunca devolve a credencial."""
+    try:
+        if caminho == "/api/elastic/config":
+            return 200, elastic.configurar(dados)
+        return 200, elastic.buscar(dados)
+    except ValueError as erro:
+        return 400, {"erro": str(erro)}
+    except (RuntimeError, OSError) as erro:
+        return 502, {"erro": str(erro)}
 
 
 def apagar_restos_da_ia():
