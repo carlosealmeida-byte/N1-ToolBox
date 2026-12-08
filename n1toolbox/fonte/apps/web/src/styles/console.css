@@ -11,33 +11,6 @@
   - Tipografia: Space Grotesk nos títulos, Inter no texto, JetBrains Mono em dados e na "voz técnica"
     (rótulos de grupo, números, atalhos).
 */
-:root {
-  --display: "Space Grotesk", "Inter", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  --topbar-h: 48px;
-  --status-h: 28px;
-  --chassi: #e9e9ee;
-  --bandeja: #f7f7f9;
-  --sb-w: 232px;
-  --ease-mola: cubic-bezier(0.22, 1.2, 0.36, 1);
-  --regua: repeating-linear-gradient(90deg, var(--border-strong) 0 1px, transparent 1px 8px);
-  --regua-5: repeating-linear-gradient(90deg, var(--muted) 0 1px, transparent 1px 40px);
-}
-:root[data-theme="dark"] {
-  --chassi: #08080a;
-  --bandeja: #0e0e12;
-  --bg: #0e0e12;
-  --surface: #121217;
-  --surface-2: #18181e;
-  --surface-3: #1f1f26;
-  --raised: #18181e;
-  --border: #23232b;
-  --border-soft: #1a1a21;
-  --border-strong: #31313b;
-  --text: #ececf1;
-  --text-2: #b6b6c2;
-  --muted: #8a8a98;
-  --placeholder: #62626e;
-}
 
 body { background: var(--chassi); }
 h1, h2, h3 { font-family: var(--display); }
@@ -373,3 +346,12 @@ button.wr-bloco:hover small { color: var(--text-2); }
 .db-simples .db-topo { gap: 22px; }
 .ws-fontes { background: none !important; }
 .ws-fontes summary span { font-size: 12.5px; }
+
+/* Falha isolada de um módulo (components/FalhaModulo.tsx) ---------------------------------------- */
+.falha-modulo { display: flex; gap: var(--sp-4); max-width: 720px; margin: var(--sp-8) auto; padding: var(--sp-5) var(--sp-6); border: 1px solid var(--danger-border); border-radius: var(--radius-lg); background: var(--danger-soft); }
+.falha-icone { width: 20px; height: 20px; flex: none; color: var(--danger); margin-top: 2px; }
+.falha-corpo { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.falha-corpo h2 { font-size: var(--fs-h3); font-weight: 600; }
+.falha-corpo p { color: var(--text-2); }
+.falha-detalhe { display: block; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); font-size: var(--fs-code); color: var(--text-2); overflow-wrap: anywhere; }
+.falha-corpo .row { margin-top: var(--sp-2); }

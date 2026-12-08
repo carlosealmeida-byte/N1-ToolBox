@@ -59,7 +59,7 @@ async function carregarBase() {
   const local = lerLocal();
   const c = decidirCarga(doMotor, !!local?.length, pendente());
   if (c.acao === "usar-local") return mudar({ artigos: local ?? [], onde: "local", aviso: c.motivo });
-  if (c.acao === "usar-motor") return mudar({ artigos: doMotor!.artigos, onde: "motor", aviso: "" });
+  if (c.acao === "usar-motor") return mudar({ artigos: Array.isArray(doMotor!.artigos) ? doMotor!.artigos : [], onde: "motor", aviso: "" });
   try {
     const r = await enviar(c.acao === "migrar" ? "migrar" : "substituir", local!);
     if (r.gravados !== local!.length) throw new Error("O motor não confirmou todos os artigos.");
@@ -67,7 +67,7 @@ async function carregarBase() {
     mudar({ artigos: local!, onde: "motor", aviso: "" });
   } catch (e) {
     // migração recusada (o motor já tem base): fica com a do motor e mantém a cópia local intacta
-    if ((e as { status?: number }).status === 409 && doMotor) return mudar({ artigos: doMotor.artigos, onde: "motor", aviso: "" });
+    if ((e as { status?: number }).status === 409 && doMotor) return mudar({ artigos: Array.isArray(doMotor.artigos) ? doMotor.artigos : [], onde: "motor", aviso: "" });
     mudar({ artigos: local!, onde: "local", aviso: `Não foi possível passar a base para o motor: ${(e as Error).message} Ela continua nesta janela.` });
   }
 }

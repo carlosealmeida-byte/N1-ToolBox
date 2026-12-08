@@ -1,0 +1,122 @@
+/*
+  N1 Toolbox — tokens de design (fonte única).
+  Antes, os tokens eram redefinidos em cinco camadas (app.css: Visual 2, 3 e 5; bancada.css; console.css) e o
+  valor que valia dependia da ordem dos arquivos. Agora todos ficam aqui e os outros arquivos só os usam.
+  Identidade: chassi grafite quase preto, bandeja um tom acima, um violeta só (foco, seleção, ação principal).
+  Tema: <html data-theme="light|dark">. --accent vem de Configurações (theme.ts) e todos os tons dela derivam
+  com color-mix, então qualquer cor escolhida funciona nos dois temas.
+*/
+:root {
+  color-scheme: light;
+
+  /* Fundos: chassi (menu, barra superior e de status) > bandeja (área de trabalho) > superfícies */
+  --chassi: #e9e9ee;
+  --bandeja: #f7f7f9;
+  --bg: #f5f5f7;
+  --surface: #ffffff;          /* objeto sobre a bandeja: campo, tabela, painel */
+  --surface-2: #eeeff2;        /* hover, faixa de cabeçalho, segmento */
+  --surface-3: #e5e6ea;        /* selecionado sem destaque, trilho */
+  --raised: #f0f1f4;           /* menus e popovers */
+
+  /* Bordas */
+  --border-soft: #eaebef;      /* divisória entre linhas */
+  --border: #e1e2e7;           /* contorno de objeto */
+  --border-strong: #cbcdd4;    /* hover e controles */
+
+  /* Texto */
+  --text: #15161a;             /* principal */
+  --text-2: #43464e;           /* secundário */
+  --muted: #61656e;            /* auxiliar (rótulos, metadados) */
+  --placeholder: #8c9099;
+
+  /* Destaque e estados */
+  --accent: #7462e8;
+  --accent-2: #2f6fd6;
+  --info: #2f6fd6;
+  --success: #17804f;
+  --warn: #946000;
+  --danger: #c4372b;
+
+  /* Forma e movimento */
+  --radius-sm: 6px;
+  --radius: 6px;
+  --radius-lg: 10px;
+  --rail: 2px;
+  --shadow: none;
+  --shadow-pop: 0 1px 0 rgba(15, 17, 23, 0.04), 0 18px 48px -18px rgba(15, 17, 23, 0.28);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-mola: cubic-bezier(0.22, 1.2, 0.36, 1);
+  --t-fast: 120ms;
+  --t-med: 220ms;
+
+  /* Tipografia: Inter na interface, Space Grotesk em títulos, JetBrains Mono em dados técnicos e logs */
+  --font: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --display: "Space Grotesk", "Inter", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, Consolas, "SF Mono", Menlo, monospace;
+  --serif: "Instrument Serif", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --fs-micro: 10.5px;  /* rótulo mono de grupo, atalhos */
+  --fs-aux: 12px;      /* metadados, ajuda de campo */
+  --fs-ui: 13.5px;     /* texto de interface */
+  --fs-body: 14px;     /* leitura */
+  --fs-h3: 15px;       /* título de seção */
+  --fs-h2: 18px;       /* título de painel */
+  --fs-h1: 24px;       /* título de tela */
+  --fs-code: 12.5px;   /* dados técnicos, payloads e logs */
+
+  /* Espaçamento (base 4) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* Estrutura */
+  --sb-w: 232px;
+  --topbar-h: 48px;
+  --status-h: 28px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --chassi: #08080a;
+  --bandeja: #0e0e12;
+  --bg: #0e0e12;
+  --surface: #121217;
+  --surface-2: #18181e;
+  --surface-3: #1f1f26;
+  --raised: #18181e;
+  --border-soft: #1a1a21;
+  --border: #23232b;
+  --border-strong: #31313b;
+  --text: #ececf1;
+  --text-2: #b6b6c2;
+  --muted: #8a8a98;
+  --placeholder: #62626e;
+  --accent-2: #5b9cf5;
+  --info: #5b9cf5;
+  --success: #3fb97a;
+  --warn: #e5a33b;
+  --danger: #ef5d5d;
+  --shadow-pop: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 24px 64px -16px rgba(0, 0, 0, 0.75);
+}
+
+/* Tons derivados: nunca escreva a cor à mão, derive daqui. */
+:root {
+  --accent-strong: color-mix(in srgb, var(--accent) 82%, #000);
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  --accent-softer: color-mix(in srgb, var(--accent) 5%, var(--surface));
+  --accent-border: color-mix(in srgb, var(--accent) 30%, var(--surface));
+  --success-soft: color-mix(in srgb, var(--success) 11%, var(--surface));
+  --success-border: color-mix(in srgb, var(--success) 28%, var(--surface));
+  --danger-soft: color-mix(in srgb, var(--danger) 11%, var(--surface));
+  --danger-border: color-mix(in srgb, var(--danger) 28%, var(--surface));
+  --warn-soft: color-mix(in srgb, var(--warn) 10%, var(--surface));
+  --warn-border: color-mix(in srgb, var(--warn) 28%, var(--surface));
+  --info-soft: color-mix(in srgb, var(--info) 10%, var(--surface));
+  --info-border: color-mix(in srgb, var(--info) 28%, var(--surface));
+  --regua: repeating-linear-gradient(90deg, var(--border-strong) 0 1px, transparent 1px 8px);
+  --regua-5: repeating-linear-gradient(90deg, var(--muted) 0 1px, transparent 1px 40px);
+}
+:root[data-theme="dark"] { --accent-strong: color-mix(in srgb, var(--accent) 70%, #fff); }
