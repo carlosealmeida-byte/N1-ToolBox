@@ -1,12 +1,12 @@
 import type { IconType } from "react-icons";
 import {
   LuHouse, LuMessagesSquare, LuShieldCheck, LuBookOpen, LuZap, LuChartColumn, LuSettings,
-  LuListOrdered, LuFileSpreadsheet, LuGitCompare, LuBug, LuMessageSquareText, LuRefreshCw, LuDatabase, LuActivity, LuPlug,
+  LuListOrdered, LuFileSpreadsheet, LuGitCompare, LuBug, LuMessageSquareText, LuRefreshCw, LuDatabase, LuActivity, LuPlug, LuFileSearch,
 } from "react-icons/lu";
 
 export type RouteId =
   | "dashboard" | "orders" | "queries" | "analysis" | "n2" | "knowledge" | "tools" | "diagnostics" | "status" | "settings" | "connections"
-  | "tools/orders" | "tools/sheets" | "tools/templates" | "tools/compare" | "tools/errors";
+  | "tools/orders" | "tools/sheets" | "tools/templates" | "tools/compare" | "tools/errors" | "tools/elastic";
 
 export interface ModuleDef {
   id: RouteId;
@@ -39,6 +39,7 @@ export const MODULES: ModuleDef[] = [
 ];
 
 export const TOOLS: ModuleDef[] = [
+  { id: "tools/elastic", grupo: "Ferramentas", tone: "indigo", label: "Busca no Elastic", description: "Escreva o que procura; o app monta a consulta e busca os logs.", icon: LuFileSearch },
   { id: "tools/sheets", grupo: "Ferramentas", tone: "green", label: "Validador de planilhas", description: "Confira a planilha do seller contra o modelo oficial.", icon: LuFileSpreadsheet },
   { id: "tools/orders", grupo: "Ferramentas", tone: "green", label: "Formatador de pedidos", description: "Organize listas no formato de busca do painel.", icon: LuListOrdered },
   { id: "tools/templates", grupo: "Ferramentas", tone: "teal", label: "Templates de mensagens", description: "Busque, personalize e copie respostas.", icon: LuMessageSquareText },

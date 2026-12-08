@@ -10,7 +10,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from . import jira_direto
+from . import elastic, jira_direto
 
 TESTE_JIRA_VALIDADE = 60  # segundos: o teste do token do Jira não roda a cada clique
 _teste_jira = {"em": 0.0, "resultado": None}
@@ -129,8 +129,27 @@ def verificar(servidor, base_casos, versao_app, forcar=False, tem_token=jira_dir
         itens.append(item("status", "Página de status da Plugg.to", "inativo", "Ainda não consultada nesta sessão (abra a aba Status da Plugg.to).",
                           permissoes="Página pública, só leitura."))
 
+    itens.append(item_elastic())
+
     itens.append(item("ia", "IA", "inativo", "Não usada. A análise e a resposta ao seller são feitas por regras, e nenhum dado de chamado sai do computador."))
     return {"verificadoEm": _iso(agora), "itens": itens}
+
+
+def item_elastic(config=None, est=None):
+    config = config if config is not None else elastic.ler_config()
+    est = est if est is not None else elastic.estado()
+    nome = "Elastic (busca de logs)"
+    permissoes = "Somente leitura: busca nos índices listados na Conexão, no máximo 31 dias e 200 resultados por vez."
+    if not config:
+        return item("elastic", nome, "inativo", "Não configurado.", permissoes=permissoes,
+                    orientacao="Em Ferramentas > Busca no Elastic, abra Conexão e preencha o endereço, o login e o índice.")
+    resumo = f"{'Kibana' if config.get('modo') == 'kibana' else 'Elasticsearch'} · {config.get('indices', '')}"
+    if est["erro"] and est["erroEm"] > est["sucessoEm"]:
+        return item("elastic", nome, "erro", resumo + ". A última busca falhou.", ultima=est["sucessoEm"] or None, erro=est["erro"],
+                    erro_em=est["erroEm"], permissoes=permissoes, orientacao="Abra Busca no Elastic > Conexão e clique em Testar.")
+    return item("elastic", nome, "ok" if est["sucessoEm"] else "inativo",
+                resumo + (". Última busca deu certo." if est["sucessoEm"] else ". Ainda não usado desde que o app abriu."),
+                ultima=est["sucessoEm"] or None, permissoes=permissoes)
 
 
 def _ts(iso):
