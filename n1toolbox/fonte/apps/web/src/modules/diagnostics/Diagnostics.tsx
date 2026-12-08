@@ -4,8 +4,8 @@
  * PLUGG.TO (relatório do Salesforce), os chamados analisados neste computador e o Jira PLUGG.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { LuArrowDownRight, LuArrowUpRight, LuChevronLeft, LuChevronRight, LuExternalLink, LuFlame, LuLoader, LuRefreshCw, LuUpload } from "react-icons/lu";
-import { Notice, PageHeader, useToast } from "../../components/ui";
+import { LuChartColumn, LuArrowDownRight, LuArrowUpRight, LuChevronLeft, LuChevronRight, LuExternalLink, LuFlame, LuLoader, LuRefreshCw, LuUpload } from "react-icons/lu";
+import { Notice, PageHeader, useToast, Vazio } from "../../components/ui";
 import { useSetting } from "../../data/storage";
 import { idDoRelatorio } from "../../../../../packages/core/casos-base";
 import { classificar, diaLocal, juntarCasos, painelRecorrencias, TEMAS, type CasoClassificado, type CasoPainel, type LinhaTema } from "../../../../../packages/core/recorrencias";
@@ -277,13 +277,15 @@ export function Diagnostics({ go }: { go: (r: RouteId) => void }) {
     return (
       <>
         <PageHeader title="Diagnóstico e Recorrências" subtitle="Quantos casos chegam por dia e quais temas estão se repetindo." actions={acoes} />
-        <div className="card stack">
-          <Notice>Ainda não há casos para montar o painel. Ele usa a base de casos PLUGG.TO (relatório do Salesforce) e os chamados que você analisa aqui no app.</Notice>
-          <div className="row">
-            <button className="btn primary" onClick={() => go("settings")}>Configurar o relatório</button>
-            <span className="muted small">ou use “Importar relatório” acima com o arquivo exportado do Salesforce.</span>
-          </div>
-        </div>
+        <Vazio icon={<LuChartColumn />} titulo="Ainda não há casos para montar o painel"
+          acao={<button className="btn primary" onClick={() => go("settings")}>Configurar o relatório</button>}>
+          O painel mostra casos por dia, os temas que mais se repetem e os sinais do Radar. Ele se alimenta de três fontes, todas deste computador:
+          <ol className="vazio-passos">
+            <li>a base de casos PLUGG.TO (relatório do Salesforce, em Configurações);</li>
+            <li>um arquivo exportado do Salesforce, em “Importar relatório” acima;</li>
+            <li>os chamados que você analisa na Análise de chamados.</li>
+          </ol>
+        </Vazio>
       </>
     );
   }

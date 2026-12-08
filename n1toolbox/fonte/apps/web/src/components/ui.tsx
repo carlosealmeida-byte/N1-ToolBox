@@ -129,7 +129,7 @@ export function Vazio({ icon, titulo, children, acao }: { icon?: ReactNode; titu
     <div className="vazio">
       {icon && <span className="vazio-ic">{icon}</span>}
       <strong>{titulo}</strong>
-      {children && <span>{children}</span>}
+      {children && <div className="vazio-txt">{children}</div>}
       {acao}
     </div>
   );

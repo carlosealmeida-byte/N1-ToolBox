@@ -129,3 +129,9 @@ A próxima ação segue esta prioridade: descrever o problema, informar o dado c
 - Conciliação com o PR 48 (revisão do motor e da extensão): as correções do motor, da extensão 0.7.4 e o tempo de espera do Jira entram sem mudança. Nas telas, ficou a versão do redesign: o rodapé fixo do menu, que o PR 48 trocava por estado real, já foi substituído pela contagem de conexões; a saudação de madrugada e o botão primário desativado já estavam iguais. Do PR 48 veio também o texto "Gerados do chamado" nos termos de busca.
 
 Tabela densa reutilizável: `.tabela`, `.tabela-cab`, `.tabela-linha` (`.clicavel` para linhas que abrem algo), `.tabela-vazia`; a grade de colunas vem de uma classe própria de cada uso (ex.: `.db-casos-grade`).
+
+## Componentes base (definição única)
+
+`.page-head` (cabeçalho de tela) e `.vazio` (estado vazio, componente `Vazio`) ficam só no bloco "Componentes base" de `console.css`. Antes, cada um era redefinido em até cinco camadas. Ao mexer num componente comum, apague a definição antiga em vez de sobrescrever.
+
+Estados de cada tela: inicial (o que fazer primeiro), carregando (`Skeleton`, nunca número inventado), vazio (`Vazio` com as fontes que alimentam a tela e uma ação), erro (`Notice tone="amber"` com o que fazer; falha de tela inteira cai no `FalhaModulo`), desabilitado (botão com `title` explicando o motivo).

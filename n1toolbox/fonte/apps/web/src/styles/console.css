@@ -90,12 +90,6 @@ button.bs-item:hover { background: var(--surface-2); color: var(--text); }
 @media (max-width: 760px) { .bs-cx { display: none; } .bs-info { display: none; } }
 
 /* Títulos e a régua --------------------------------------------------------------------------------- */
-.page-head { border-bottom: 0; margin-bottom: 28px; padding-bottom: 18px; position: relative; }
-.page-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 7px;
-  background: var(--regua-5) bottom left / 100% 7px no-repeat, var(--regua) bottom left / 100% 4px no-repeat;
-  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 30%, transparent 85%); mask-image: linear-gradient(90deg, #000 0, #000 30%, transparent 85%); opacity: 0.55; }
-.page-head h1 { font-family: var(--display); font-size: 26px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; }
-.page-head p { font-size: 14px; margin-top: 6px; max-width: 72ch; }
 
 /* Menos caixas: seção é linha fina + espaço; borda só para objeto selecionável. -------------------- */
 .card { background: none; border: 0; border-top: 1px solid var(--border); border-radius: 0; padding: 22px 0 6px; }
@@ -434,3 +428,26 @@ button.wr-bloco:hover small { color: var(--text-2); }
 .db-ind-item.amber b { color: var(--warn); } .db-ind-item.amber::before { background: var(--warn); }
 .db-ind-item.red b { color: var(--danger); } .db-ind-item.red::before { background: var(--danger); }
 @media (max-width: 1100px) { .db-ind { grid-template-columns: repeat(3, minmax(0, 1fr)); } .db-ind-item:nth-child(4) { border-left: 0; } .db-ind-item:nth-child(n+4) { border-top: 1px solid var(--border-soft); } }
+
+
+/* Componentes base, definição única (antes repetidos em 5 camadas de app.css, bancada.css e console.css) --- */
+/* Cabeçalho de tela: título, subtítulo de uma linha e a régua de assinatura. */
+.page-head { position: relative; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 0; }
+.page-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 7px;
+  background: var(--regua-5) bottom left / 100% 7px no-repeat, var(--regua) bottom left / 100% 4px no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 30%, transparent 85%); mask-image: linear-gradient(90deg, #000 0, #000 30%, transparent 85%); opacity: 0.55; }
+.page-head h1 { font-family: var(--display); font-size: var(--fs-h1); font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; }
+.page-head h1 b { font: inherit; color: inherit; background: none; -webkit-background-clip: initial; background-clip: initial; }
+.page-head p { font-size: var(--fs-ui); color: var(--muted); margin-top: 6px; max-width: 72ch; }
+
+/* Estado vazio (components/ui.tsx: Vazio): ícone tracejado, título, explicação e uma ação. */
+.vazio { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 28px 18px; color: var(--muted); font-size: 13px; }
+.vazio > svg, .vazio-ic svg { width: 18px; height: 18px; color: var(--placeholder); }
+.vazio-ic { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: 4px; border-radius: 9px; border: 1px dashed var(--border-strong); color: var(--muted); }
+.vazio strong { color: var(--text); font-weight: 500; font-size: 13.5px; }
+.vazio > span:not(.vazio-ic), .vazio-txt { max-width: 56ch; }
+.vazio-passos { margin-left: auto !important; margin-right: auto !important; width: fit-content; }
+.vazio .btn { margin-top: 6px; }
+.vazio-passos { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; text-align: left; counter-reset: p; }
+.vazio-passos li { counter-increment: p; display: flex; gap: 10px; align-items: baseline; color: var(--text-2); }
+.vazio-passos li::before { content: counter(p); font-family: var(--mono); font-size: var(--fs-micro); color: var(--muted); border: 1px solid var(--border-strong); border-radius: 4px; min-width: 18px; text-align: center; }
