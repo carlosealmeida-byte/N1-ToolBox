@@ -85,4 +85,6 @@ A próxima ação segue esta prioridade: descrever o problema, informar o dado c
 
 - Fase 4, radar de problemas (topo de Diagnóstico > Recorrências): transforma os números do painel em sinais, cada um com a conta que o gerou: tema em pico hoje (regra existente: 3 casos ou mais e o dobro da média), semana com 50% mais casos que a anterior (mínimo 10), canal presente em metade ou mais dos casos da semana (mínimo 5) e conta com 3 ou mais casos na semana. Com menos de 20 casos ou menos de 7 dias com casos na janela de 30 dias, o radar diz que os dados são insuficientes e não mostra sinais. Sem IA e sem apontar causa. Regras em `packages/core/radar.ts`, com testes.
 
+- Limpeza: 93 classes antigas que nenhuma tela usa mais (dashboard, lançador, linha do tempo e painéis da versão anterior) saíram de `app.css` e `bancada.css` (106 KB → 84 KB). A busca considera classes montadas em código (`prefixo-${…}`). As 15 telas foram comparadas em tema escuro e claro, antes e depois, sem diferença de layout.
+
 Tabela densa reutilizável: `.tabela`, `.tabela-cab`, `.tabela-linha` (`.clicavel` para linhas que abrem algo), `.tabela-vazia`; a grade de colunas vem de uma classe própria de cada uso (ex.: `.db-casos-grade`).
