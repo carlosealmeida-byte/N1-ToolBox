@@ -285,7 +285,7 @@ export function analisarChamado(e: EntradaChamado, agora = new Date()): Analise 
   if (inconsistencias.length) passos.push("Esclarecer as inconsistências apontadas antes de concluir.");
   for (const h of hipoteses.slice(0, 3)) passos.push(h.verificar);
   if (ids.codigosHttp.some((c) => c.startsWith("5"))) passos.push("Conferir o Status da Plugg.to no horário do ocorrido.");
-  passos.push("Consultar casos parecidos, Jira e Base de Conhecimento (aba Referências) antes de escalar.");
+  passos.push("Consultar casos parecidos, Jira e Base de Conhecimento (etapa Investigação) antes de escalar.");
   if (procedimentos.length) passos.push("Não repetir o que já foi feito: revisar os procedimentos já relatados.");
   const proximosPassos = [...new Set(passos)];
 
@@ -333,7 +333,7 @@ export function checklistPadrao(tipoId: string): ItemChecklist[] {
     item("evidencias", "Evidências verificadas", "Conferi prints, pedidos e SKUs citados."),
     item("logs", "Logs consultados", "Kibana/log da integração, quando disponível."),
     item("api", "Comportamento da API verificado", "Consulta na API do canal ou da Plugg.to (Consultas de API).", SEM_API.has(tipoId)),
-    item("anteriores", "Procedimentos anteriores consultados", "Casos parecidos, Jira e Base de Conhecimento (aba Referências)."),
+    item("anteriores", "Procedimentos anteriores consultados", "Casos parecidos, Jira e Base de Conhecimento (etapa Investigação)."),
     item("causas", "Possíveis causas documentadas", "Registrei o que foi descartado e o que segue como hipótese."),
     item("proxima", "Próxima ação definida", "Responder o cliente, pedir informação, aplicar solução ou escalar ao N2."),
   ];

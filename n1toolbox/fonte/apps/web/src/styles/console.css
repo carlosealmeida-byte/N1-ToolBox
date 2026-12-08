@@ -270,7 +270,7 @@ button.bs-item:hover { background: var(--surface-2); color: var(--text); }
 .ws-tabs button.on .ws-tab-n { color: var(--accent-strong); }
 .ws-acoes { padding: 6px 0; }
 
-.ws-corpo { --resumo-w: 272px; grid-template-columns: var(--ctx-w, 400px) 7px minmax(0, 1fr) var(--resumo-w); }
+.ws-corpo { --resumo-w: 256px; grid-template-columns: var(--ctx-w, 344px) 7px minmax(0, 1fr) var(--resumo-w); }
 .ws-contexto, .ws-resumo { top: calc(var(--topbar-h) + var(--ws-head-h, 96px)); max-height: calc(100vh - var(--topbar-h) - var(--status-h) - var(--ws-head-h, 96px)); }
 .ws-contexto { background: none; border-right: 1px solid var(--border-soft); }
 .ws-painel { padding: 20px 24px 48px; }
@@ -355,3 +355,35 @@ button.wr-bloco:hover small { color: var(--text-2); }
 .falha-corpo p { color: var(--text-2); }
 .falha-detalhe { display: block; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); font-size: var(--fs-code); color: var(--text-2); overflow-wrap: anywhere; }
 .falha-corpo .row { margin-top: var(--sp-2); }
+
+/* Análise de chamados em 5 etapas (modules/analysis/Etapas.tsx, Diagnostico.tsx) -------------------- */
+/* Número da etapa: vazio = ainda sem dados; preenchido = a etapa já tem o que precisa. */
+.ws-tab-n { display: inline-grid; place-items: center; min-width: 17px; height: 17px; border-radius: 4px; border: 1px solid var(--border-strong); margin-right: 2px; line-height: 1; }
+.ws-tab-n.feita { background: var(--surface-3); border-color: transparent; color: var(--text-2); }
+.ws-tabs button.on .ws-tab-n { border-color: var(--accent-border); }
+.ws-tabs button.on .ws-tab-n.feita { background: var(--accent-soft); }
+
+/* Ficha de identificação: dado | valor | origem. Linha densa, como uma tabela de propriedades. */
+.ficha { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; font-size: var(--fs-ui); }
+.ficha-linha { display: contents; }
+.ficha-linha > * { padding: 7px 14px; border-bottom: 1px solid var(--border-soft); margin: 0; min-width: 0; }
+.ficha-linha:last-child > * { border-bottom: 0; }
+.ficha-linha dt { color: var(--muted); padding-right: 24px; }
+.ficha-linha dd { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; overflow-wrap: anywhere; }
+.ficha-linha .ficha-origem { font-family: var(--mono); font-size: var(--fs-micro); color: var(--muted); justify-content: flex-end; white-space: nowrap; }
+.ficha-linha:hover > * { background: var(--surface-2); }
+.ficha-falta { color: var(--warn); font-size: var(--fs-aux); }
+
+/* Fato x hipótese: o trilho à esquerda diz o que é, antes de ler. */
+.legenda-diag { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: var(--fs-aux); color: var(--muted); }
+.legenda-diag b { color: var(--text-2); font-weight: 600; }
+.leg i { display: inline-block; width: 3px; height: 12px; border-radius: 2px; vertical-align: -2px; margin-right: 4px; }
+.leg.fato i { background: var(--success); }
+.leg.hipotese i { background: repeating-linear-gradient(180deg, var(--warn) 0 3px, transparent 3px 5px); }
+.bloco-fato { border-left: 3px solid var(--success-border); }
+.bloco-hipotese { border-left: 3px dashed var(--warn); }
+.bloco-foco { border-left: 3px solid var(--accent-border); }
+.ficha-cab > * { font-family: var(--mono); font-size: var(--fs-micro) !important; color: var(--muted) !important; text-transform: uppercase; letter-spacing: 0.06em; padding-top: 6px !important; padding-bottom: 6px !important; background: var(--surface-2); }
+.ficha-linha.ficha-cab:hover > * { background: var(--surface-2); }
+.ws-tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.ws-tabs button { gap: 6px; }
