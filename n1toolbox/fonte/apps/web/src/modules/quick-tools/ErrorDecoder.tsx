@@ -21,16 +21,16 @@ import type { Investigacao } from "../../../../../packages/core/investigacao";
 const normal = (t: string) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 /** Liga o passo de conferência à tela que ajuda a fazê-lo. */
-function telaDoPasso(p: string): { rota: RouteId; nome: string } | null {
+function telaDoPasso(p: string): { rota: RouteId | "comparar"; nome: string } | null {
   if (/Consultas de API/.test(p)) return { rota: "queries", nome: "Abrir Consultas de API" };
-  if (/Comparador de payloads/.test(p)) return { rota: "tools/compare", nome: "Abrir o comparador" };
+  if (/Comparar payloads/.test(p)) return { rota: "comparar", nome: "Abrir o comparador" };
   if (/Status da Plugg\.to/.test(p)) return { rota: "status", nome: "Abrir o Status" };
   return null;
 }
 
 interface Ocorrencia { id: string; titulo: string; detalhe: string; icon: typeof LuFileClock; abrir: () => void }
 
-export function ErrorDecoder({ go }: { go: (r: RouteId) => void }) {
+export function ErrorDecoder({ go, onComparar, embutido }: { go: (r: RouteId) => void; onComparar?: () => void; embutido?: boolean }) {
   const [texto, setTexto] = useState("");
   const [invs, setInvs] = useState<Investigacao[] | null>(null);
   const base = useBaseConhecimento();
@@ -71,8 +71,8 @@ export function ErrorDecoder({ go }: { go: (r: RouteId) => void }) {
 
   return (
     <>
-      <PageHeader title="Decodificador de erros"
-        subtitle="Cole o retorno da API, a linha de log ou a mensagem da tela. O decodificador separa o que o erro diz do que conferir. Ele não aponta a causa." />
+      {!embutido && <PageHeader title="Decodificador de erros"
+        subtitle="Cole o retorno da API, a linha de log ou a mensagem da tela. O decodificador separa o que o erro diz do que conferir. Ele não aponta a causa." />}
       <div className="dec">
         <div className="stack" style={{ gap: 8 }}>
           <label className="label" htmlFor="dec-txt">Erro</label>
@@ -110,7 +110,7 @@ export function ErrorDecoder({ go }: { go: (r: RouteId) => void }) {
                   <p className="dec-sub">Para conferir <span className="muted">(não é a causa confirmada)</span></p>
                   <ul className="dec-passos">
                     {h.verificar.map((p) => { const t = telaDoPasso(p); return (
-                      <li key={p}><span>{p}</span>{t && <button className="link-btn" onClick={() => go(t.rota)}>{t.nome} <LuArrowRight /></button>}</li>
+                      <li key={p}><span>{p}</span>{t && (t.rota !== "comparar" || onComparar) && <button className="link-btn" onClick={() => (t.rota === "comparar" ? onComparar?.() : go(t.rota))}>{t.nome} <LuArrowRight /></button>}</li>
                     ); })}
                   </ul>
                 </div>

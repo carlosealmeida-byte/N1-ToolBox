@@ -22,7 +22,7 @@ function Lado({ id, rotulo, valor, setValor, erro }: { id: string; rotulo: strin
   );
 }
 
-export function PayloadCompare({ onBack }: { onBack?: () => void }) {
+export function PayloadCompare({ onBack, embutido }: { onBack?: () => void; embutido?: boolean }) {
   const [a, setA] = useState("");
   const [b, setB] = useState("");
   const [ignorar, setIgnorar] = useSetting("compare.ignorar", "updated_at, last_updated, date_last_updated");
@@ -40,8 +40,8 @@ export function PayloadCompare({ onBack }: { onBack?: () => void }) {
 
   return (
     <>
-      <PageHeader title="Comparador de payloads" onBack={onBack}
-        subtitle="Cole dois JSON e veja o que muda campo a campo. Roda só no navegador: nada é enviado nem salvo." />
+      {!embutido && <PageHeader title="Comparador de payloads" onBack={onBack}
+        subtitle="Cole dois JSON e veja o que muda campo a campo. Roda só no navegador: nada é enviado nem salvo." />}
       <div className="cmp-lados">
         <Lado id="cmp-a" rotulo="A (ex.: pedido no marketplace)" valor={a} setValor={setA} erro={erro(la)} />
         <button className="icon-btn" title="Trocar A e B" onClick={() => { setA(b); setB(a); }} aria-label="Trocar A e B"><LuArrowLeftRight /></button>

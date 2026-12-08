@@ -14,9 +14,8 @@ import { QuickTools } from "../modules/quick-tools/QuickTools";
 import { OrderFormatter } from "../modules/quick-tools/OrderFormatter";
 import { TemplateLibrary } from "../modules/quick-tools/TemplateLibrary";
 import { SheetValidator } from "../modules/quick-tools/SheetValidator";
-import { PayloadCompare } from "../modules/quick-tools/PayloadCompare";
 import { ElasticSearch } from "../modules/quick-tools/ElasticSearch";
-import { ErrorDecoder } from "../modules/quick-tools/ErrorDecoder";
+import { ErrosEPayloads, pedirAbaErros } from "../modules/quick-tools/ErrosEPayloads";
 import { Settings } from "../modules/settings/Settings";
 import { SaudeIntegracoes } from "../modules/settings/Saude";
 import { ComingSoon } from "../modules/ComingSoon";
@@ -66,6 +65,12 @@ function useHashRoute(): [RouteId, (r: RouteId) => void] {
       try { window.sessionStorage.setItem(ABA_ANALISE, "investigacoes"); } catch { /* sem sessionStorage */ }
       window.history.replaceState(null, "", "#/analysis");
       return "analysis" as RouteId;
+    }
+    // O comparador de payloads virou uma aba de "Erros e payloads": o endereço antigo abre essa aba.
+    if (r === "tools/compare") {
+      pedirAbaErros("comparar");
+      window.history.replaceState(null, "", "#/tools/errors");
+      return "tools/errors" as RouteId;
     }
     return r as RouteId;
   };
@@ -210,8 +215,7 @@ export function App() {
       case "tools": return <QuickTools go={go} />;
       case "tools/orders": return <OrderFormatter />;
       case "tools/templates": return <TemplateLibrary />;
-      case "tools/compare": return <PayloadCompare />;
-      case "tools/errors": return <ErrorDecoder go={go} />;
+      case "tools/errors": return <ErrosEPayloads go={go} />;
       case "tools/elastic": return <ElasticSearch />;
       case "tools/sheets": return <SheetValidator />;
       case "settings": return <Settings theme={theme} />;

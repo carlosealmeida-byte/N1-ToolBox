@@ -1,12 +1,12 @@
 import type { IconType } from "react-icons";
 import {
   LuHouse, LuMessagesSquare, LuShieldCheck, LuBookOpen, LuZap, LuChartColumn, LuSettings,
-  LuListOrdered, LuFileSpreadsheet, LuGitCompare, LuBug, LuMessageSquareText, LuRefreshCw, LuDatabase, LuActivity, LuPlug, LuFileSearch,
+  LuListOrdered, LuFileSpreadsheet, LuBug, LuMessageSquareText, LuRefreshCw, LuDatabase, LuActivity, LuPlug, LuFileSearch,
 } from "react-icons/lu";
 
 export type RouteId =
   | "dashboard" | "orders" | "queries" | "analysis" | "n2" | "knowledge" | "tools" | "diagnostics" | "status" | "settings" | "connections"
-  | "tools/orders" | "tools/sheets" | "tools/templates" | "tools/compare" | "tools/errors" | "tools/elastic";
+  | "tools/orders" | "tools/sheets" | "tools/templates" | "tools/errors" | "tools/elastic";
 
 export interface ModuleDef {
   id: RouteId;
@@ -43,8 +43,7 @@ export const TOOLS: ModuleDef[] = [
   { id: "tools/sheets", grupo: "Ferramentas", tone: "green", label: "Validador de planilhas", description: "Confira a planilha do seller contra o modelo oficial.", icon: LuFileSpreadsheet },
   { id: "tools/orders", grupo: "Ferramentas", tone: "green", label: "Formatador de pedidos", description: "Organize listas no formato de busca do painel.", icon: LuListOrdered },
   { id: "tools/templates", grupo: "Ferramentas", tone: "teal", label: "Templates de mensagens", description: "Busque, personalize e copie respostas.", icon: LuMessageSquareText },
-  { id: "tools/compare", grupo: "Ferramentas", tone: "blue", label: "Comparador de payloads", description: "Diferença campo a campo entre dois JSON.", icon: LuGitCompare },
-  { id: "tools/errors", grupo: "Ferramentas", tone: "blue", label: "Decodificador de erros", description: "O que o erro diz, o que conferir e onde já apareceu.", icon: LuBug },
+  { id: "tools/errors", grupo: "Ferramentas", tone: "blue", label: "Erros e payloads", description: "Decodifique um erro ou compare dois JSON campo a campo.", icon: LuBug },
 ];
 
 export const ALL_ROUTES = [...MODULES, ...TOOLS];
