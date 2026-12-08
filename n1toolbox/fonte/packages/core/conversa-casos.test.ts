@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { casosParaColetar, ehDoSeller, progressoConversas, resumirConversa, respostaFinal, type ConversaCaso } from "./conversa-casos";
+import { casosParaColetar, ehDoSeller, formatarDuracao, progressoConversas, resumirConversa, respostaFinal, type ConversaCaso } from "./conversa-casos";
 import { buscarCasosBase, type CasoBase } from "./casos-base";
 
 const caso = (numero: string, assunto: string, status = "", fechamento = ""): CasoBase =>
@@ -50,5 +50,16 @@ describe("base com a troca de e-mails", () => {
     const fila = casosParaColetar(casos, { "3": conv("3", "x") }, 10);
     expect(fila.map((c) => c.numero)).toEqual(["2", "4", "1"]);
     expect(progressoConversas(casos, { "3": conv("3", "x") })).toEqual({ total: 4, lidos: 1, comResposta: 1, faltam: 3 });
+  });
+  test("lido com o caso aberto: lê de novo quando o status muda; sem mudança, não lê", () => {
+    const c = caso("5", "e", "Fechado");
+    expect(casosParaColetar([c], { "5": { ...conv("5", "x"), statusColeta: "Em andamento" } })).toHaveLength(1);
+    expect(casosParaColetar([c], { "5": { ...conv("5", "x"), statusColeta: "Fechado" } })).toHaveLength(0);
+    expect(casosParaColetar([c], { "5": conv("5", "x") })).toHaveLength(0);
+  });
+  test("estimativa de tempo", () => {
+    expect(formatarDuracao(30_000)).toBe("menos de 1 min");
+    expect(formatarDuracao(12 * 60_000)).toBe("12 min");
+    expect(formatarDuracao(80 * 60_000)).toBe("1 h 20 min");
   });
 });

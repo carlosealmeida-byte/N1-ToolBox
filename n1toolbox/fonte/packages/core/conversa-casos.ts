@@ -14,6 +14,8 @@ export interface ConversaCaso {
   id: string; numero: string; coletadoEm: string; emails: number;
   pergunta: string; respostas: RespostaCaso[];
   semEmails?: boolean; semId?: boolean; outraUnidade?: boolean;
+  /** Status do caso quando os e-mails foram lidos: se mudar (ex.: estava aberto e fechou), lê de novo. */
+  statusColeta?: string;
 }
 
 const MAX_PERGUNTA = 2000;
@@ -78,24 +80,39 @@ export function respostaFinal(c?: ConversaCaso): RespostaCaso | null {
  * Casos da base que ainda não tiveram os e-mails lidos: primeiro os fechados (onde está a resposta que
  * resolveu) e os mais recentes. Caso sem número e sem ID não dá para abrir.
  */
+export function precisaLer(c: CasoBase, conv?: ConversaCaso): boolean {
+  if (!chaveConversa(c)) return false;
+  if (!conv) return true;
+  // Já lido: só de novo se o caso mudou de status depois (chegaram e-mails novos). Conversa antiga sem o status fica.
+  return conv.statusColeta !== undefined && !conv.outraUnidade && conv.statusColeta !== c.status;
+}
+
 export function casosParaColetar(casos: CasoBase[], conversas: Record<string, ConversaCaso>, limite = 10): CasoBase[] {
   const fechado = (c: CasoBase) => /fechad|resolvid|conclu|encerrad|closed|solved/i.test(c.status);
   const data = (c: CasoBase) => quandoFoi(c.fechamento || c.abertura);
-  return casos.filter((c) => chaveConversa(c) && !conversas[chaveConversa(c)])
+  return casos.filter((c) => precisaLer(c, conversas[chaveConversa(c)]))
     .sort((a, b) => Number(fechado(b)) - Number(fechado(a)) || data(b) - data(a))
     .slice(0, limite);
 }
 
 /** Quantos casos da base já têm a conversa lida e quantos têm resposta do time. */
 export function progressoConversas(casos: CasoBase[], conversas: Record<string, ConversaCaso>) {
-  let lidos = 0, comResposta = 0, comChave = 0;
+  let lidos = 0, comResposta = 0, faltam = 0;
   for (const c of casos) {
-    if (!chaveConversa(c)) continue;
-    comChave++;
     const conv = conversas[chaveConversa(c)];
+    if (precisaLer(c, conv)) faltam++;
     if (!conv) continue;
     lidos++;
     if (conv.respostas.length) comResposta++;
   }
-  return { total: casos.length, lidos, comResposta, faltam: comChave - lidos };
+  return { total: casos.length, lidos, comResposta, faltam };
+}
+
+/** "1 h 20 min", "12 min", "menos de 1 min". */
+export function formatarDuracao(ms: number): string {
+  const min = Math.round(ms / 60_000);
+  if (ms < 60_000) return "menos de 1 min";
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60), r = min % 60;
+  return r ? `${h} h ${r} min` : `${h} h`;
 }
