@@ -716,7 +716,13 @@ chrome.runtime.onInstalled.addListener(garantirConexao);
 garantirConexao();
 
 // Pedido do app trazido pela página invisível: o service worker acorda, atende e devolve a resposta.
-chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
+// Só a própria página invisível pede ações em nome do app: um script de conteúdo (rodando dentro de uma
+// página do Salesforce) não pode disparar buscas no Jira ou relatórios por aqui.
+const daPaginaInvisivel = (sender) =>
+  sender && sender.id === chrome.runtime.id && !sender.tab && String(sender.url || "").endsWith("/offscreen.html");
+
+chrome.runtime.onMessage.addListener((msg, sender, responder) => {
+  if (!daPaginaInvisivel(sender)) return false;
   if (msg && msg.tipo === "n1-log") { registrar(String(msg.texto || "").slice(0, 300)); return false; }
   if (!msg || msg.tipo !== "n1-pedido" || !msg.pedido) return false;
   executar(msg.pedido).then(responder);
@@ -746,9 +752,9 @@ const doPopup = {
   },
 };
 
-chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
+chrome.runtime.onMessage.addListener((msg, sender, responder) => {
   const acao = msg && doPopup[msg.acao];
-  if (!acao) return false;
+  if (!acao || !sender || sender.id !== chrome.runtime.id || sender.tab) return false; // só o popup da extensão
   acao(msg.payload || {})
     .then((data) => responder({ ok: true, data }))
     .catch((e) => responder({ ok: false, erro: e.name === "AbortError" ? "O N1 Toolbox não respondeu." : (e.message || String(e)) }));

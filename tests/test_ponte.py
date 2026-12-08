@@ -252,6 +252,18 @@ class TesteImagensKb(unittest.TestCase):
             self.assertIsNone(ponte.arquivo_imagem_kb("../segredo.png"))
 
 
+class TesteOrigem(unittest.TestCase):
+    def test_so_a_porta_da_ponte(self):
+        self.assertTrue(ponte.origem_permitida("http://127.0.0.1:47615", 47615))
+        self.assertTrue(ponte.origem_permitida("http://localhost:47615", 47615))
+        self.assertTrue(ponte.origem_permitida(None, 47615))
+        self.assertFalse(ponte.origem_permitida("http://localhost:3000", 47615))
+        self.assertFalse(ponte.origem_permitida("http://127.0.0.1", 47615))
+        self.assertFalse(ponte.origem_permitida("http://127.0.0.1:abc", 47615))
+        self.assertFalse(ponte.origem_permitida("null", 47615))
+        self.assertFalse(ponte.origem_permitida("https://127.0.0.1:47615", 47615))
+
+
 class TestePreferencias(unittest.TestCase):
     def test_guarda_so_chaves_conhecidas(self):
         import os

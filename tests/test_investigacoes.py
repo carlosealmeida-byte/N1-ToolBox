@@ -58,6 +58,14 @@ class TestInvestigacoes(unittest.TestCase):
             self.assertTrue(inv.exportar("x", "[]", "json").endswith("x.json"))
             self.assertTrue(inv.exportar("x", "a", "exe").endswith("x.md"))
 
+    def test_exportar_nao_sobrescreve(self):
+        with mock.patch.object(inv, "pasta_downloads", return_value=self.tmp.name):
+            primeiro = inv.exportar("rel", "um")
+            segundo = inv.exportar("rel", "dois")
+        self.assertTrue(segundo.endswith("rel (2).md"))
+        with open(primeiro, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "um")
+
     def test_rotas(self):
         servidor = ponte.criar_servidor(0)
         threading.Thread(target=servidor.serve_forever, daemon=True).start()
