@@ -363,15 +363,18 @@ Tudo em `%LOCALAPPDATA%\N1Toolbox` (nunca no repositório, nunca na nuvem):
 | `emails-casos.json` | Conversas resumidas dos casos (pergunta do seller e respostas do time) |
 | `jira-token.bin` | Token pessoal do Jira, cifrado com DPAPI |
 | `elastic.json`, `elastic-cred.bin` | Conexão do Elastic e credencial cifrada com DPAPI |
+| `preferencias.json` | Cópia do modo, dos fixados, do tema e da última tela (volta ao abrir se o localStorage se perder) |
 | `janela/` | Perfil da WebView: localStorage com preferências, modo, sessões de análise, templates e histórico de consultas |
 
-Relatórios exportados vão para `Downloads\N1 Toolbox`.
+Relatórios exportados vão para `Downloads\N1 Toolbox`. Um nome repetido vira `nome (2).md`, sem sobrescrever o anterior.
 
 ---
 
 ## Segurança e privacidade
 
-- O motor escuta só em `127.0.0.1`, recusa outras origens (inclusive `Origin: null`) e `Host` diferente de `127.0.0.1`/`localhost` na porta do motor (bloqueia DNS rebinding). Rotas da extensão só aceitam o ID fixo dela.
+- O motor escuta só em `127.0.0.1` e aceita só a origem da própria janela (`http://127.0.0.1` ou `localhost` **na porta do motor**). Páginas de outros programas locais, em outras portas, e `Origin: null` são recusadas. Também recusa `Host` diferente de `127.0.0.1`/`localhost` na porta do motor, o que bloqueia DNS rebinding. Rotas da extensão só aceitam o ID fixo dela.
+- Dentro da extensão, só a página invisível dela pede ações em nome do app, e só o popup usa as ações do popup. O script que roda na página do Salesforce não dispara buscas por esses canais.
+- Atualização: o instalador só roda se o SHA-256 bater com o publicado na Release e se o endereço for do próprio repositório. O HTTPS do motor valida certificados pelo Windows (`truststore`), sem desligar a verificação.
 - Não aceita URL pronta: pedidos usam `config/rotas.json`, consultas usam o catálogo. Cada rota tem limite de tamanho e o conteúdo é validado campo a campo antes de gravar.
 - Tokens das consultas vão só na requisição e não são gravados nem registrados. O histórico de consultas não guarda segredos nem respostas.
 - Operações que alteram dados exigem `confirmado: true`.

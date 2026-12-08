@@ -115,7 +115,14 @@ def exportar(nome, conteudo, extensao="md"):
     if not texto.strip():
         raise ValueError("Relatório vazio.")
     extensao = extensao if extensao in ("md", "json") else "md"
-    caminho = os.path.join(pasta_downloads(), f"{base}.{extensao}")
-    with open(caminho, "w", encoding="utf-8") as f:
-        f.write(texto)
-    return caminho
+    pasta = pasta_downloads()
+    # Não sobrescreve um relatório exportado antes com o mesmo nome: "nome (2).md", "nome (3).md"...
+    for n in range(1, 1000):
+        caminho = os.path.join(pasta, f"{base}.{extensao}" if n == 1 else f"{base} ({n}).{extensao}")
+        try:
+            with open(caminho, "x", encoding="utf-8") as f:
+                f.write(texto)
+            return caminho
+        except FileExistsError:
+            continue
+    raise OSError("Arquivos demais com o mesmo nome em Downloads\\N1 Toolbox.")

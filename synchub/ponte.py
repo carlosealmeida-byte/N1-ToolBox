@@ -62,8 +62,12 @@ INATIVIDADE_MAXIMA = 300  # segundos sem contato da janela antes de encerrar o m
 
 # ---------- Regras ----------
 
-def origem_permitida(origem):
-    """Aceita a própria ponte (janela do app) e localhost. Sem Origin: programa local ou GET da própria página.
+def origem_permitida(origem, porta=None):
+    """Aceita só a própria ponte (janela do app, 127.0.0.1 ou localhost NA PORTA DA PONTE). Sem Origin:
+    programa local ou GET da própria página.
+
+    Antes qualquer porta de localhost passava: a página de outro programa local (servidor de
+    desenvolvimento, app com interface web) podia ler o chamado aberto e a base de casos.
 
     A origem "null" é recusada: qualquer site consegue gerar essa origem (iframe com sandbox, redirecionamento),
     e com ela leria o chamado aberto e a base de casos do Salesforce guardada neste computador.
@@ -71,7 +75,12 @@ def origem_permitida(origem):
     if origem is None:
         return True
     partes = urlparse(origem)
-    return partes.scheme == "http" and partes.hostname in ("127.0.0.1", "localhost")
+    try:
+        porta_origem = partes.port or 80
+    except ValueError:
+        return False
+    return partes.scheme == "http" and partes.hostname in ("127.0.0.1", "localhost") \
+        and (porta is None or porta_origem == porta)
 
 
 def host_permitido(host, porta):
@@ -179,7 +188,7 @@ class Ponte(BaseHTTPRequestHandler):
 
     def _cors(self):
         origem = self.headers.get("Origin")
-        if origem and (origem_permitida(origem) or origem == ORIGEM_EXTENSAO):
+        if origem and (origem_permitida(origem, self.server.server_port) or origem == ORIGEM_EXTENSAO):
             self.send_header("Access-Control-Allow-Origin", origem)
             self.send_header("Vary", "Origin")
 
@@ -219,7 +228,7 @@ class Ponte(BaseHTTPRequestHandler):
         if caminho.startswith("/api/extensao/") and (self.command, caminho) in ROTAS_DA_EXTENSAO:
             self._json(403, {"erro": "Rota exclusiva da extensão."})
             return True
-        if not origem_permitida(self.headers.get("Origin")):
+        if not origem_permitida(self.headers.get("Origin"), self.server.server_port):
             self._json(403, {"erro": "Origem não autorizada."})
             return True
         return False
