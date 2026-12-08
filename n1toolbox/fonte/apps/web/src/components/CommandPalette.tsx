@@ -6,9 +6,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { IconType } from "react-icons";
 import {
-  LuBookOpen, LuCornerDownLeft, LuExternalLink, LuFileClock, LuFolderSearch, LuMoon, LuPanelLeft, LuPlus, LuRefreshCw, LuSearch, LuSun,
+  LuBookOpen, LuCornerDownLeft, LuExternalLink, LuFileClock, LuFolderSearch, LuMoon, LuPanelLeft, LuPlus, LuRefreshCw, LuSearch, LuSun, LuArrowLeftRight, LuRocket, LuZap,
 } from "react-icons/lu";
 import { MENU, TOOLS, type RouteId } from "../app/routes";
+import { abrirLauncher, definirModo, lerModo } from "../data/experiencia";
 import { criarSessaoRapida, lerSessoes, pedirInvestigacoes, pedirSessao, sessaoDoChamado } from "../data/sessoes-analise";
 import { listarInvestigacoes } from "../data/investigacoes";
 import { extensaoDisponivel } from "../data/extension";
@@ -95,6 +96,10 @@ export function CommandPalette({ aberta, fechar, go, rota, tema, alternarTema, a
       { id: "conexoes", grupo: "Ações", titulo: "Verificar conexões agora", detalhe: "Motor, extensão, Salesforce, Jira e Status da Plugg.to", icon: LuRefreshCw, chaves: "saude integracoes status", executar: verificarConexoes },
       { id: "tema", grupo: "Ações", titulo: tema === "dark" ? "Usar tema claro" : "Usar tema escuro", icon: tema === "dark" ? LuSun : LuMoon, chaves: "tema aparencia escuro claro", executar: alternarTema },
       { id: "menu", grupo: "Ações", titulo: "Recolher ou expandir o menu", icon: LuPanelLeft, atalho: ["Ctrl", "B"], chaves: "sidebar menu lateral", executar: alternarMenu },
+      { id: "modo", grupo: "Ações", titulo: lerModo() === "avancado" ? "Usar a experiência Simplificada" : "Usar a experiência Avançada",
+        detalhe: "Troca o menu e a tela inicial. Não apaga nada.", icon: LuArrowLeftRight, chaves: "modo experiencia simplificado avancado simples completo menu",
+        executar: () => definirModo(lerModo() === "avancado" ? "simplificado" : "avancado") },
+      { id: "launcher", grupo: "Ações", titulo: "Abrir o Launcher", detalhe: "Tela de entrada: experiência e início rápido", icon: LuRocket, chaves: "launcher inicio entrada abertura", executar: abrirLauncher },
     );
 
     // casos: todas as análises guardadas e as investigações do motor (as do mesmo chamado só aparecem quando a busca é por pedido/SKU)
@@ -128,6 +133,7 @@ export function CommandPalette({ aberta, fechar, go, rota, tema, alternarTema, a
     }
 
     for (const m of MENU.filter((x) => x.grupo !== "Ferramentas")) cmds.push({ id: m.id, grupo: "Telas", titulo: m.label, detalhe: [m.grupo, m.description].filter(Boolean).join(" · "), icon: m.icon, executar: ir(m.id) });
+    cmds.push({ id: "tools", grupo: "Telas", titulo: "Ferramentas e módulos", detalhe: "Tudo o que o N1 Toolbox faz, por assunto", icon: LuZap, executar: ir("tools") });
     for (const t of TOOLS) cmds.push({ id: t.id, grupo: "Ferramentas", titulo: t.label, detalhe: t.description, icon: t.icon, executar: ir(t.id) });
     return cmds;
   }, [aberta, go, rota, tema, alternarTema, alternarMenu, verificarConexoes, invs, ext, base.items, rec, termo, modo]);

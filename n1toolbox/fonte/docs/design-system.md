@@ -7,6 +7,7 @@ bancada de trabalho para o suporte: tudo gira em volta do caso aberto e cada tel
 
 - `apps/web/src/styles/bancada.css`: tokens e peças comuns. Carregado depois de `app.css` (ver `main.tsx`), vence as camadas antigas.
 - `apps/web/src/styles/app.css`: camadas antigas (Visual 2, 3 e 5). Cada tela refeita leva o CSS morto dela embora.
+- `apps/web/src/styles/console.css`: camada "Console" (dez/2026), carregada por último. Chassi (menu, barra superior e barra de status) num tom mais escuro e a área de trabalho como bandeja; régua de marcações no lugar de cartões.
 - `apps/web/src/data/theme.ts`: cor de destaque padrão (`#8b7cf6`) e migrações de tema.
 
 ## Tokens (escuro)
@@ -50,6 +51,40 @@ Menu por atividade, definido em `app/routes.ts` (`GRUPOS` e `MENU`):
 - A barra superior mostra `Grupo / Tela`. O relógio decorativo saiu.
 - As ferramentas ficam direto no menu; a página "Ferramentas Rápidas" (`#/tools`) continua abrindo por endereço antigo, mas não aparece no menu.
 - Ainda virão: Investigações unificadas (etapa D), Central de pedidos, Comparador e Decodificador de erros (fase 4).
+
+## Camada Console e modos de experiência (dez/2026)
+
+Pesquisa no Mobbin (telas públicas, sem login): detalhe de ticket do Intercom, incidente encerrado do incident.io, Linear e Vercel no escuro, Postman e a página de padrão "Side navigation". O que veio de lá: a coluna direita de resumo do caso (Intercom, incident.io), o índice denso em vez de grade de cartões (Linear) e a barra de status de app desktop (Postman). Regras extras do artigo do VaneAILab: um único destaque, nenhum gradiente ou brilho, hierarquia por ritmo (régua com marca maior a cada 5) e números em mono tabular.
+
+- **Chassi e bandeja**: `--chassi` envolve menu, barra superior e `.barra-status`; `.content` é a bandeja (`--bandeja`) com raio de 12 px só no topo.
+- **Régua** (`--regua`, `.regua`): marcação de seção no cabeçalho de página, no eyebrow do Launcher e no contador do checklist.
+- **Space Grotesk** (`--display`) nos títulos (h1–h3); Inter no texto; JetBrains Mono em dados.
+- **Mola** (`--ease-mola`) nas transições de seleção; respeita `prefers-reduced-motion`.
+
+### Modos
+
+Definidos em `packages/core/experiencia.ts` (testado em `experiencia.test.ts`: nenhuma tela fica sem acesso em nenhum modo). Escolha no Launcher, em Configurações › Experiência, na barra de status ou na Command Palette. Fica em `n1toolbox:experiencia.modo`; trocar de modo não toca em nenhum outro dado.
+
+| | Simplificado (padrão) | Avançado |
+|---|---|---|
+| Menu | 7 itens sem grupos: Início, Análise de chamados, Validação para N2, Integração de pedidos, Templates, Base de conhecimento, Ferramentas e módulos | Todos os módulos agrupados por atividade |
+| Início | Saudação, Pendências só se houver, Casos, Essenciais | Central completa com coluna lateral |
+| Análise | Fontes fechadas, sem hora de captura | Fontes abertas, "Lido da tela", origem com hora |
+| Barra de status | Resumo ("Tudo conectado") | Cada conexão e as versões |
+
+O que não está no menu Simplificado continua em **Ferramentas e módulos** (`#/tools`), na Command Palette e por endereço.
+
+### Launcher
+
+Abre uma vez por janela (pode ser desligado). Escolha de modo com esquema de cada layout, número do chamado para começar direto, continuar o último caso e estado das conexões. Esc entra no app.
+
+### Análise de chamados
+
+Cabeçalho em duas faixas (identificação do caso; etapas numeradas e ações) e coluna "Resumo do caso" à direita: próxima ação, status, prioridade, tipo, seller, checklist em régua, recomendação, trilha do caso e investigação vinculada. Abaixo de 1360 px a coluna vira uma faixa horizontal; abaixo de 860 px, uma coluna só.
+
+### Propostas de logo
+
+`docs/marca/propostas/` (raiz do repositório): três direções em SVG. Nenhuma substitui ainda o ícone do app.
 
 ## Histórico
 

@@ -1,13 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { LuDownload, LuLoader, LuMenu, LuMoon, LuPanelLeftClose, LuPanelLeftOpen, LuPlus, LuSearch, LuSun } from "react-icons/lu";
-import { ALL_ROUTES, GRUPOS, MENU, type RouteId } from "./routes";
-import { conexoesDe, ROTULO_ESTADO, useSaude } from "../data/saude";
+import { LuDownload, LuLoader, LuMenu, LuMoon, LuPanelLeftClose, LuPanelLeftOpen, LuPlus, LuSearch, LuSettings, LuSun } from "react-icons/lu";
+import { ALL_ROUTES, menuDoModo, type RouteId } from "./routes";
+import { conexoesDe, useSaude } from "../data/saude";
 import { Kbd, PageHeader, ToastProvider, useToast } from "../components/ui";
 import { CommandPalette } from "../components/CommandPalette";
 import { Tooltips } from "../components/Tooltips";
 import { pedirSessao } from "../data/sessoes-analise";
-import { Intro } from "../components/Intro";
+import { Launcher } from "../components/Launcher";
+import { BarraStatus } from "../components/BarraStatus";
+import { MarcaN1 } from "../components/Marca";
+import { EVENTO_ABRIR_LAUNCHER, launcherPendente, useExperiencia } from "../data/experiencia";
 import { useSetting } from "../data/storage";
 import { Dashboard, EVENTO_ABRIR_PALETA } from "../modules/dashboard/Dashboard";
 import { QuickTools } from "../modules/quick-tools/QuickTools";
@@ -30,7 +33,6 @@ import { useAlertasStatus } from "../data/status-plugg";
 import { instalarAtualizacao, manterMotorAtivo, statusSyncHub, verificarAtualizacao, type Atualizacao } from "../data/synchub";
 import { ouvirMotor } from "../data/extension";
 import { useTheme } from "../data/theme";
-import { N1_LOGO } from "../data/brand";
 
 /** O app só se atualiza ao abrir; quem deixa o app aberto o dia todo vê este aviso quando sai versão nova. */
 function AvisoAtualizacao() {
@@ -87,18 +89,6 @@ function useHashRoute(): [RouteId, (r: RouteId) => void] {
   return [ALL_ROUTES.some((m) => m.id === route) ? route : "dashboard", go];
 }
 
-/** Versão do app (e da extensão que veio com ele), discreta no rodapé do menu. */
-function VersaoApp() {
-  const [v, setV] = useState<{ app?: string; ext?: string } | null>(null);
-  useEffect(() => { statusSyncHub().then((s) => setV(s ? { app: s.versaoApp, ext: s.extensao } : null)); }, []);
-  if (!v?.app) return null;
-  return (
-    <div className="sb-versao mono" title={v.ext ? `Extensão ${v.ext}` : undefined}>
-      {v.app === "dev" ? "dev" : `v${v.app}`}
-    </div>
-  );
-}
-
 /** Alertas do Status da Plugg.to (configuráveis na própria aba): aviso rápido + ponto no menu até abrir a aba. */
 function AlertaStatus({ rota }: { rota: RouteId }) {
   const toast = useToast();
@@ -109,22 +99,6 @@ function AlertaStatus({ rota }: { rota: RouteId }) {
   const { pendentes, limpar } = useAlertasStatus(ligados, toast);
   useEffect(() => { if (rota === "status" && pendentes) limpar(); }, [rota, pendentes, limpar]);
   return pendentes && rota !== "status" ? <span className="nav-alerta" title={`${pendentes} ${pendentes === 1 ? "mudança" : "mudanças"} no status`} /> : null;
-}
-
-/** Rodapé do menu: os sinais reais das cinco conexões (o mesmo estado do Dashboard e da Central de Saúde). */
-/** Conexões em um lugar só: um sinal na barra superior que abre a página Conexões. */
-function SinalConexoes({ go, ativo }: { go: (r: RouteId) => void; ativo: boolean }) {
-  const conexoes = conexoesDe(useSaude());
-  const ok = conexoes.filter((c) => c.estado === "ok").length;
-  const verificando = conexoes.some((c) => c.estado === "verificando");
-  const pior = conexoes.some((c) => c.estado === "erro") ? "erro" : conexoes.some((c) => c.estado === "atencao") ? "atencao" : ok === conexoes.length ? "ok" : "inativo";
-  const lista = conexoes.map((c) => `${c.nome}: ${ROTULO_ESTADO[c.estado]}`).join(" · ");
-  return (
-    <button className={`top-conexoes ${ativo ? "on" : ""}`} onClick={() => go("connections")} title={lista} aria-label={`Conexões: ${lista}`}>
-      <span className={`pt ${verificando ? "verificando" : pior}`} />
-      <span>{verificando ? "Verificando…" : `${ok}/${conexoes.length} conexões`}</span>
-    </button>
-  );
 }
 
 /** Contagem ao lado de "Conexões" no menu. */
@@ -144,7 +118,14 @@ export function App() {
   const [recolhido, setRecolhido] = useSetting("nav.recolhido", false);
   const [gaveta, setGaveta] = useState(false); // menu em telas estreitas
   const [paleta, setPaleta] = useState(false);
-  const [entrada, setEntrada] = useState(0); // remonta o conteúdo quando a abertura sai, para ele entrar junto
+  const [entrada, setEntrada] = useState(0); // remonta o conteúdo quando o Launcher sai, para ele entrar junto
+  const { modo, avancado } = useExperiencia();
+  const [launcher, setLauncher] = useState(launcherPendente);
+  useEffect(() => {
+    const abrir = () => { setPaleta(false); setLauncher(true); };
+    window.addEventListener(EVENTO_ABRIR_LAUNCHER, abrir);
+    return () => window.removeEventListener(EVENTO_ABRIR_LAUNCHER, abrir);
+  }, []);
   useEffect(() => {
     // últimas telas abertas (atalhos do Dashboard); o Dashboard em si não conta
     if (route === "dashboard") return;
@@ -195,7 +176,7 @@ export function App() {
   useLayoutEffect(() => {
     const el = navRef.current?.querySelector<HTMLElement>(".nav-item.active");
     setInd(el ? { top: el.offsetTop, height: el.offsetHeight } : null);
-  }, [route, recolhido]);
+  }, [route, recolhido, modo]);
 
   const initials = name.trim() ? name.trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase() : "N1";
   const atual = ALL_ROUTES.find((r) => r.id === route);
@@ -204,7 +185,7 @@ export function App() {
 
   const page = (() => {
     switch (route) {
-      case "dashboard": return <Dashboard go={go} name={name} recent={recent} />;
+      case "dashboard": return <Dashboard go={go} name={name} recent={recent} modo={modo} />;
       case "orders": return <OrderIntegration />;
       case "queries": return <ApiQueries />;
       case "analysis": return <Analysis go={go} />;
@@ -226,17 +207,17 @@ export function App() {
 
   return (
     <ToastProvider>
-      <Intro onSai={() => setEntrada(1)} />
+      {launcher && <Launcher go={go} tema={theme.resolved} alternarTema={() => trocarTema()} onEntrar={() => { setLauncher(false); setEntrada((n) => n + 1); }} />}
       <Tooltips />
       <a className="pular" href="#conteudo" onClick={(e) => { e.preventDefault(); document.getElementById("conteudo")?.focus(); }}>Pular para o conteúdo</a>
-      <div className={`app ${recolhido ? "recolhido" : ""} ${gaveta ? "gaveta" : ""} ${workspace ? "modo-workspace" : ""}`}>
+      <div className={`app exp-${modo} ${recolhido ? "recolhido" : ""} ${gaveta ? "gaveta" : ""} ${workspace ? "modo-workspace" : ""}`} inert={launcher || undefined}>
         <aside className="sidebar" aria-label="Menu principal">
           <div className="sb-topo">
-            <button className="brand" onClick={() => go("dashboard")} title={recolhido ? "N1 Toolbox · Dashboard" : undefined}>
-              <img className="brand-mark" src={N1_LOGO} alt="" />
+            <button className="brand" onClick={() => setLauncher(true)} title="Abrir o Launcher (escolher a experiência, começar um caso)">
+              <MarcaN1 className="brand-mark" />
               <span className="brand-txt">
                 <span className="brand-name">N1 Toolbox</span>
-                <span className="brand-sub">Central de operações</span>
+                <span className="brand-sub mono">{avancado ? "Avançado" : "Simplificado"}</span>
               </span>
             </button>
           </div>
@@ -245,9 +226,9 @@ export function App() {
           </button>
           <nav className="nav" ref={navRef}>
             <span className="nav-ind" style={ind ?? { opacity: 0 }} aria-hidden="true" />
-            {GRUPOS.map((g) => [
-              <div key={`g-${g}`} className="nav-grupo">{g}</div>,
-              ...MENU.filter((m) => m.grupo === g).map((m) => {
+            {menuDoModo(modo).map(({ grupo: g, itens }) => [
+              g ? <div key={`g-${g}`} className="nav-grupo">{g}</div> : null,
+              ...itens.map((m) => {
                 const ativo = route === m.id;
                 return (
                   <button key={m.id} className={`nav-item ${ativo ? "active" : ""}`} onClick={() => go(m.id)}
@@ -262,7 +243,11 @@ export function App() {
           </nav>
           <div className="sidebar-foot">
             <div className="sb-rodape">
-              <VersaoApp />
+              {!avancado && (
+                <button className={`sb-config ${route === "settings" ? "on" : ""}`} onClick={() => go("settings")} title="Configurações">
+                  <LuSettings /><span className="nav-txt">Configurações</span>
+                </button>
+              )}
               <button className="icon-btn sm" onClick={alternarMenu} title={recolhido ? "Expandir menu (Ctrl+B)" : "Recolher menu (Ctrl+B)"}>
                 {recolhido ? <LuPanelLeftOpen /> : <LuPanelLeftClose />}
               </button>
@@ -282,7 +267,6 @@ export function App() {
               <LuSearch /><span>Buscar ou executar…</span><span className="cmd-kbd"><Kbd>{mac ? "⌘" : "Ctrl"}</Kbd><Kbd>K</Kbd></span>
             </button>
             <div className="top-actions">
-              <SinalConexoes go={go} ativo={route === "connections"} />
               <button className="icon-btn" title={theme.resolved === "dark" ? "Usar tema claro" : "Usar tema escuro"}
                 onClick={(e) => trocarTema(e.clientX, e.clientY)}>
                 {theme.resolved === "dark" ? <LuSun /> : <LuMoon />}
@@ -291,9 +275,10 @@ export function App() {
             </div>
           </header>
           <AvisoAtualizacao />
-          <main className="content" id="conteudo" tabIndex={-1} key={`${route}-${entrada}`}>
+          <main className="content" id="conteudo" tabIndex={-1} key={`${route}-${entrada}-${modo}`}>
             {page}
           </main>
+          <BarraStatus go={go} abrirPaleta={() => setPaleta(true)} />
         </div>
       </div>
       <CommandPalette aberta={paleta} fechar={() => setPaleta(false)} go={go} rota={route} tema={theme.resolved}

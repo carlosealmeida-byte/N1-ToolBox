@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="N1 Toolbox: proposta A, monograma em traço contínuo">
+  <!-- A: o N segue sem quebra para o 1 (a perna direita do N vira a bandeira do 1), como a trilha de um caso.
+       O entalhe violeta no pé do 1 é o único ponto de cor. -->
+  <rect width="256" height="256" rx="58" fill="#0e0e12"/>
+  <path fill="#ececf1" d="M44 192V64h28l46 78V64h90v128h-28V92h-34v100h-28L72 114v78z"/>
+  <rect x="180" y="164" width="28" height="28" fill="#8b7cf6"/>
+</svg>

@@ -23,6 +23,7 @@ import { SITUACOES, type Investigacao } from "../../../../../packages/core/inves
 import { ENTRADA_VAZIA, type EntradaChamado } from "../../../../../packages/core/analise-chamado";
 import { evidenciasDaInvestigacao, opcoesDaSituacao, trilhaDoCaso, type Trilha as TrilhaCaso } from "../../../../../packages/core/trilha";
 import { diaLocal } from "../../../../../packages/core/recorrencias";
+import type { Modo } from "../../../../../packages/core/experiencia";
 
 /** Pedido para o App abrir a Command Palette (a busca universal do Dashboard). */
 export const EVENTO_ABRIR_PALETA = "n1:abrir-paleta";
@@ -125,7 +126,8 @@ function useCasos(sessoes: SessaoAnalise[], inv: EstadoInv, go: (r: RouteId) => 
   }, [sessoes, inv.lista, go]);
 }
 
-export function Dashboard({ go, name, recent }: { go: (r: RouteId) => void; name: string; recent: RouteId[] }) {
+export function Dashboard({ go, name, recent, modo }: { go: (r: RouteId) => void; name: string; recent: RouteId[]; modo: Modo }) {
+  const avancado = modo === "avancado";
   const primeiro = name.trim().split(/\s+/)[0];
   const saude = useSaude();
   const conexoes = conexoesDe(saude);
@@ -147,26 +149,32 @@ export function Dashboard({ go, name, recent }: { go: (r: RouteId) => void; name
   ].filter(Boolean).join(", ");
 
   return (
-    <div className="db">
+    <div className={`db ${avancado ? "" : "db-simples"}`}>
       <div className="db-principal">
         <section className="db-topo" aria-label="Buscar e começar">
-          <p className="db-saud">{hoje()} · {saudacao()}{primeiro ? `, ${primeiro}` : ""} · {resumo}.</p>
-          <button className="db-busca" onClick={() => window.dispatchEvent(new Event(EVENTO_ABRIR_PALETA))} aria-label="Buscar ou executar (Ctrl+K)">
+          {avancado
+            ? <p className="db-saud">{hoje()} · {saudacao()}{primeiro ? `, ${primeiro}` : ""} · {resumo}.</p>
+            : <div className="db-ola"><h1>{saudacao()}{primeiro ? `, ${primeiro}` : ""}.</h1><p className="db-saud">{hoje()} · {resumo}.</p></div>}
+          {avancado && <button className="db-busca" onClick={() => window.dispatchEvent(new Event(EVENTO_ABRIR_PALETA))} aria-label="Buscar ou executar (Ctrl+K)">
             <LuSearch /><span>Buscar chamado, investigação, ferramenta ou ação</span><span className="cmd-kbd"><Kbd>Ctrl</Kbd><Kbd>K</Kbd></span>
-          </button>
+          </button>}
           <Lancador go={go} conexoes={conexoes} />
         </section>
 
         <Casos casos={casos} inv={inv} go={go} recarregar={carregarInv} />
 
-        <Pendencias casos={abertos} devolucoes={devolucoes} conexoes={conexoes} go={go} />
+        <Pendencias casos={abertos} devolucoes={devolucoes} conexoes={conexoes} go={go} soSeHouver={!avancado} />
+
+        {!avancado && <Essenciais recent={recent} go={go} />}
       </div>
 
-      <aside className="db-lateral" aria-label="Atividade e ambiente">
-        <Atividade sessoes={sessoes} inv={inv.lista ?? []} />
-        <Atalhos recent={recent} go={go} />
-        <Conexoes conexoes={conexoes} carregando={saude.carregando} verificar={() => void saude.verificar(true)} go={go} />
-      </aside>
+      {avancado && (
+        <aside className="db-lateral" aria-label="Atividade e ambiente">
+          <Atividade sessoes={sessoes} inv={inv.lista ?? []} />
+          <Atalhos recent={recent} go={go} />
+          <Conexoes conexoes={conexoes} carregando={saude.carregando} verificar={() => void saude.verificar(true)} go={go} />
+        </aside>
+      )}
     </div>
   );
 }
@@ -297,7 +305,7 @@ function Casos({ casos, inv, go, recarregar }: { casos: Caso[]; inv: EstadoInv; 
 /* Pendências: o que pede ação agora, com dados reais ------------------------------------------------ */
 interface Pendencia { id: string; tom: "red" | "amber"; titulo: string; texto: string; acao: string; fazer: () => void }
 
-function Pendencias({ casos, devolucoes, conexoes, go }: { casos: Caso[]; devolucoes: Devolucao[]; conexoes: Conexao[]; go: (r: RouteId) => void }) {
+function Pendencias({ casos, devolucoes, conexoes, go, soSeHouver }: { casos: Caso[]; devolucoes: Devolucao[]; conexoes: Conexao[]; go: (r: RouteId) => void; soSeHouver?: boolean }) {
   const lista: Pendencia[] = [];
   for (const d of devolucoes.slice(0, 3)) {
     lista.push({ id: `d-${d.id}`, tom: "red", titulo: `N2 devolveu #${d.chamado || "sem nº"}`, texto: d.motivo || "Sem motivo registrado.", acao: "Abrir N2", fazer: () => go("n2") });
@@ -313,6 +321,7 @@ function Pendencias({ casos, devolucoes, conexoes, go }: { casos: Caso[]; devolu
     lista.push({ id: `p-${c.id}`, tom: "amber", titulo: `Sem movimento desde ${haQuanto(c.quando)}: ${c.numero ? `#${c.numero}` : c.assunto.slice(0, 40)}`, texto: c.trilha.proximaAcao, acao: "Retomar", fazer: c.abrir });
   }
 
+  if (soSeHouver && lista.length === 0) return null;
   return (
     <section className="db-sec" aria-labelledby="pend-tit">
       <header className="db-sec-head"><h2 id="pend-tit">Pendências</h2>{lista.length > 0 && <span className="muted small">{lista.length}</span>}</header>
@@ -367,6 +376,23 @@ function Atividade({ sessoes, inv }: { sessoes: SessaoAnalise[]; inv: Investigac
               </li>
             ))}
           </ol>}
+    </section>
+  );
+}
+
+/* Simplificado: as ferramentas do dia numa faixa só, com o que foi aberto por último na frente ---------- */
+function Essenciais({ recent, go }: { recent: RouteId[]; go: (r: RouteId) => void }) {
+  const ordem = [...recent, ...TOOLS.map((t) => t.id)];
+  const lista = [...new Set(ordem)].map((id) => TOOLS.find((t) => t.id === id)).filter((t): t is (typeof TOOLS)[number] => !!t).slice(0, 5);
+  return (
+    <section className="db-sec" aria-labelledby="ess-tit">
+      <header className="db-sec-head"><h2 id="ess-tit">Ferramentas</h2><div className="spacer" />
+        <button className="link-btn" onClick={() => go("tools")}>Todas as ferramentas e módulos <LuArrowRight /></button></header>
+      <ul className="db-essenciais">
+        {lista.map((t) => (
+          <li key={t.id}><button onClick={() => go(t.id)}><t.icon /><span><b>{t.label}</b><small>{t.description}</small></span></button></li>
+        ))}
+      </ul>
     </section>
   );
 }

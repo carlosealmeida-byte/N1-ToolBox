@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="N1 Toolbox: proposta C, caixa de ferramentas com N1 recortado">
+  <!-- C: silhueta de caixa de ferramentas, alça recortada, N1 vazado no corpo e um ponto violeta de status. -->
+  <rect width="256" height="256" rx="58" fill="#0e0e12"/>
+  <path fill="#ececf1" fill-rule="evenodd" d="M96 60h64a12 12 0 0 1 12 12v18h36a12 12 0 0 1 12 12v86a12 12 0 0 1-12 12H48a12 12 0 0 1-12-12v-86a12 12 0 0 1 12-12h36V72a12 12 0 0 1 12-12zm6 16v14h52V76zM70 120v56h16v-30l24 30h16v-56h-16v30l-24-30zm76 12v-12h28v56h-16v-44z"/>
+  <circle cx="198" cy="164" r="11" fill="#8b7cf6"/>
+</svg>

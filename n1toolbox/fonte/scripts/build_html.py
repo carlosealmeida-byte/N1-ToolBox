@@ -14,11 +14,11 @@ with tempfile.TemporaryDirectory() as tmp:
 tema = open(os.path.join(raiz, "apps/web/src/data/theme.ts"), encoding="utf-8").read()
 default = re.search(r'DEFAULT_ACCENT = "(#[0-9a-fA-F]{6})"', tema).group(1)
 prepaint = re.search(r"PREPAINT_SCRIPT = `(.*)`;", tema).group(1).replace("${DEFAULT_ACCENT}", default)
-# Fontes da Bancada: Inter na interface, JetBrains Mono só em dados técnicos. Sem internet, cai para Segoe UI/Consolas.
+# Fontes do Console: Inter na interface, Space Grotesk nos títulos, JetBrains Mono em dados técnicos. Sem internet, cai para Segoe UI/Consolas.
 FONTES = ('<link rel="preconnect" href="https://fonts.googleapis.com"/>'
           '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>'
           '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600'
-          '&family=JetBrains+Mono:wght@400;500&display=swap"/>')
+          '&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap"/>')
 html = ('<!DOCTYPE html>\n<html lang="pt-BR"><head><meta charset="UTF-8"/>'
         '<meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>N1 Toolbox</title>'
         f'{FONTES}'
