@@ -22,7 +22,8 @@ describe("interpretar o pedido do analista", () => {
     const i = interpretar("timeout shopee", AGORA);
     expect(i.periodo.rotulo).toBe("Últimas 24 horas");
     expect(i.periodo.ate.getTime()).toBe(AGORA.getTime());
-    expect(i.termos.map((t) => t.palavra)).toEqual(["shopee", "timeout"]);
+    expect(i.canais).toEqual([{ nome: "shopee" }]);
+    expect(i.termos.map((t) => t.palavra)).toEqual(["timeout"]);
   });
 
   test("períodos relativos, datas e horários", () => {
@@ -153,5 +154,26 @@ describe("Kibana da Plugg.to", () => {
   test("linha do resultado mostra método, URL e resposta", () => {
     const r = resumoDocumento({ id: "1", indice: "x", fonte: { "@timestamp": "2026-12-06T10:00:00Z", method: "PUT", url: "https://api/x", success: false, returned: '{"error":"x"}' } }, c);
     expect(r).toEqual({ tempo: "2026-12-06T10:00:00Z", nivel: "falhou", texto: 'PUT https://api/x · {"error":"x"}' });
+  });
+});
+
+describe("canal pelo app", () => {
+  const c = PRESET_PLUGG.campos;
+  test("mercado livre vira app mercadolivre-v2; atualização não é exigida", () => {
+    const i = interpretar("seller 7926 atualização de estoque mercado livre", AGORA);
+    expect(i.canais).toEqual([{ nome: "mercadolivre", valor: "mercadolivre-v2" }]);
+    expect(i.ignoradas).toEqual(["atualizacao"]);
+    expect(montarKql(i, c)).toBe('user_id:"7926" and app:"mercadolivre-v2" and ("estoque" or "stock" or "inventory")');
+  });
+  test("valor de app escrito como está e por 'app X'", () => {
+    expect(interpretar("seller 7926 mercadolivre-v2", AGORA).canais).toEqual([{ nome: "mercadolivre-v2", valor: "mercadolivre-v2" }]);
+    expect(interpretar('user_id : "9997" and app:"mercadolivre-v2"', AGORA).canais).toEqual([{ nome: "mercadolivre-v2", valor: "mercadolivre-v2" }]);
+    expect(montarKql(interpretar("app bling-v3", AGORA), c)).toBe('app:"bling-v3"');
+  });
+  test("canal sem valor conhecido procura o app que contém o nome", () => {
+    const i = interpretar("shopee com erro", AGORA);
+    expect(montarKql(i, c)).toBe("app:*shopee* and success:false");
+    const q = montarConsulta(i, c) as any;
+    expect(q.query.bool.must[0]).toEqual({ wildcard: { app: { value: "*shopee*", case_insensitive: true } } });
   });
 });

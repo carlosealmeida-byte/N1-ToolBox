@@ -23,6 +23,14 @@ const EXEMPLOS = [
   "\"Item not found\" mercado livre esta semana",
 ];
 
+/** Campos da conexão salva. Conexões ao Kibana da Plugg.to salvas antes do campo de canal passam a usar "app". */
+function camposDe(cfg: ConfigElastic | null): CamposElastic {
+  if (!cfg?.configurado) return PRESET_PLUGG.campos;
+  const c = { ...CAMPOS_PADRAO, ...cfg.campos };
+  if (!c.canal && cfg.url === PRESET_PLUGG.url) c.canal = PRESET_PLUGG.campos.canal;
+  return c;
+}
+
 const TOM_NIVEL = (n: string) => (/err|fatal|crit/i.test(n) ? "red" : /warn|avis/i.test(n) ? "amber" : "neutral");
 
 function dataHora(iso: string): string {
@@ -34,6 +42,7 @@ function dataHora(iso: string): string {
 function Entendi({ i }: { i: Interpretacao }) {
   const linhas: [string, ReactNode][] = [];
   linhas.push(["Período", <><code>{i.periodo.rotulo}</code><span className="muted small els-de-ate">{formatarDataHora(i.periodo.de)} a {formatarDataHora(i.periodo.ate)}</span></>]);
+  if (i.canais.length) linhas.push(["Canal (app)", i.canais.map((c) => <code key={c.nome}>{c.valor ?? `contém “${c.nome}”`}</code>)]);
   if (i.urls.length) linhas.push(["URL", i.urls.map((v) => <code key={v}>{v}</code>)]);
   if (i.metodos.length) linhas.push(["Método", i.metodos.map((v) => <code key={v}>{v}</code>)]);
   if (i.pedidos.length) linhas.push(["Pedido", i.pedidos.map((v) => <code key={v}>{v}</code>)]);
@@ -47,6 +56,7 @@ function Entendi({ i }: { i: Interpretacao }) {
     </code>
   ))]);
   if (i.nivel) linhas.push(["Nível", <span className={`estado ${i.nivel === "erro" ? "red" : "amber"}`}>{i.nivel === "erro" ? "Só erros" : "Só avisos"}</span>]);
+  if (i.ignoradas.length) linhas.push(["Não procurei", <span className="muted small">{i.ignoradas.join(", ")} (descrevem o pedido, mas não aparecem no log)</span>]);
   if (i.excluir.length) linhas.push(["Fora", i.excluir.map((v) => <code key={v} className="els-fora">{v}</code>)]);
   return (
     <dl className="dec-dl">
@@ -90,9 +100,9 @@ function Conexao({ cfg, kibana, setKibana, onSalvo }: { cfg: ConfigElastic; kiba
   const [aut, setAut] = useState<AutenticacaoElastic>(cfg.autenticacao ?? "basico");
   const [usuario, setUsuario] = useState(cfg.usuario ?? "");
   const [segredo, setSegredo] = useState("");
-  const c0 = cfg.configurado ? { ...CAMPOS_PADRAO, ...cfg.campos } : PRESET_PLUGG.campos;
+  const c0 = camposDe(cfg);
   const [campos, setCampos] = useState({ tempo: c0.tempo, mensagem: c0.mensagem, pedido: c0.pedido.join(", "), seller: c0.seller.join(", "), sku: c0.sku.join(", "),
-    nivel: c0.nivel, url: c0.url, metodo: c0.metodo, sucesso: c0.sucesso });
+    nivel: c0.nivel, url: c0.url, metodo: c0.metodo, sucesso: c0.sucesso, canal: c0.canal });
   const [msg, setMsg] = useState<{ tom: "ok" | "erro"; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [sugestoes, setSugestoes] = useState<{ nome: string; tipo: string }[]>(cfg.teste?.campos ?? []);
@@ -198,6 +208,7 @@ function Conexao({ cfg, kibana, setKibana, onSalvo }: { cfg: ConfigElastic; kiba
           {campo("seller", "Campo do seller", "ex.: user_id")}
           {campo("pedido", "Campo do pedido", "ex.: order_id")}
           {campo("sku", "Campo do SKU", "ex.: sku")}
+          {campo("canal", "Campo do canal", "ex.: app")}
           {campo("url", "Campo da URL", "ex.: url")}
           {campo("metodo", "Campo do método", "ex.: method")}
           {campo("sucesso", "Campo de sucesso", "ex.: success")}
@@ -230,7 +241,7 @@ export function ElasticSearch({ onBack }: { onBack?: () => void }) {
       .catch(() => { setMotorOk(false); setCfg({ configurado: false, campos: CAMPOS_PADRAO }); });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const campos: CamposElastic = cfg?.configurado ? { ...CAMPOS_PADRAO, ...cfg.campos } : PRESET_PLUGG.campos;
+  const campos = camposDe(cfg);
   // O texto é interpretado enquanto o analista escreve; a busca usa o texto e o horário do clique.
   const previa = useMemo(() => (texto.trim() ? interpretar(texto) : null), [texto]);
   const atual = useMemo(() => (buscado ? interpretar(buscado.texto, buscado.quando) : null), [buscado]);

@@ -33,7 +33,7 @@ AUTENTICACOES = ("apikey", "basico", "nenhuma")
 RE_INDICE = re.compile(r"^[a-z0-9][a-z0-9._*\-]*(:[a-z0-9][a-z0-9._*\-]*)?$")
 RE_CAMPO = re.compile(r"^[A-Za-z0-9_.@\-]{1,120}$")
 CAMPOS_PADRAO = {"tempo": "@timestamp", "mensagem": "message", "pedido": [], "seller": [], "sku": [], "nivel": "",
-                 "url": "", "metodo": "", "sucesso": ""}
+                 "url": "", "metodo": "", "sucesso": "", "canal": ""}
 MAX_TEXTO = 20_000  # cada texto de um documento, para a janela não travar com payload gigante
 
 _estado = {"sucessoEm": 0.0, "erroEm": 0.0, "erro": ""}
