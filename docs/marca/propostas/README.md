@@ -1,6 +1,6 @@
 # Propostas de logo (redesign Console)
 
-Três direções para acompanhar o redesign. **Nenhuma substitui ainda o ícone do app ou do instalador**: escolha uma e ela entra num PR próprio (assets/icone.svg, .ico e o monograma de `components/Marca.tsx`).
+Três direções para acompanhar o redesign. **A proposta C foi a escolhida** (dez/2026) e virou o ícone do app, do instalador, da extensão e a marca da interface (`assets/icone*.svg`, `components/Marca.tsx`). Abaixo de 32 px vai a versão sem o "N1" vazado (`assets/icone-pequeno.svg`).
 
 | | Ideia | Onde funciona melhor |
 |---|---|---|
