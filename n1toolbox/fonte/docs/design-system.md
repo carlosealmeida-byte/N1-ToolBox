@@ -84,7 +84,7 @@ Cabeçalho em duas faixas (identificação do caso; etapas numeradas e ações) 
 
 ### Propostas de logo
 
-`docs/marca/propostas/` (raiz do repositório): três direções em SVG. A C (caixa de ferramentas com ponto violeta) foi a escolhida e é o ícone atual; até 32 px usa `assets/icone-pequeno.svg`.
+`docs/marca/propostas/` (raiz do repositório): três direções em SVG. A B (console `[N1]` com cursor verde `#22c463`, o verde do logo antigo) é o ícone atual; até 32 px usa `assets/icone-pequeno.svg`, sem colchetes. O verde é só da marca.
 
 ## Histórico
 
