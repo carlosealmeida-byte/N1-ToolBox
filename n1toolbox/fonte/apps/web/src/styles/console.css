@@ -460,3 +460,12 @@ button.wr-bloco:hover small { color: var(--text-2); }
   .app:not(.recolhido) .nav-grupo::after { content: ""; display: block; height: 1px; margin: 0 8px; background: var(--border-soft); }
   .app:not(.recolhido) .nav-conta { display: none; }
 }
+
+/* Versão nova ao abrir o app: diálogo acima do Launcher. */
+.aviso-modal { z-index: 70; }
+.aviso-modal .modal { max-width: 440px; display: grid; gap: 10px; }
+.aviso-modal .av-ic { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; background: var(--accent-soft); color: var(--accent); }
+.aviso-modal .av-ic svg { width: 18px; height: 18px; }
+.aviso-modal h2 { margin: 4px 0 0; }
+.aviso-modal p { margin: 0; line-height: 1.5; }
+.aviso-modal .av-acoes { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }

@@ -89,7 +89,8 @@ export function Launcher({ go, onEntrar, tema, alternarTema }: {
   useEffect(() => { campo.current?.focus(); }, []);
 
   const sair = (depois?: () => void) => { marcarLauncherVisto(); onEntrar(); depois?.(); };
-  const entrar = () => sair(() => go("dashboard"));
+  // Entra na última tela usada (o app reabre nela); o Início fica a um clique no menu.
+  const entrar = () => sair();
   const iniciar = () => sair(() => pedirSessao(numero.trim() ? criarSessaoRapida(numero, "", uid) : "nova", go));
 
   useEffect(() => {

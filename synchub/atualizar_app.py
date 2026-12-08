@@ -1,9 +1,9 @@
 """Atualização automática do aplicativo (N1 Toolbox.exe) pelas Releases do GitHub.
 
-Ao abrir, o app pergunta ao GitHub qual é a última versão publicada. Se for mais nova que a instalada,
-baixa o instalador "N1Toolbox-Setup.exe" e o executa em modo silencioso; o instalador fecha o app,
-instala por cima (mantendo os dados do usuário) e abre o app de novo.
-Sem internet, GitHub bloqueado ou qualquer erro: não faz nada e o app abre com a versão atual.
+Ao abrir, a tela pergunta ao motor qual é a última versão publicada. Se for mais nova que a instalada,
+mostra "Versão X disponível" e, se o analista aceitar, baixa o instalador "N1Toolbox-Setup.exe", confere o
+SHA-256 e o executa em modo silencioso; o instalador fecha o app, instala por cima (mantendo os dados do
+usuário) e abre o app de novo. Sem internet ou GitHub bloqueado: o app segue com a versão atual.
 Versões de desenvolvimento (sem número de build) nunca se atualizam.
 Em Configurações, o botão "Verificar atualização" usa verificar() e atualizar_agora() pela ponte.
 """
@@ -14,7 +14,9 @@ import os
 import re
 import subprocess
 import sys
+import ssl
 import tempfile
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from .atualizar import ler_config
@@ -44,7 +46,21 @@ def _get(url, timeout=TIMEOUT):
 
 
 def ultima_release(repositorio):
-    """(tag, url do instalador, sha256 publicado pelo GitHub). Sem hash, o instalador não é usado."""
+    """(tag, url do instalador, sha256). Sem hash, o instalador não é usado.
+
+    Tenta a API do GitHub e, se ela recusar (limite de 60 consultas por hora por IP, comum em rede de
+    empresa) ou falhar, lê a mesma Release pelo site github.com, que não tem esse limite.
+    """
+    try:
+        return _ultima_pela_api(repositorio)
+    except Exception as erro_api:
+        try:
+            return _ultima_pelo_site(repositorio)
+        except Exception:
+            raise erro_api from None
+
+
+def _ultima_pela_api(repositorio):
     dados = json.loads(_get(f"https://api.github.com/repos/{repositorio}/releases/latest"))
     asset = next((a for a in dados.get("assets", []) if a.get("name") == ARQUIVO_INSTALADOR), None) or {}
     url = asset.get("browser_download_url", "")
@@ -53,6 +69,48 @@ def ultima_release(repositorio):
     digest = str(asset.get("digest") or "")
     sha = digest[7:].lower() if digest.startswith("sha256:") and re.fullmatch(r"[0-9a-fA-F]{64}", digest[7:]) else ""
     return dados.get("tag_name", ""), url, sha
+
+
+def _url_final(url, timeout=TIMEOUT):
+    req = Request(url, headers={"User-Agent": "N1Toolbox-Atualizador"}, method="HEAD")
+    with urlopen(req, timeout=timeout) as r:
+        return r.geturl()
+
+
+def _ultima_pelo_site(repositorio):
+    """github.com/<repo>/releases/latest redireciona para .../releases/tag/<tag>. O hash vem do arquivo
+    N1Toolbox-Setup.exe.sha256 publicado junto na Release; sem ele, avisa da versão mas não instala."""
+    final = _url_final(f"https://github.com/{repositorio}/releases/latest")
+    prefixo = f"https://github.com/{repositorio}/releases/tag/"
+    if not final.lower().startswith(prefixo.lower()):
+        raise ValueError("Resposta inesperada do GitHub.")
+    tag = final[len(prefixo):].strip("/")
+    if not re.fullmatch(r"v?\d+(\.\d+){1,3}", tag):
+        raise ValueError("Versão publicada fora do padrão.")
+    url = f"https://github.com/{repositorio}/releases/download/{tag}/{ARQUIVO_INSTALADOR}"
+    try:
+        texto = _get(url + ".sha256").decode("ascii", "replace")
+        achado = re.match(r"\s*([0-9a-fA-F]{64})\b", texto)
+        sha = achado.group(1).lower() if achado else ""
+    except Exception:
+        sha = ""
+    return tag, (url if sha else ""), sha
+
+
+def motivo(erro):
+    """Explica em uma frase por que o GitHub não respondeu (mostrado em Configurações)."""
+    if isinstance(erro, HTTPError):
+        if erro.code in (403, 429):
+            return "o GitHub limitou as consultas desta rede por enquanto. Tente de novo em alguns minutos."
+        return f"o GitHub respondeu com erro {erro.code}."
+    razao = getattr(erro, "reason", erro)
+    if isinstance(razao, ssl.SSLError) or isinstance(erro, ssl.SSLError):
+        return "o certificado do GitHub não foi aceito neste computador (antivírus ou proxy da empresa inspecionando HTTPS)."
+    if isinstance(razao, TimeoutError) or "timed out" in str(razao).lower():
+        return "o GitHub demorou demais para responder."
+    if isinstance(erro, URLError):
+        return "sem conexão com o GitHub (internet, proxy ou firewall)."
+    return "resposta inesperada do GitHub."
 
 
 def precisa_atualizar(instalada, publicada):
@@ -103,17 +161,6 @@ def instalar(url, sha256):
         f.write(conteudo)
     subprocess.Popen([destino, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/ATUALIZACAO=1"], close_fds=True)
     return True
-
-
-def atualizar_se_houver():
-    """Devolve True se iniciou o instalador da nova versão (o app deve fechar em seguida)."""
-    config = ler_config()
-    if not config.get("ativo", True) or not pode_instalar():
-        return False
-    tag, url, sha = ultima_release(config["repositorio"])
-    if not url or not precisa_atualizar(VERSAO_APP, tag):
-        return False
-    return instalar(url, sha)
 
 
 def atualizar_agora():

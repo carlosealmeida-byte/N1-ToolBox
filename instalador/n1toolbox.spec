@@ -13,7 +13,7 @@ a = Analysis(
         (os.path.join(raiz, "extensao"), "extensao"),
         (os.path.join(raiz, "assets", "icone.ico"), "assets"),
     ],
-    hiddenimports=["webview.platforms.edgechromium", "webview.platforms.winforms"],
+    hiddenimports=["webview.platforms.edgechromium", "webview.platforms.winforms", "truststore"],
     excludes=["customtkinter", "tkinter", "PIL"],
 )
 pyz = PYZ(a.pure)

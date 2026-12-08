@@ -268,8 +268,10 @@ class Ponte(BaseHTTPRequestHandler):
             from . import atualizar_app
             try:
                 return self._json(200, atualizar_app.verificar())
-            except Exception:
-                return self._json(502, {"erro": "Não foi possível consultar o GitHub. Confira a internet e tente de novo."})
+            except Exception as erro:
+                return self._json(502, {"erro": f"Não foi possível consultar o GitHub: {atualizar_app.motivo(erro)}"})
+        if caminho == "/api/preferencias":
+            return self._json(200, {"prefs": ler_preferencias()})
         canal = self.server.canal
         consulta = parse_qs(urlparse(self.path).query)
         if caminho == "/api/extensao/status":
@@ -332,7 +334,7 @@ class Ponte(BaseHTTPRequestHandler):
         if caminho not in ("/api/integrar", "/api/consultar", "/api/extensao/pedir", "/api/extensao/instalar", "/api/janela/abrir",
                            "/api/app/atualizar", "/api/jira/token", "/api/sf/base", "/api/sf/emails", "/api/kb/imagem",
                            "/api/investigacoes", "/api/relatorio/exportar", "/api/kb/artigos",
-                           "/api/elastic/config", "/api/elastic/buscar") \
+                           "/api/elastic/config", "/api/elastic/buscar", "/api/preferencias") \
                 and ("POST", caminho) not in ROTAS_DA_EXTENSAO:
             return self._json(404, {"erro": "Rota não encontrada."})
         try:
@@ -353,6 +355,8 @@ class Ponte(BaseHTTPRequestHandler):
             if not iniciou:
                 return self._json(409, {"erro": "Nenhuma versão nova para instalar."})
             return self._json(200, {"ok": True})
+        if caminho == "/api/preferencias":
+            return self._json(*salvar_preferencias(dados))
         if caminho == "/api/jira/token":
             return self._json(*jira_token(dados))
         if caminho in ("/api/elastic/config", "/api/elastic/buscar"):
@@ -505,6 +509,53 @@ def exportar_relatorio(dados):
         except OSError:
             pass
     return 200, {"caminho": caminho, "abriuPasta": abriu}
+
+
+# Preferências da tela guardadas pelo motor: o localStorage do WebView2 pode se perder quando a janela fecha
+# antes de gravar no disco. Só estas chaves, cada uma com o valor cru do localStorage (texto JSON curto).
+CHAVES_PREFERENCIAS = ("n1toolbox:experiencia.modo", "n1toolbox:launcher.aoAbrir", "n1toolbox:nav.favoritos",
+                       "n1toolbox:theme.mode", "n1toolbox:theme.accent", "n1toolbox:ultima.rota")
+TAMANHO_MAXIMO_PREFERENCIA = 2_000
+
+
+def arquivo_preferencias():
+    return os.path.join(os.path.dirname(arquivo_base_casos()), "preferencias.json")
+
+
+def ler_preferencias():
+    try:
+        with open(arquivo_preferencias(), encoding="utf-8") as f:
+            dados = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(dados, dict):
+        return {}
+    return {k: v for k, v in dados.items() if k in CHAVES_PREFERENCIAS and isinstance(v, str) and len(v) <= TAMANHO_MAXIMO_PREFERENCIA}
+
+
+def salvar_preferencias(dados):
+    """{"prefs": {chave: valor}} junta ao que já existe; valor None apaga a chave."""
+    novas = dados.get("prefs")
+    if not isinstance(novas, dict) or not novas:
+        return 400, {"erro": "Preferências inválidas."}
+    for k, v in novas.items():
+        if k not in CHAVES_PREFERENCIAS or not (v is None or (isinstance(v, str) and len(v) <= TAMANHO_MAXIMO_PREFERENCIA)):
+            return 400, {"erro": "Preferência não reconhecida."}
+    prefs = ler_preferencias()
+    for k, v in novas.items():
+        if v is None:
+            prefs.pop(k, None)
+        else:
+            prefs[k] = v
+    try:
+        caminho = arquivo_preferencias()
+        temporario = caminho + ".tmp"
+        with open(temporario, "w", encoding="utf-8") as f:
+            json.dump(prefs, f, ensure_ascii=False)
+        os.replace(temporario, caminho)
+    except OSError:
+        return 500, {"erro": "Não foi possível gravar as preferências no computador."}
+    return 200, {"ok": True}
 
 
 def arquivo_emails_casos():
