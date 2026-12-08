@@ -128,36 +128,17 @@ function Conexao({ cfg, kibana, setKibana, onSalvo }: { cfg: ConfigElastic; kiba
   return (
     <section className="db-sec els-conexao" aria-labelledby="els-con">
       <header className="db-sec-head"><h2 id="els-con">Conexão</h2>
-        {cfg.configurado && <span className="badge green"><LuCircleCheck /> {cfg.modo === "kibana" ? "Kibana" : "Elasticsearch"} · {cfg.indices}</span>}
+        {cfg.configurado && <span className="badge green"><LuCircleCheck /> Conectado{cfg.usuario ? ` como ${cfg.usuario}` : ""}</span>}
       </header>
       <div className="els-grade">
         <label className="els-campo els-larga">
-          <span className="label">Endereço</span>
-          <input className="input mono" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://kibana.suaempresa.com.br (pode colar o link do Discover)" />
+          <span className="label">Endereço do Kibana</span>
+          <input className="input mono" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://logs.internal.plugg.to" />
         </label>
-        <div className="els-campo">
-          <span className="label">O endereço é do</span>
-          <div className="seg" style={{ marginLeft: 0 }}>
-            <button className={modo === "kibana" ? "on" : ""} onClick={() => setModo("kibana")}>Kibana</button>
-            <button className={modo === "elasticsearch" ? "on" : ""} onClick={() => setModo("elasticsearch")}>Elasticsearch</button>
-          </div>
-        </div>
-        <label className="els-campo">
-          <span className="label">Índices</span>
-          <input className="input mono" value={indices} onChange={(e) => setIndices(e.target.value)} placeholder="logs-pedidos-*, logs-integracao-*" />
-        </label>
-        <div className="els-campo els-dupla">
-          <span className="label">Login</span>
-          <div className="seg" style={{ marginLeft: 0 }}>
-            <button className={aut === "apikey" ? "on" : ""} onClick={() => setAut("apikey")}>API key</button>
-            <button className={aut === "basico" ? "on" : ""} onClick={() => setAut("basico")}>Usuário e senha</button>
-            <button className={aut === "nenhuma" ? "on" : ""} onClick={() => setAut("nenhuma")}>Sem login</button>
-          </div>
-        </div>
         {aut === "basico" && (
           <label className="els-campo">
             <span className="label">Usuário</span>
-            <input className="input" value={usuario} onChange={(e) => setUsuario(e.target.value)} autoComplete="off" />
+            <input className="input" value={usuario} onChange={(e) => setUsuario(e.target.value)} autoComplete="off" placeholder="o mesmo do navegador" />
           </label>
         )}
         {aut !== "nenhuma" && (
@@ -169,50 +150,61 @@ function Conexao({ cfg, kibana, setKibana, onSalvo }: { cfg: ConfigElastic; kiba
         )}
       </div>
 
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn primary" disabled={ocupado || !url.trim() || !indices.trim() || (precisaSegredo && !segredo.trim()) || (aut === "basico" && !usuario.trim())} onClick={salvar}>
+          {ocupado ? <LuLoader className="spin" /> : null} Salvar e testar
+        </button>
+        {cfg.configurado && <button className="btn" disabled={ocupado} onClick={() => void rodar(testarConfigElastic, (c) => `Conexão funcionando${qtd(c) ? `: ${qtd(c)}` : ""}.`)}>Testar</button>}
+        <div className="spacer" />
+        {cfg.configurado && <button className="btn ghost sm" disabled={ocupado} onClick={() => void rodar(apagarConfigElastic, () => "Conexão e senha apagadas deste computador.")}>Apagar conexão</button>}
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>
+        Conecte a <strong>OpenVPN</strong> antes e use o mesmo usuário e senha do Kibana no navegador. A senha fica só neste computador, protegida pelo Windows.
+        A busca só lê: no máximo 31 dias e 200 resultados por vez.
+      </p>
+      {msg && <Notice tone={msg.tom === "ok" ? undefined : "amber"}>{msg.texto}</Notice>}
+
       <details className="els-mais">
-        <summary className="small">Nomes dos campos (opcional: deixam a busca mais precisa)</summary>
-        <p className="muted small">Sem nomes, pedido, seller e SKU são procurados em todos os campos. Depois de testar, o app sugere os campos que existem no índice.</p>
+        <summary className="small">Avançado (não precisa mexer)</summary>
+        <p className="muted small">Já vem pronto para o Kibana da Plugg.to. Só mude se os logs mudarem de lugar.</p>
         <div className="els-grade">
-          {campo("tempo", "Data e hora", "@timestamp")}
-          {campo("mensagem", "Mensagem", "message")}
-          {campo("pedido", "Pedido", "ex.: order_id, pedido")}
-          {campo("seller", "Seller", "ex.: seller_id, user_id")}
-          {campo("sku", "SKU", "ex.: sku")}
-          {campo("url", "URL chamada", "ex.: url")}
-          {campo("metodo", "Método HTTP", "ex.: method")}
-          {campo("sucesso", "Deu certo?", "ex.: success")}
-          {campo("nivel", "Nível do log", "ex.: log.level")}
+          <label className="els-campo">
+            <span className="label">Índices</span>
+            <input className="input mono" value={indices} onChange={(e) => setIndices(e.target.value)} placeholder="logs-*" />
+          </label>
+          <div className="els-campo els-dupla">
+            <span className="label">Forma de login</span>
+            <div className="seg" style={{ marginLeft: 0 }}>
+              <button className={aut === "basico" ? "on" : ""} onClick={() => setAut("basico")}>Usuário e senha</button>
+              <button className={aut === "apikey" ? "on" : ""} onClick={() => setAut("apikey")}>API key</button>
+              <button className={aut === "nenhuma" ? "on" : ""} onClick={() => setAut("nenhuma")}>Sem login</button>
+            </div>
+          </div>
+          <div className="els-campo">
+            <span className="label">Endereço aponta para</span>
+            <div className="seg" style={{ marginLeft: 0 }}>
+              <button className={modo === "kibana" ? "on" : ""} onClick={() => setModo("kibana")}>Kibana</button>
+              <button className={modo === "elasticsearch" ? "on" : ""} onClick={() => setModo("elasticsearch")} title="Só se te passarem o endereço direto do banco de logs">Banco direto</button>
+            </div>
+          </div>
           {modo === "kibana" && (
             <label className="els-campo">
               <span className="label">Data view do Discover</span>
               <input className="input mono" value={dataView} onChange={(e) => setDataView(e.target.value)} placeholder="id que aparece na URL do Discover" />
             </label>
           )}
+          {campo("tempo", "Campo de data e hora", "@timestamp")}
+          {campo("mensagem", "Campo da mensagem", "message")}
+          {campo("seller", "Campo do seller", "ex.: user_id")}
+          {campo("pedido", "Campo do pedido", "ex.: order_id")}
+          {campo("sku", "Campo do SKU", "ex.: sku")}
+          {campo("url", "Campo da URL", "ex.: url")}
+          {campo("metodo", "Campo do método", "ex.: method")}
+          {campo("sucesso", "Campo de sucesso", "ex.: success")}
+          {campo("nivel", "Campo do nível", "ex.: log.level")}
         </div>
         <datalist id="els-campos">{sugestoes.map((s) => <option key={s.nome} value={s.nome}>{s.tipo}</option>)}</datalist>
       </details>
-
-      <div className="row" style={{ gap: 8 }}>
-        <button className="btn primary" disabled={ocupado || !url.trim() || !indices.trim() || (precisaSegredo && !segredo.trim()) || (aut === "basico" && !usuario.trim())} onClick={salvar}>
-          {ocupado ? <LuLoader className="spin" /> : null} Salvar e testar
-        </button>
-        {cfg.configurado && <button className="btn" disabled={ocupado} onClick={() => void rodar(testarConfigElastic, (c) => `Conexão funcionando${qtd(c) ? `: ${qtd(c)}` : ""}.`)}>Testar</button>}
-        {modo === "kibana" && (
-          <button className="btn ghost" disabled={!url.trim()} title="Para login pela empresa (SSO): o app só monta o link do Discover"
-            onClick={() => { setKibana(url.trim()); setMsg({ tom: "ok", texto: "Endereço guardado. O botão Abrir no Kibana já leva a busca pronta." }); }}>
-            Guardar só o endereço
-          </button>
-        )}
-        <div className="spacer" />
-        {cfg.configurado && <button className="btn ghost sm" disabled={ocupado} onClick={() => void rodar(apagarConfigElastic, () => "Conexão e credencial apagadas deste computador.")}>Apagar conexão</button>}
-      </div>
-      <p className="muted small" style={{ margin: 0 }}>
-        Para o Kibana da Plugg.to (logs.internal.plugg.to): conecte a OpenVPN antes, escolha <strong>Usuário e senha</strong> e use o mesmo login do navegador.
-        A busca é só de leitura: no máximo 31 dias e 200 resultados por vez, só nos índices desta lista. A API key ou a senha ficam só neste computador,
-        protegidas pelo Windows, e nunca voltam para a tela. Se o Kibana abre com o login da empresa (SSO), use <strong>Guardar só o endereço</strong>:
-        o app monta a busca e abre o Discover com ela pronta.
-      </p>
-      {msg && <Notice tone={msg.tom === "ok" ? undefined : "amber"}>{msg.texto}</Notice>}
     </section>
   );
 }
@@ -234,7 +226,7 @@ export function ElasticSearch({ onBack }: { onBack?: () => void }) {
 
   useEffect(() => {
     lerConfigElastic()
-      .then((c) => { setCfg(c); if (!c.configurado && !kibana) setVerConexao(true); })
+      .then((c) => { setCfg(c); if (!c.configurado) setVerConexao(true); })
       .catch(() => { setMotorOk(false); setCfg({ configurado: false, campos: CAMPOS_PADRAO }); });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -271,7 +263,7 @@ export function ElasticSearch({ onBack }: { onBack?: () => void }) {
         subtitle="Escreva o que procura do seu jeito. O app entende pedido, seller, SKU, período e erro, monta a consulta e busca só para ler."
         actions={<button className={`btn sm ${verConexao ? "primary" : ""}`} onClick={() => setVerConexao(!verConexao)}>
           <LuPlug /> Conexão{" "}
-          {cfg?.configurado ? <span className="estado green">ligada</span> : enderecoKibana ? <span className="estado neutral">só Kibana</span> : <span className="estado neutral">não feita</span>}
+          {cfg?.configurado ? <span className="estado green">ligada</span> : <span className="estado neutral">não feita</span>}
         </button>} />
 
       {!motorOk && <Notice tone="amber">O motor do N1 Toolbox não respondeu. A consulta é montada mesmo assim; para buscar daqui, abra o app pelo atalho.</Notice>}
