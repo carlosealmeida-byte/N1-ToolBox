@@ -4,7 +4,7 @@ import { formatOrders } from "../../../../../packages/core/order-formatter";
 import { PageHeader, useCopy } from "../../components/ui";
 import { useSetting } from "../../data/storage";
 
-export function OrderFormatter({ onBack }: { onBack: () => void }) {
+export function OrderFormatter({ onBack }: { onBack?: () => void }) {
   const [input, setInput] = useState("");
   const [dedupe, setDedupe] = useSetting("orders.dedupe", true);
   const copy = useCopy();
@@ -12,7 +12,7 @@ export function OrderFormatter({ onBack }: { onBack: () => void }) {
 
   return (
     <>
-      <PageHeader title="Formatador de Pedidos" subtitle="Cole os pedidos separados por linha, espaço, vírgula ou ponto e vírgula." onBack={onBack} />
+      <PageHeader title="Formatador de pedidos" subtitle="Cole os pedidos separados por linha, espaço, vírgula ou ponto e vírgula." onBack={onBack} />
       <div className="grid-2">
         <div className="card stack">
           <div>

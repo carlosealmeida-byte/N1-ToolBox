@@ -122,6 +122,13 @@ class TestPonte(unittest.TestCase):
         self.assertEqual(self.chamar("/api/status", origem=None, host=f"localhost:{porta}")[0], 200)
         self.assertEqual(self.chamar("/api/status", origem=None, host=f"127.0.0.1:{porta}")[0], 200)
 
+    def test_corpo_que_nao_e_objeto_responde_400(self):
+        # Antes a conexão caía sem resposta (AttributeError no meio do tratamento).
+        for caminho in ("/api/sf/base", "/api/jira/token", "/api/investigacoes", "/api/kb/imagem", "/api/consultar"):
+            codigo, _, dados = self.chamar(caminho, [1])
+            self.assertEqual(codigo, 400, caminho)
+            self.assertIn("erro", dados)
+
     def test_programa_local_sem_origin_continua_aceito(self):
         # O próprio app (ja_aberto) e a página da janela fazem GET sem Origin.
         self.assertEqual(self.chamar("/api/status", origem=None)[0], 200)

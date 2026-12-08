@@ -6,7 +6,6 @@ import { useSetting } from "../../data/storage";
 import { instalarAtualizacao, statusSyncHub, verificarAtualizacao, type Atualizacao } from "../../data/synchub";
 import { atualizarBaseCasos, carregarBaseCasos, importarArquivoBaseCasos, configurarTokenJira, prepararInstalacaoExtensao, statusExtensao, statusTokenJira } from "../../data/extension";
 import { SF_PADRAO } from "../analysis/Analysis";
-import { SaudeIntegracoes } from "./Saude";
 import { idDoRelatorio } from "../../../../../packages/core/casos-base";
 
 type ExtState = "checking" | "found" | "absent";
@@ -354,9 +353,9 @@ export function Settings({ theme }: { theme: Theme }) {
 
   return (
     <>
-      <PageHeader title="Configurações" subtitle="Aparência, perfil, integrações e extensão de navegador." />
+      <PageHeader title="Configurações" subtitle="Aparência, perfil, extensão, token do Jira, base de casos e atualizações." />
       <div className="stack">
-        <SaudeIntegracoes />
+        <p className="notice">O estado das integrações (motor, extensão, Salesforce, Jira e Status da Plugg.to) fica em <a href="#/connections">Sistema &gt; Conexões</a>.</p>
         <Aparencia theme={theme} />
         <div className="card">
           <h2>Perfil</h2>
