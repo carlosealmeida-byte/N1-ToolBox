@@ -3,7 +3,7 @@
 Uso: python scripts/build_html.py SAIDA.html [OUTRA_SAIDA.html ...]
 Requer o Bun (bun build). Para desenvolvimento use `npm run dev` (Vite).
 """
-import os, re, subprocess, sys, tempfile
+import os, re, subprocess, sys, tempfile, urllib.parse
 
 raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 with tempfile.TemporaryDirectory() as tmp:
@@ -19,9 +19,12 @@ FONTES = ('<link rel="preconnect" href="https://fonts.googleapis.com"/>'
           '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>'
           '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600'
           '&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap"/>')
+# Ícone da aba: a versão pequena da marca (caixa de ferramentas), lida do mesmo SVG do instalador.
+icone = re.sub(r"\s+", " ", open(os.path.join(raiz, "..", "..", "assets", "icone-pequeno.svg"), encoding="utf-8").read()).strip()
+FAVICON = '<link rel="icon" href="data:image/svg+xml,' + urllib.parse.quote(icone, safe=" =:/'") .replace('"', "%22") + '"/>'
 html = ('<!DOCTYPE html>\n<html lang="pt-BR"><head><meta charset="UTF-8"/>'
         '<meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>N1 Toolbox</title>'
-        f'{FONTES}'
+        f'{FAVICON}{FONTES}'
         f'<script>{prepaint}</script><style>{css}</style></head>'
         f'<body><div id="root"></div><script type="module">{js}</script></body></html>')
 for destino in sys.argv[1:]:

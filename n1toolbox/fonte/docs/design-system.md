@@ -84,7 +84,7 @@ Cabeçalho em duas faixas (identificação do caso; etapas numeradas e ações) 
 
 ### Propostas de logo
 
-`docs/marca/propostas/` (raiz do repositório): três direções em SVG. Nenhuma substitui ainda o ícone do app.
+`docs/marca/propostas/` (raiz do repositório): três direções em SVG. A C (caixa de ferramentas com ponto violeta) foi a escolhida e é o ícone atual; até 32 px usa `assets/icone-pequeno.svg`.
 
 ## Histórico
 
