@@ -49,6 +49,8 @@ TAMANHO_MAXIMO_INVESTIGACAO = 3_000_000  # investigação com evidências (logs,
 TAMANHO_MAXIMO_RESPOSTA = 30_000_000  # resposta da extensão (issue do Jira com comentários, relatório do Salesforce)
 TAMANHO_MAXIMO_IMAGEM = 16_000_000  # imagem de documento importado na Base de Conhecimento (base64)
 TAMANHO_MAXIMO_BASE = 30_000_000  # base de casos do Salesforce (relatório já lido pela janela)
+TAMANHO_MAXIMO_EMAILS = 5_000_000  # um lote de conversas (e-mails já resumidos pela janela)
+MAXIMO_CONVERSAS = 40_000  # conversas guardadas; acima disso saem as coletadas há mais tempo
 # ID fixo da extensão do N1 Toolbox (vem da "key" do extensao/manifest.json).
 ID_EXTENSAO = os.environ.get("N1_ID_EXTENSAO", "bnofflgpaapkcdklhdbncoaeohalgmld")
 ORIGEM_EXTENSAO = f"chrome-extension://{ID_EXTENSAO}"
@@ -273,6 +275,8 @@ class Ponte(BaseHTTPRequestHandler):
             return self._json(200, canal.status())
         if caminho == "/api/sf/base":
             return self._json(200, ler_base_casos())
+        if caminho == "/api/sf/emails":
+            return self._json(200, ler_emails_casos())
         if caminho == "/api/investigacoes":
             return self._json(200, {"investigacoes": investigacoes.ler()})
         if caminho == "/api/kb/artigos":
@@ -323,13 +327,13 @@ class Ponte(BaseHTTPRequestHandler):
             return
         caminho = urlparse(self.path).path
         if caminho not in ("/api/integrar", "/api/consultar", "/api/extensao/pedir", "/api/extensao/instalar", "/api/janela/abrir",
-                           "/api/app/atualizar", "/api/jira/token", "/api/sf/base", "/api/kb/imagem",
+                           "/api/app/atualizar", "/api/jira/token", "/api/sf/base", "/api/sf/emails", "/api/kb/imagem",
                            "/api/investigacoes", "/api/relatorio/exportar", "/api/kb/artigos") \
                 and ("POST", caminho) not in ROTAS_DA_EXTENSAO:
             return self._json(404, {"erro": "Rota não encontrada."})
         try:
             dados = self._ler_json({"/api/extensao/caso": TAMANHO_MAXIMO_CASO, "/api/extensao/resposta": TAMANHO_MAXIMO_RESPOSTA,
-                                    "/api/sf/base": TAMANHO_MAXIMO_BASE, "/api/kb/imagem": TAMANHO_MAXIMO_IMAGEM, "/api/investigacoes": TAMANHO_MAXIMO_INVESTIGACAO,
+                                    "/api/sf/base": TAMANHO_MAXIMO_BASE, "/api/sf/emails": TAMANHO_MAXIMO_EMAILS, "/api/kb/imagem": TAMANHO_MAXIMO_IMAGEM, "/api/investigacoes": TAMANHO_MAXIMO_INVESTIGACAO,
                                     "/api/relatorio/exportar": TAMANHO_MAXIMO_INVESTIGACAO,
                                     "/api/kb/artigos": TAMANHO_MAXIMO_KB}.get(caminho, TAMANHO_MAXIMO_CORPO))
         except ValueError as erro:
@@ -349,6 +353,8 @@ class Ponte(BaseHTTPRequestHandler):
             return self._json(*jira_token(dados))
         if caminho == "/api/sf/base":
             return self._json(*salvar_base_casos(dados))
+        if caminho == "/api/sf/emails":
+            return self._json(*salvar_emails_casos(dados))
         if caminho == "/api/investigacoes":
             return self._json(*salvar_investigacao(dados))
         if caminho == "/api/relatorio/exportar":
@@ -493,6 +499,49 @@ def exportar_relatorio(dados):
         except OSError:
             pass
     return 200, {"caminho": caminho, "abriuPasta": abriu}
+
+
+def arquivo_emails_casos():
+    """Troca de e-mails dos casos da base (já resumida pela janela): fica só neste computador."""
+    return os.path.join(os.path.dirname(arquivo_base_casos()), "emails-casos.json")
+
+
+def ler_emails_casos():
+    try:
+        with open(arquivo_emails_casos(), encoding="utf-8") as f:
+            dados = json.load(f)
+        if isinstance(dados, dict) and isinstance(dados.get("conversas"), dict):
+            return dados
+    except (OSError, ValueError):
+        pass
+    return {"conversas": {}, "atualizadoEm": None}
+
+
+def salvar_emails_casos(dados):
+    """{"conversas": {chave: {...}}} junta ao que já existe (lote a lote); {"acao": "limpar"} apaga tudo."""
+    if dados.get("acao") == "limpar":
+        conversas = {}
+    else:
+        novas = dados.get("conversas")
+        if not isinstance(novas, dict) or not all(isinstance(k, str) and 0 < len(k) <= 40 and isinstance(v, dict)
+                                                  for k, v in novas.items()):
+            return 400, {"erro": "Conversas inválidas."}
+        conversas = ler_emails_casos()["conversas"]
+        conversas.update(novas)
+        if len(conversas) > MAXIMO_CONVERSAS:
+            ordem = sorted(conversas, key=lambda k: str(conversas[k].get("coletadoEm") or ""))
+            for chave in ordem[:len(conversas) - MAXIMO_CONVERSAS]:
+                del conversas[chave]
+    conteudo = {"conversas": conversas, "atualizadoEm": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    try:
+        caminho = arquivo_emails_casos()
+        temporario = caminho + ".tmp"
+        with open(temporario, "w", encoding="utf-8") as f:
+            json.dump(conteudo, f, ensure_ascii=False)
+        os.replace(temporario, caminho)
+    except OSError:
+        return 500, {"erro": "Não foi possível gravar os e-mails dos casos no computador."}
+    return 200, {"ok": True, "total": len(conversas)}
 
 
 def ler_base_casos():

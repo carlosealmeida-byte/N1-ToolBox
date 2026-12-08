@@ -6,13 +6,14 @@ import { uid, useCollection, useSetting } from "../../data/storage";
 import { HELP_CENTER } from "../../data/help-center";
 import { buscarCasosBase, idDoRelatorio } from "../../../../../packages/core/casos-base";
 import { solucaoDoFeed } from "../../../../../packages/core/solucao-feed";
+import { respostaFinal, type ConversaCaso } from "../../../../../packages/core/conversa-casos";
 import { afinidadeTema, temaDoChamado } from "../../../../../packages/core/tema-chamado";
 import { listaCurta, respostaAoSeller, type Tom } from "../../../../../packages/core/resposta-seller";
 import { investigacaoDaAnalise } from "../../../../../packages/core/investigacao-da-analise";
 import { listarInvestigacoes, salvarInvestigacao } from "../../data/investigacoes";
 import { ABRIR, Investigacoes } from "../investigations/Investigacoes";
 import {
-  atualizarBaseCasos, buscarCasosSalesforce, type CasoSalesforce as CasoSf, idCasoSalesforce, inserirEmailSalesforce, lerCasoSalesforce, buscarJira, carregarBaseCasos, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, urlBuscaSalesforce, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
+  atualizarBaseCasos, buscarCasosSalesforce, carregarConversas, coletarEmailsCasos, type CasoSalesforce as CasoSf, idCasoSalesforce, inserirEmailSalesforce, lerCasoSalesforce, buscarJira, carregarBaseCasos, casoCapturado, chavesJiraDoCaso, corStatus, detalheJira, diagnosticoExtensao, EVENTO_CASO, urlBuscaSalesforce, statusExtensao, statusTokenJira, extensaoDisponivel, termosDoChamado,
   type BaseCasos, type BuscaCasos, type CasoParecido, type CasoSalesforce, type JiraIssueDetalhe, type JiraIssueResumo,
 } from "../../data/extension";
 import type { RouteId } from "../../app/routes";
@@ -28,6 +29,9 @@ import { evidenciasDaInvestigacao, opcoesDaSituacao, trilhaDoCaso } from "../../
 import { SITUACOES, type Investigacao } from "../../../../../packages/core/investigacao";
 
 const HELP: KbArticle[] = HELP_CENTER.map((h, i) => ({ id: `help-${i}`, title: h.title, body: h.category, category: h.category, source: "central-ajuda", sourceName: "Central de Ajuda Plugg.to", url: h.url, status: "aprovado", updatedAt: "" }));
+
+// A troca de e-mails dos casos da base é lida aos poucos: ao abrir a Análise com a extensão, um lote por sessão do app.
+let coletaAutomaticaFeita = false;
 
 const normal = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const FECHADO = /fechad|resolvid|conclu|encerrad|closed|solved/i;
@@ -231,6 +235,17 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const [baseCasos, setBaseCasos] = useState<BaseCasos | null>(null);
   const [atualizandoBase, setAtualizandoBase] = useState(false);
   useEffect(() => { void carregarBaseCasos().then(setBaseCasos); }, []);
+  // Troca de e-mails já lida dos casos da base (Configurações > Base de casos): pergunta do seller e resposta do time.
+  const [conversas, setConversas] = useState<Record<string, ConversaCaso>>({});
+  useEffect(() => { void carregarConversas().then(setConversas); }, []);
+  useEffect(() => {
+    if (!ext || !baseCasos?.casos.length || coletaAutomaticaFeita) return;
+    coletaAutomaticaFeita = true;
+    // Em segundo plano, sem abrir abas: lê mais alguns casos para a base ir crescendo sozinha.
+    void carregarConversas().then((atuais) => coletarEmailsCasos(sfBase, baseCasos.casos, atuais, 12))
+      .then((r) => { if (r.lidos) setConversas(r.conversas); }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ext, baseCasos]);
   useEffect(() => {
     const id = idDoRelatorio(relatorio);
     if (!ext || !id || !baseCasos || atualizandoBase) return;
@@ -257,17 +272,24 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const tema = useMemo(() => temaDoChamado(descricao, assunto), [descricao, assunto]);
   const termosLista = useMemo(() => [...new Set(normal(busca).split(/\s+/).filter((t) => t.length > 2))], [busca]);
   const casosSf = useMemo(() => {
-    const daBase: CasoParecido[] = temBase && busca ? buscarCasosBase(baseCasos!.casos, busca, numero.trim()).map(({ caso: c }) => ({
-      id: c.id || c.numero, numero: c.numero, assunto: c.assunto, status: c.status, descricao: c.descricao, solucao: c.solucao, responsavel: c.responsavel,
-      comentarios: [], resultado: "",
-      url: c.id ? `${sfBase.replace(/\/$/, "")}/lightning/r/Case/${c.id}/view` : urlBuscaSalesforce(sfBase, c.numero || c.assunto.slice(0, 80)),
+    // Sem campo de solução no relatório, a resposta enviada por e-mail (já lida) vira a solução do caso parecido:
+    // a sugestão sai na hora, sem a extensão abrir o caso.
+    const comEmail = (c: { solucao: string[] }, conv?: ConversaCaso) => {
+      const r = respostaFinal(conv);
+      return c.solucao.length || !r ? c.solucao : [r.texto];
+    };
+    const daBase: CasoParecido[] = temBase && busca ? buscarCasosBase(baseCasos!.casos, busca, numero.trim(), 8, conversas).map(({ caso: c, conversa }) => ({
+      id: c.id || conversa?.id || c.numero, numero: c.numero, assunto: c.assunto, status: c.status, descricao: c.descricao || conversa?.pergunta || "",
+      solucao: comEmail(c, conversa), responsavel: c.responsavel,
+      comentarios: [], resultado: conversa?.pergunta.slice(0, 300) ?? "",
+      url: (c.id || conversa?.id) ? `${sfBase.replace(/\/$/, "")}/lightning/r/Case/${c.id || conversa?.id}/view` : urlBuscaSalesforce(sfBase, c.numero || c.assunto.slice(0, 80)),
     })) : [];
     const vistos = new Set(daBase.map((c) => c.numero));
     const todos = [...daBase, ...(sf.r?.casos ?? []).filter((c) => !vistos.has(c.numero))];
     // Termos em comum + tema: mesmo assunto/canal sobe; caso só de outro canal desce e não vira sugestão.
     return todos.map((c) => { const af = afinidadeTema(tema, c.assunto); return { c, p: pontosCaso(c, termosLista) + af.pontos, outroCanal: af.outroCanal }; })
       .sort((a, b) => b.p - a.p);
-  }, [sf.r, termosLista, temBase, baseCasos, busca, numero, sfBase, tema]);
+  }, [sf.r, termosLista, temBase, baseCasos, busca, numero, sfBase, tema, conversas]);
 
   // Sugestão (sem IA): o caso PLUGG.TO mais parecido + bug do Jira já corrigido + artigo da base mais relevante.
   const sugestao = useMemo(() => {

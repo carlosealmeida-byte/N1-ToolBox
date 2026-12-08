@@ -5,6 +5,7 @@
  */
 import { parseCsv } from "./sheet-validator";
 import { searchKb, type KbArticle } from "./knowledge";
+import { chaveConversa, textoDaConversa, type ConversaCaso } from "./conversa-casos";
 
 export interface CasoBase {
   id: string; numero: string; assunto: string; descricao: string; status: string; unidade: string;
@@ -96,14 +97,20 @@ export function juntarCasos(antigos: CasoBase[], novos: CasoBase[]): { casos: Ca
   return { casos, novos: novosN, atualizados };
 }
 
-/** Casos da base mais parecidos com os termos (mesma regra de relevância da Base de Conhecimento). */
-export function buscarCasosBase(casos: CasoBase[], termos: string, ignorarNumero = "", limite = 8) {
+/**
+ * Casos da base mais parecidos com os termos (mesma regra de relevância da Base de Conhecimento).
+ * Com a troca de e-mails lida, a pergunta do seller e as respostas do time também contam na busca.
+ */
+export function buscarCasosBase(casos: CasoBase[], termos: string, ignorarNumero = "", limite = 8, conversas: Record<string, ConversaCaso> = {}) {
   const lista = casos.filter((c) => !ignorarNumero || c.numero !== ignorarNumero);
   const artigos: KbArticle[] = lista.map((c, i) => ({
-    id: String(i), title: c.assunto, body: `${c.descricao}\n${c.solucao.join("\n")}`, category: c.status, source: "analise",
+    id: String(i), title: c.assunto, body: `${c.descricao}\n${c.solucao.join("\n")}\n${textoDaConversa(conversas[chaveConversa(c)])}`, category: c.status, source: "analise",
     sourceName: "Salesforce", status: "aprovado", updatedAt: c.fechamento || c.abertura,
   }));
-  return searchKb(artigos, termos, limite).map((h) => ({ caso: lista[Number(h.article.id)], score: h.score, cobertura: h.cobertura }));
+  return searchKb(artigos, termos, limite).map((h) => {
+    const caso = lista[Number(h.article.id)];
+    return { caso, conversa: conversas[chaveConversa(caso)] as ConversaCaso | undefined, score: h.score, cobertura: h.cobertura };
+  });
 }
 
 /** ID do relatório a partir do link colado (Lightning ou clássico) ou do próprio ID. */

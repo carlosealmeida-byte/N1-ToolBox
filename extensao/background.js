@@ -318,6 +318,32 @@ async function paginaClassica(url) {
   }
 }
 
+const quandoEmail = (d) => { const m = String(d).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/); return m ? Date.UTC(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0)) : 0; };
+
+/** E-mails do caso (EmailMessage, IDs 02s…) pela página clássica de cada um: remetente, data, se é de entrada e o corpo em texto. */
+async function emailsClassicos(classico, ids, max, limiteCorpo) {
+  const feed = [];
+  for (const id of ids.slice(0, max)) {
+    const p = await paginaClassica(`https://${classico}/${id}?isdtp=p1`).catch(() => null);
+    if (!p?.ok) continue;
+    const f = camposClassicos(p.html);
+    const pegar = (re) => Object.entries(f).find(([k]) => re.test(k))?.[1] || "";
+    const corpo = pegar(/corpo do texto|corpo de texto|text body/i) || pegar(/corpo.*html|html body/i);
+    if (!corpo) continue;
+    // A caixa "Entrada" vem como imagem (checkbox_checked / alt="Marcado"): sem ela no texto, olha o HTML da célula.
+    const celulaEntrada = p.html.match(/>\s*(?:Entrada|Incoming)\s*<\/td>\s*<td[^>]*>([\s\S]{0,400}?)<\/td>/i)?.[1] || "";
+    feed.push({
+      autor: pegar(/nome do remetente|from name/i) || pegar(/endere[cç]o do remetente|from address|^de$/i),
+      de: pegar(/endere[cç]o do remetente|from address/i),
+      data: pegar(/data da mensagem|message date/i),
+      assunto: pegar(/^assunto$|^subject$/i),
+      corpo: corpo.slice(0, limiteCorpo),
+      entrada: /marcad|checked|true|sim/i.test(pegar(/^entrada$|incoming/i)) || /checkbox_checked|alt="(?:Marcado|Checked)"/i.test(celulaEntrada),
+    });
+  }
+  return feed;
+}
+
 async function lerCasoClassico(raiz, idCaso) {
   const classico = raiz.hostname.replace(/\.lightning\.force\.com$/, ".my.salesforce.com");
   if (!/\.my\.salesforce\.com$/.test(classico)) return null;
@@ -327,26 +353,11 @@ async function lerCasoClassico(raiz, idCaso) {
   if (!caso.ok || !ids.length) return null;
   const campos = camposClassicos(caso.html);
   const achar = (re) => Object.entries(campos).find(([k]) => re.test(k))?.[1] || "";
-  const feed = [];
-  for (const id of ids.slice(0, 10)) {
-    const p = await paginaClassica(`https://${classico}/${id}?isdtp=p1`).catch(() => null);
-    if (!p?.ok) continue;
-    const f = camposClassicos(p.html);
-    const pegar = (re) => Object.entries(f).find(([k]) => re.test(k))?.[1] || "";
-    const corpo = pegar(/corpo do texto|corpo de texto|text body/i) || pegar(/corpo.*html|html body/i);
-    if (!corpo) continue;
-    feed.push({
-      autor: pegar(/nome do remetente|from name/i) || pegar(/endere[cç]o do remetente|from address|^de$/i),
-      data: pegar(/data da mensagem|message date/i),
-      corpo: corpo.slice(0, 20000),
-      entrada: /marcad|checked|true|sim/i.test(pegar(/^entrada$|incoming/i)),
-    });
-  }
+  const feed = await emailsClassicos(classico, ids, 10, 20000);
   registrar("sf caso clássico: lidos", feed.length, "e-mails com texto de", Math.min(ids.length, 10));
   if (!feed.length) return null;
   // Mais recentes primeiro, como no feed do Lightning.
-  const quando = (d) => { const m = String(d).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/); return m ? Date.UTC(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0)) : 0; };
-  feed.sort((a, b) => quando(b.data) - quando(a.data));
+  feed.sort((a, b) => quandoEmail(b.data) - quandoEmail(a.data));
   return {
     id: idCaso, numero: achar(/n[uú]mero do caso|case number/i), status: achar(/^status$/i), assunto: achar(/^assunto$|^subject$/i),
     responsavel: achar(/propriet[aá]rio do caso|case owner/i).replace(/\s*\[alterar\]|\s*\[change\]/i, "").trim(),
@@ -398,6 +409,64 @@ acoes.sfCaso = async function ({ base, id, numero, assunto }) {
   } finally {
     chrome.windows.remove(janela.id).catch(() => {});
   }
+};
+
+// Base de casos: lê a troca de e-mails de vários casos da base de uma vez, para o app aprender com as respostas
+// já dadas (sugestão sem IA). Usa só a página clássica de cada caso e de cada e-mail (requisições de fundo com a
+// sessão do navegador): não abre aba nem janela e não altera nada. Caso de outra Unidade de Negócio fica de fora.
+/** ID do caso pela busca clássica (HTML pronto no servidor), sem abrir janela: o link do caso que aparece perto do número. */
+async function idClassicoPeloNumero(classico, numero) {
+  if (!/^\d{4,12}$/.test(numero || "")) return "";
+  const p = await paginaClassica(`https://${classico}/_ui/search/ui/UnifiedSearchResults?searchType=2&sen=500&str=${numero}&isdtp=p1`);
+  if (!p.ok) return "";
+  for (const m of p.html.matchAll(/\/(500[a-zA-Z0-9]{12}(?:[a-zA-Z0-9]{3})?)\b/g)) {
+    const perto = p.html.slice(Math.max(0, m.index - 400), m.index + 400);
+    if (perto.includes(numero)) return m[1];
+  }
+  return "";
+}
+
+const PRAZO_LOTE = 75000; // o app espera até ~100 s por lote; devolve o que tiver lido até aqui
+
+acoes.sfEmailsCasos = async function ({ base, casos, unidade = UNIDADE }) {
+  let raiz;
+  try { raiz = new URL(base); } catch { throw new Error("Endereço do Salesforce inválido (Configurações > Integrações)."); }
+  const classico = raiz.hostname.replace(/\.lightning\.force\.com$/, ".my.salesforce.com");
+  if (!/\.my\.salesforce\.com$/.test(classico)) throw new Error("Endereço do Salesforce inválido (Configurações > Integrações).");
+  const lista = (Array.isArray(casos) ? casos : []).slice(0, 25)
+    .map((c) => ({ id: /^500[a-zA-Z0-9]{12}([a-zA-Z0-9]{3})?$/.test(c?.id || "") ? c.id : "", numero: String(c?.numero || "").replace(/\D/g, "") }))
+    .filter((c) => c.id || c.numero);
+  const inicio = Date.now();
+  const resultado = [];
+  let verificacao = false;
+  const lerUm = async (c) => {
+    if (verificacao || Date.now() - inicio > PRAZO_LOTE) return;
+    try {
+      const id = c.id || await idClassicoPeloNumero(classico, c.numero);
+      if (!id) { resultado.push({ ...c, semId: true }); return; }
+      const caso = await paginaClassica(`https://${classico}/${id}?isdtp=p1`);
+      if (caso.verificacao) { verificacao = true; return; }
+      if (!caso.ok) return;
+      const campos = camposClassicos(caso.html);
+      const achar = (re) => Object.entries(campos).find(([k]) => re.test(k))?.[1] || "";
+      const un = achar(/unidade de neg|business unit/i);
+      const numero = achar(/n[uú]mero do caso|case number/i) || c.numero;
+      if (un && normalUn(un) !== normalUn(unidade)) { resultado.push({ id, numero, outraUnidade: true }); return; }
+      const ids = [...new Set([...caso.html.matchAll(/\/(02s[a-zA-Z0-9]{12}(?:[a-zA-Z0-9]{3})?)\b/g)].map((m) => m[1]))];
+      const emails = await emailsClassicos(classico, ids, 12, 8000);
+      resultado.push({ id, numero, responsavel: achar(/propriet[aá]rio do caso|case owner/i).replace(/\s*\[(alterar|change)\]/i, "").trim(), emails });
+    } catch (e) {
+      registrar("sf e-mails: caso", c.numero || c.id, "falhou", e.message);
+    }
+  };
+  // 3 casos ao mesmo tempo: mais rápido sem pesar no Salesforce.
+  const fila = [...lista];
+  await Promise.all([0, 1, 2].map(async () => { while (fila.length) await lerUm(fila.shift()); }));
+  registrar("sf e-mails:", resultado.length, "de", lista.length, "casos lidos,", resultado.reduce((n, r) => n + (r.emails?.length || 0), 0), "e-mails",
+    verificacao ? "· pediu verificação" : "", `${Date.now() - inicio}ms`);
+  if (verificacao && !resultado.length)
+    throw new Error("O Salesforce pediu para verificar sua identidade. Abra o Salesforce neste navegador, entre de novo e tente outra vez.");
+  return { casos: resultado, pedidos: lista.length };
 };
 
 // Coloca um texto no corpo do e-mail do chamado aberto (Feed → Email). Só preenche: NUNCA clica em Enviar.
