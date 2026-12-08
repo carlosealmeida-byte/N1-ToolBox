@@ -451,3 +451,12 @@ button.wr-bloco:hover small { color: var(--text-2); }
 .vazio-passos { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; text-align: left; counter-reset: p; }
 .vazio-passos li { counter-increment: p; display: flex; gap: 10px; align-items: baseline; color: var(--text-2); }
 .vazio-passos li::before { content: counter(p); font-family: var(--mono); font-size: var(--fs-micro); color: var(--muted); border: 1px solid var(--border-strong); border-radius: 4px; min-width: 18px; text-align: center; }
+
+/* Menu só com ícones (recolhido ou janela estreita): o nome do grupo vira uma linha fina, sem texto cortado. */
+.app.recolhido .nav-grupo { font-size: 0 !important; padding: 8px 0 4px; }
+.app.recolhido .nav-conta { display: none; }
+@media (max-width: 1100px) and (min-width: 861px) {
+  .app:not(.recolhido) .nav-grupo { font-size: 0 !important; padding: 8px 0 4px; }
+  .app:not(.recolhido) .nav-grupo::after { content: ""; display: block; height: 1px; margin: 0 8px; background: var(--border-soft); }
+  .app:not(.recolhido) .nav-conta { display: none; }
+}
