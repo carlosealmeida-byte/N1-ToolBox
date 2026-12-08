@@ -250,3 +250,28 @@ class TesteImagensKb(unittest.TestCase):
             self.assertEqual(ponte.salvar_imagem_kb({"tipo": "image/png", "dados": base64.b64encode(b"<svg>").decode()})[0], 400)
             self.assertEqual(ponte.salvar_imagem_kb({"tipo": "text/html", "dados": ""})[0], 400)
             self.assertIsNone(ponte.arquivo_imagem_kb("../segredo.png"))
+
+
+class TesteEmailsCasos(unittest.TestCase):
+    def test_junta_lotes_e_limpa(self):
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as pasta, mock.patch.dict(os.environ, {"LOCALAPPDATA": pasta}):
+            self.assertEqual(ponte.ler_emails_casos()["conversas"], {})
+            self.assertEqual(ponte.salvar_emails_casos({"conversas": {"100": {"pergunta": "a", "coletadoEm": "1"}}})[0], 200)
+            codigo, r = ponte.salvar_emails_casos({"conversas": {"200": {"pergunta": "b", "coletadoEm": "2"}}})
+            self.assertEqual((codigo, r["total"]), (200, 2))
+            self.assertEqual(set(ponte.ler_emails_casos()["conversas"]), {"100", "200"})
+            self.assertEqual(ponte.salvar_emails_casos({"conversas": [1]})[0], 400)
+            self.assertEqual(ponte.salvar_emails_casos({"conversas": {"x": "texto"}})[0], 400)
+            self.assertEqual(ponte.salvar_emails_casos({"acao": "limpar"})[0], 200)
+            self.assertEqual(ponte.ler_emails_casos()["conversas"], {})
+
+    def test_limite_tira_as_mais_antigas(self):
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as pasta, mock.patch.dict(os.environ, {"LOCALAPPDATA": pasta}), \
+                mock.patch.object(ponte, "MAXIMO_CONVERSAS", 2):
+            ponte.salvar_emails_casos({"conversas": {"1": {"coletadoEm": "2026-01"}, "2": {"coletadoEm": "2026-03"}}})
+            ponte.salvar_emails_casos({"conversas": {"3": {"coletadoEm": "2026-02"}}})
+            self.assertEqual(set(ponte.ler_emails_casos()["conversas"]), {"2", "3"})
