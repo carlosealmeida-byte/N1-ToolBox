@@ -255,7 +255,7 @@ interface LidoDaExtensao { id: string; numero: string; responsavel?: string; ema
  * status desde a última leitura), a janela resume cada troca e o motor junta ao que já está guardado.
  * `tentados`: casos que a extensão já tentou nesta rodada (um que falhou não volta para o começo da fila).
  */
-export async function coletarEmailsCasos(base: string, casos: CasoBase[], conversas: Record<string, ConversaCaso>, tamanho = 40,
+export async function coletarEmailsCasos(base: string, casos: CasoBase[], conversas: Record<string, ConversaCaso>, tamanho = 120,
   tentados = new Set<string>()) {
   const lote = casosParaColetar(casos.filter((c) => !tentados.has(chaveConversa(c))), conversas, tamanho);
   if (!lote.length) return { lidos: 0, comResposta: 0, pedidos: 0, tentados: 0, conversas };
@@ -307,7 +307,7 @@ export async function iniciarColeta(base: string, casos: CasoBase[], conversas: 
   const tentados = new Set<string>();
   try {
     while (!pararPedido) {
-      const r = await coletarEmailsCasos(base, casos, atuais, 40, tentados);
+      const r = await coletarEmailsCasos(base, casos, atuais, 120, tentados);
       if (!r.pedidos) { avisar({ concluido: true }); break; }
       atuais = r.conversas; lidos += r.lidos; comResposta += r.comResposta;
       const ms = lidos ? (Date.now() - inicio) / lidos : coleta.msPorCaso;

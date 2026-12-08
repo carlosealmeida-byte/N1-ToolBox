@@ -305,14 +305,23 @@ function camposClassicos(html) {
   return out;
 }
 
+// Ritmo da leitura em lote: começa rápido e se ajusta. Se o Salesforce responder 429/503 ou demorar demais,
+// cai pela metade; lote sem nenhum sinal sobe um pouco. Fica entre 2 e 16 casos ao mesmo tempo.
+let sinaisDeLimite = 0;
+let casosAoMesmoTempo = 10;
+
 async function paginaClassica(url) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 20000);
   try {
     const r = await fetch(url, { credentials: "include", signal: ctrl.signal, cache: "no-store" });
+    if (r.status === 429 || r.status === 503) sinaisDeLimite++; // o Salesforce pediu para ir mais devagar
     const html = await r.text();
     const verificacao = r.redirected && /identity\/verification|\/login|secur\/frontdoor/i.test(r.url);
     return { ok: r.ok && !verificacao, html, verificacao, status: r.status };
+  } catch (e) {
+    sinaisDeLimite++; // tempo esgotado ou conexão recusada também contam como sinal de excesso
+    throw e;
   } finally {
     clearTimeout(t);
   }
@@ -430,14 +439,14 @@ async function idClassicoPeloNumero(classico, numero) {
   return "";
 }
 
-const PRAZO_LOTE = 80000; // o app espera até ~100 s por lote; devolve o que tiver lido até aqui
+const PRAZO_LOTE = 85000; // o app espera até ~100 s por lote; devolve o que tiver lido até aqui
 
 acoes.sfEmailsCasos = async function ({ base, casos, unidade = UNIDADE }) {
   let raiz;
   try { raiz = new URL(base); } catch { throw new Error("Endereço do Salesforce inválido (Configurações > Integrações)."); }
   const classico = raiz.hostname.replace(/\.lightning\.force\.com$/, ".my.salesforce.com");
   if (!/\.my\.salesforce\.com$/.test(classico)) throw new Error("Endereço do Salesforce inválido (Configurações > Integrações).");
-  const lista = (Array.isArray(casos) ? casos : []).slice(0, 60)
+  const lista = (Array.isArray(casos) ? casos : []).slice(0, 150)
     .map((c) => ({ id: /^500[a-zA-Z0-9]{12}([a-zA-Z0-9]{3})?$/.test(c?.id || "") ? c.id : "", numero: String(c?.numero || "").replace(/\D/g, "") }))
     .filter((c) => c.id || c.numero);
   const inicio = Date.now();
@@ -459,20 +468,24 @@ acoes.sfEmailsCasos = async function ({ base, casos, unidade = UNIDADE }) {
       const numero = achar(/n[uú]mero do caso|case number/i) || c.numero;
       if (un && normalUn(un) !== normalUn(unidade)) { resultado.push({ id, numero, outraUnidade: true }); return; }
       const ids = [...new Set([...caso.html.matchAll(/\/(02s[a-zA-Z0-9]{12}(?:[a-zA-Z0-9]{3})?)\b/g)].map((m) => m[1]))];
-      const emails = await emailsClassicos(classico, ids, 12, 8000, 4);
+      const emails = await emailsClassicos(classico, ids, 12, 8000, 6);
       resultado.push({ id, numero, responsavel: achar(/propriet[aá]rio do caso|case owner/i).replace(/\s*\[(alterar|change)\]/i, "").trim(), emails });
     } catch (e) {
       registrar("sf e-mails: caso", c.numero || c.id, "falhou", e.message);
     }
   };
-  // 6 casos ao mesmo tempo, cada um baixando 4 e-mails por vez: no máximo 24 páginas simultâneas.
+  // Vários casos ao mesmo tempo (ritmo ajustável acima), cada um baixando 6 e-mails por vez.
   const fila = [...lista];
-  await Promise.all([0, 1, 2, 3, 4, 5].map(async () => { while (fila.length) await lerUm(fila.shift()); }));
+  const sinaisAntes = sinaisDeLimite;
+  const paralelo = casosAoMesmoTempo;
+  await Promise.all(Array.from({ length: paralelo }, async () => { while (fila.length) await lerUm(fila.shift()); }));
+  const sinais = sinaisDeLimite - sinaisAntes;
+  casosAoMesmoTempo = sinais ? Math.max(2, Math.floor(paralelo / 2)) : Math.min(16, paralelo + 2);
   registrar("sf e-mails:", resultado.length, "de", lista.length, "casos lidos,", resultado.reduce((n, r) => n + (r.emails?.length || 0), 0), "e-mails",
-    verificacao ? "· pediu verificação" : "", `${Date.now() - inicio}ms`);
+    verificacao ? "· pediu verificação" : "", `· ${paralelo} ao mesmo tempo, ${sinais} sinais de limite`, `${Date.now() - inicio}ms`);
   if (verificacao && !resultado.length)
     throw new Error("O Salesforce pediu para verificar sua identidade. Abra o Salesforce neste navegador, entre de novo e tente outra vez.");
-  return { casos: resultado, pedidos: lista.length, tentados, ms: Date.now() - inicio };
+  return { casos: resultado, pedidos: lista.length, tentados, ms: Date.now() - inicio, paralelo, sinais };
 };
 
 // Coloca um texto no corpo do e-mail do chamado aberto (Feed → Email). Só preenche: NUNCA clica em Enviar.
