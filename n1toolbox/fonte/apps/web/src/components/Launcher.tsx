@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { LuArrowRight, LuCheck, LuCornerDownLeft, LuHistory, LuMoon, LuSettings, LuSun } from "react-icons/lu";
-import { MODOS, type Modo } from "../../../../packages/core/experiencia";
+import { DIFERENCAS, MODOS, type Modo } from "../../../../packages/core/experiencia";
 import { definirModo, marcarLauncherVisto, useExperiencia } from "../data/experiencia";
 import { conexoesDe, ROTULO_ESTADO, useSaude } from "../data/saude";
 import { criarSessaoRapida, lerSessoes, pedirSessao } from "../data/sessoes-analise";
@@ -83,7 +83,7 @@ export function Launcher({ go, onEntrar, tema, alternarTema }: {
   const conexoes = conexoesDe(useSaude());
   const [versao, setVersao] = useState("");
   const [numero, setNumero] = useState("");
-  const [ultima] = useState(() => lerSessoes().find((s) => !s.concluida));
+  const [abertas] = useState(() => lerSessoes().filter((s) => !s.concluida).slice(0, 3));
   const campo = useRef<HTMLInputElement>(null);
   useEffect(() => { statusSyncHub().then((s) => setVersao(s?.versaoApp ?? "")); }, []);
   useEffect(() => { campo.current?.focus(); }, []);
@@ -117,7 +117,17 @@ export function Launcher({ go, onEntrar, tema, alternarTema }: {
         <p className="la-eyebrow mono"><i aria-hidden="true" />Suporte N1 · Plugg.to</p>
         <h1 id="la-tit">{saudacao()}{primeiro ? `, ${primeiro}` : ""}.<span>Como você quer trabalhar hoje?</span></h1>
 
-        <EscolhaModo modo={modo} onEscolher={definirModo} />
+        <div className="la-modo">
+          <EscolhaModo modo={modo} onEscolher={definirModo} compacta />
+          <table className="la-dif" aria-label="O que muda entre os modos">
+            <thead><tr><th scope="col"><span className="sr">Aspecto</span></th>{MODOS.map((m) => <th key={m.id} scope="col" className={modo === m.id ? "on" : ""}>{m.nome}</th>)}</tr></thead>
+            <tbody>{DIFERENCAS.map((d) => (
+              <tr key={d.aspecto}><th scope="row">{d.aspecto}</th>
+                <td className={modo === "simplificado" ? "on" : ""}>{d.simplificado}</td><td className={modo === "avancado" ? "on" : ""}>{d.avancado}</td></tr>
+            ))}</tbody>
+          </table>
+          <p className="la-nota">Os dois modos têm todas as funções; muda só a organização. Dá para trocar depois em Configurações ou pela barra de status.</p>
+        </div>
 
         <div className="la-comecar">
           <label className="la-campo" htmlFor="la-num">
@@ -131,12 +141,12 @@ export function Launcher({ go, onEntrar, tema, alternarTema }: {
             : <button className="btn primary big" onClick={entrar}>Entrar <LuCornerDownLeft /></button>}
         </div>
         <div className="la-atalhos">
-          {ultima && (
-            <button className="la-link" onClick={() => sair(() => pedirSessao(ultima.id, go))}>
-              <LuHistory /> <span>Continuar {ultima.entrada.numero ? <b className="mono">#{ultima.entrada.numero}</b> : "a última análise"}</span>
+          {abertas.map((ultima, i) => (
+            <button key={ultima.id} className="la-link" onClick={() => sair(() => pedirSessao(ultima.id, go))}>
+              <LuHistory /> <span>{i === 0 ? "Continuar" : "Retomar"} {ultima.entrada.numero ? <b className="mono">#{ultima.entrada.numero}</b> : "análise sem número"}</span>
               <small>{ultima.entrada.assunto || ultima.entrada.descricao.split("\n")[0].slice(0, 60)}</small><LuArrowRight className="la-seta" />
             </button>
-          )}
+          ))}
           <button className="la-link" onClick={() => sair(() => pedirSessao("nova", go))}><LuArrowRight /> <span>Nova análise em branco</span></button>
         </div>
       </main>

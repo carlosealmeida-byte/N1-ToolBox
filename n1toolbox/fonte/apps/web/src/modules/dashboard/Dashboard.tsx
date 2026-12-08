@@ -4,7 +4,7 @@
  * próxima ação), pendências, atividade, atalhos e conexões. Tudo com dados reais; sem indicadores decorativos.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
+import { LuStar,
   LuArrowRight, LuCheck, LuCornerDownLeft, LuFolderSearch, LuInbox, LuLoader, LuPlugZap, LuRefreshCw,
   LuScanSearch, LuSearch, LuSend, LuUndo2,
 } from "react-icons/lu";
@@ -16,6 +16,7 @@ import {
 import { listarInvestigacoes } from "../../data/investigacoes";
 import { casoCapturado, EVENTO_CASO, extensaoDisponivel, type CasoSalesforce } from "../../data/extension";
 import { uid } from "../../data/storage";
+import { alternarFixado, useFixados } from "../../data/favoritos";
 import { Kbd, Skeleton } from "../../components/ui";
 import { Trilha } from "../../components/Trilha";
 import { ABRIR } from "../investigations/Investigacoes";
@@ -380,20 +381,36 @@ function Atividade({ sessoes, inv }: { sessoes: SessaoAnalise[]; inv: Investigac
   );
 }
 
-/* Simplificado: as ferramentas do dia numa faixa só, com o que foi aberto por último na frente ---------- */
+/* Simplificado: o que a pessoa fixou (ou as ferramentas do dia, até fixar algo) e as telas abertas por último */
 function Essenciais({ recent, go }: { recent: RouteId[]; go: (r: RouteId) => void }) {
-  const ordem = [...recent, ...TOOLS.map((t) => t.id)];
-  const lista = [...new Set(ordem)].map((id) => TOOLS.find((t) => t.id === id)).filter((t): t is (typeof TOOLS)[number] => !!t).slice(0, 5);
+  const fixados = useFixados();
+  const porId = (id: RouteId) => ALL_ROUTES.find((r) => r.id === id);
+  const lista = (fixados.length ? fixados : TOOLS.map((t) => t.id).slice(0, 4)).map(porId).filter((t): t is (typeof ALL_ROUTES)[number] => !!t);
+  const recentes = recent.filter((id) => !fixados.includes(id) && id !== "analysis").map(porId).filter((t): t is (typeof ALL_ROUTES)[number] => !!t).slice(0, 4);
   return (
-    <section className="db-sec" aria-labelledby="ess-tit">
-      <header className="db-sec-head"><h2 id="ess-tit">Ferramentas</h2><div className="spacer" />
-        <button className="link-btn" onClick={() => go("tools")}>Todas as ferramentas e módulos <LuArrowRight /></button></header>
-      <ul className="db-essenciais">
-        {lista.map((t) => (
-          <li key={t.id}><button onClick={() => go(t.id)}><t.icon /><span><b>{t.label}</b><small>{t.description}</small></span></button></li>
-        ))}
-      </ul>
-    </section>
+    <>
+      <section className="db-sec" aria-labelledby="ess-tit">
+        <header className="db-sec-head"><h2 id="ess-tit">{fixados.length ? "Fixados" : "Ferramentas"}</h2>
+          {!fixados.length && <span className="muted small">Fixe as que você mais usa com a estrela em Ferramentas e módulos.</span>}
+          <div className="spacer" />
+          <button className="link-btn" onClick={() => go("tools")}>Todas as ferramentas e módulos <LuArrowRight /></button></header>
+        <ul className="db-essenciais">
+          {lista.map((t) => (
+            <li key={t.id} className="hub-item"><button onClick={() => go(t.id)}><t.icon /><span><b>{t.label}</b><small>{t.description}</small></span></button>
+              <button className={`fixar ${fixados.includes(t.id) ? "on" : ""}`} aria-pressed={fixados.includes(t.id)} onClick={() => alternarFixado(t.id)}
+                title={fixados.includes(t.id) ? `Desafixar ${t.label}` : `Fixar ${t.label}`} aria-label={fixados.includes(t.id) ? `Desafixar ${t.label}` : `Fixar ${t.label}`}><LuStar /></button></li>
+          ))}
+        </ul>
+      </section>
+      {recentes.length > 0 && (
+        <section className="db-sec" aria-labelledby="rec-tit">
+          <header className="db-sec-head"><h2 id="rec-tit">Abertos por último</h2></header>
+          <ul className="db-atalhos db-atalhos-linha">
+            {recentes.map((t) => <li key={t.id}><button onClick={() => go(t.id)}><t.icon /><span>{t.label}</span></button></li>)}
+          </ul>
+        </section>
+      )}
+    </>
   );
 }
 

@@ -387,3 +387,37 @@ button.wr-bloco:hover small { color: var(--text-2); }
 .ficha-linha.ficha-cab:hover > * { background: var(--surface-2); }
 .ws-tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .ws-tabs button { gap: 6px; }
+
+/* Fixados (estrela) — hub, Início do Simplificado ---------------------------------------------------- */
+.hub-item { position: relative; display: flex; align-items: stretch; }
+.hub-item > button:first-child { flex: 1; min-width: 0; }
+.fixar { flex: none; align-self: center; width: 30px; height: 30px; margin-left: 2px; display: grid; place-items: center; border: 0; border-radius: var(--radius); background: none; color: var(--placeholder); cursor: pointer; opacity: 0; transition: opacity var(--t-fast), color var(--t-fast), background var(--t-fast); }
+.fixar svg { width: 15px; height: 15px; }
+.hub-item:hover .fixar, .fixar:focus-visible, .fixar.on { opacity: 1; }
+.fixar:hover { background: var(--surface-2); color: var(--text); }
+.fixar.on { color: var(--warn); }
+.fixar.on svg { fill: currentColor; }
+.hub-grupo li.hub-item button.fixar { width: 30px; min-height: 0; padding: 0; }
+.db-essenciais li.hub-item { align-items: center; }
+.db-atalhos-linha { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (hover: none) { .fixar { opacity: 1; } }
+
+/* Launcher compacto (v3): modos em linha + tabela do que muda, sem cartões grandes ------------------- */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.launcher h1 { font-size: clamp(26px, 3vw, 32px); }
+.la-centro { width: min(760px, 100% - 40px); gap: 22px; }
+.la-modo { display: flex; flex-direction: column; gap: 10px; }
+.la-modo .modos.compacta .modo { padding: 10px 12px; border-radius: var(--radius-lg); }
+.la-modo .modos.compacta .esquema { width: 72px; }
+.la-modo .modo-nome { font-size: 15px; }
+.la-modo .modo-resumo { font-size: 12.5px; color: var(--muted); }
+.la-dif { width: 100%; border-collapse: collapse; font-size: var(--fs-aux); table-layout: fixed; }
+.la-dif th, .la-dif td { padding: 6px 10px; text-align: left; border-top: 1px solid var(--border-soft); vertical-align: top; color: var(--muted); font-weight: 400; transition: color var(--t-med), background var(--t-med); }
+.la-dif thead th { border-top: 0; font-family: var(--mono); font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.08em; color: var(--placeholder); }
+.la-dif thead th:first-child, .la-dif tbody th { width: 22%; }
+.la-dif tbody th { color: var(--text-2); }
+.la-dif .on { color: var(--text); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.la-dif thead .on { color: var(--accent-strong); }
+.la-nota { margin: 0; font-size: var(--fs-aux); color: var(--muted); }
+.db-essenciais li.hub-item > button.fixar { width: 30px; padding: 0; margin-right: 6px; }
+.db-essenciais .fixar svg, .db-essenciais button.fixar:hover svg { margin: 0; color: inherit; }

@@ -38,6 +38,14 @@ export const MODOS: DescricaoModo[] = [
   },
 ];
 
+/** O que muda entre os modos, aspecto por aspecto (Launcher e Configurações). */
+export const DIFERENCAS: { aspecto: string; simplificado: string; avancado: string }[] = [
+  { aspecto: "Menu", simplificado: "7 itens do dia a dia + o que você fixar", avancado: "Todos os módulos, por atividade" },
+  { aspecto: "Início", simplificado: "Próximo caso, fixados e recentes", avancado: "Casos, pendências, atividade e conexões" },
+  { aspecto: "Ferramentas", simplificado: "Num hub, a um clique", avancado: "Direto no menu" },
+  { aspecto: "Detalhes técnicos", simplificado: "Só o essencial", avancado: "Na barra de status e na análise" },
+];
+
 /**
  * Menu do modo simplificado: lista curta, sem grupos. A ordem segue o dia do N1: começar, analisar,
  * levar ao N2, integrar pedido, responder, consultar; "Ferramentas" abre o resto.
