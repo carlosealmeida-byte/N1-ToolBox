@@ -9,6 +9,7 @@ import { Tooltips } from "../components/Tooltips";
 import { pedirSessao } from "../data/sessoes-analise";
 import { Launcher } from "../components/Launcher";
 import { BarraStatus } from "../components/BarraStatus";
+import { FalhaModulo } from "../components/FalhaModulo";
 import { MarcaN1 } from "../components/Marca";
 import { EVENTO_ABRIR_LAUNCHER, launcherPendente, useExperiencia } from "../data/experiencia";
 import { useSetting } from "../data/storage";
@@ -276,7 +277,7 @@ export function App() {
           </header>
           <AvisoAtualizacao />
           <main className="content" id="conteudo" tabIndex={-1} key={`${route}-${entrada}-${modo}`}>
-            {page}
+            <FalhaModulo nome={atual?.label ?? "Tela"} inicio={() => go("dashboard")}>{page}</FalhaModulo>
           </main>
           <BarraStatus go={go} abrirPaleta={() => setPaleta(true)} />
         </div>

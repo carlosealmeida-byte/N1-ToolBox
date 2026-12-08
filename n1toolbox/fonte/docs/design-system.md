@@ -5,24 +5,26 @@ bancada de trabalho para o suporte: tudo gira em volta do caso aberto e cada tel
 
 ## Onde fica
 
-- `apps/web/src/styles/bancada.css`: tokens e peças comuns. Carregado depois de `app.css` (ver `main.tsx`), vence as camadas antigas.
-- `apps/web/src/styles/app.css`: camadas antigas (Visual 2, 3 e 5). Cada tela refeita leva o CSS morto dela embora.
-- `apps/web/src/styles/console.css`: camada "Console" (dez/2026), carregada por último. Chassi (menu, barra superior e barra de status) num tom mais escuro e a área de trabalho como bandeja; régua de marcações no lugar de cartões.
-- `apps/web/src/data/theme.ts`: cor de destaque padrão (`#8b7cf6`) e migrações de tema.
+- `apps/web/src/styles/tokens.css`: **fonte única dos tokens** (cores, tipografia, espaçamento, forma e movimento), carregada primeiro em `main.tsx`. Nenhum outro arquivo define `:root { --… }`.
+- `apps/web/src/styles/app.css`, `bancada.css` e `console.css`: componentes e telas, nesta ordem. Só usam tokens.
+- `apps/web/src/data/theme.ts`: cor de destaque padrão e migrações de tema.
+- `apps/web/src/components/FalhaModulo.tsx`: isola cada tela; um erro num módulo mostra o aviso só nele.
 
-## Tokens (escuro)
+## Tokens semânticos
 
-| Token | Valor | Uso |
-|---|---|---|
-| `--bg` | `#0e0f12` | fundo |
-| `--surface` | `#131418` | painéis, tabelas |
-| `--surface-2` / `--raised` | `#1a1b20` | hover, botão secundário |
-| `--border` / `--border-soft` / `--border-strong` | `#24262c` / `#1c1e23` / `#30333a` | separação |
-| `--text` / `--text-2` / `--muted` | `#e6e7ea` / `#b4b7be` / `#8a8e97` | texto (todos passam de 4,5:1 no fundo) |
-| `--accent` | `#8b7cf6` | seleção, foco, ação primária da tela |
-| `--success` / `--warn` / `--danger` / `--info` | `#3fb97a` / `#e5a33b` / `#ef5d5d` / `#5b9cf5` | estados |
+| Papel | Token | Escuro | Claro |
+|---|---|---|---|
+| Fundo principal (chassi: menu, barras) | `--chassi` | `#08080a` | `#e9e9ee` |
+| Fundo secundário (bandeja: área de trabalho) | `--bandeja` / `--bg` | `#0e0e12` | `#f7f7f9` |
+| Superfície (campo, tabela, painel) | `--surface` | `#121217` | `#ffffff` |
+| Superfície elevada (hover, faixa, menus) | `--surface-2` / `--raised` / `--surface-3` | `#18181e` / `#18181e` / `#1f1f26` | `#eeeff2` / `#f0f1f4` / `#e5e6ea` |
+| Bordas | `--border-soft` / `--border` / `--border-strong` | `#1a1a21` / `#23232b` / `#31313b` | `#eaebef` / `#e1e2e7` / `#cbcdd4` |
+| Texto principal / secundário / auxiliar | `--text` / `--text-2` / `--muted` | `#ececf1` / `#b6b6c2` / `#8a8a98` | `#15161a` / `#43464e` / `#61656e` |
+| Destaque | `--accent` (+ `-strong`, `-soft`, `-border`) | `#7462e8` | `#7462e8` |
+| Sucesso / Atenção / Erro / Informação | `--success` / `--warn` / `--danger` / `--info` (+ `-soft`, `-border`) | `#3fb97a` / `#e5a33b` / `#ef5d5d` / `#5b9cf5` | `#17804f` / `#946000` / `#c4372b` / `#2f6fd6` |
 
-O tema claro tem os mesmos nomes com valores próprios; o botão primário usa `--accent-strong` para passar de 4,5:1 com texto branco.
+Tipografia: `--fs-micro` 10,5 · `--fs-aux` 12 · `--fs-ui` 13,5 · `--fs-body` 14 · `--fs-h3` 15 · `--fs-h2` 18 · `--fs-h1` 24 · `--fs-code` 12,5 (px). Famílias: `--font` (Inter, interface), `--display` (Space Grotesk, títulos), `--mono` (JetBrains Mono, IDs, payloads e logs).
+Espaçamento: `--sp-1` … `--sp-8` (base 4 px). Tons derivados (`-soft`, `-border`) sempre por `color-mix`, nunca escritos à mão.
 
 ## Regras
 
