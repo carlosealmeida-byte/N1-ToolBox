@@ -383,3 +383,4 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .conf-grade { grid-template-columns: 90px minmax(0, 0.9fr) minmax(0, 0.8fr) minmax(0, 2fr); }
 .conf-valor { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .conf-grade .estado { margin-right: 6px; }
+.dg-radar { margin: 4px 0 18px; }

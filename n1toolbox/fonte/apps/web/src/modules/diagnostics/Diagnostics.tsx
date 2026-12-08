@@ -14,6 +14,7 @@ import {
   type BaseCasos, type JiraIssueResumo,
 } from "../../data/extension";
 import { lerAnalisados, type Analisado } from "../../data/historico-analises";
+import { radarDoPainel } from "../../../../../packages/core/radar";
 import { SF_PADRAO } from "../analysis/Analysis";
 import type { RouteId } from "../../app/routes";
 
@@ -220,6 +221,7 @@ export function Diagnostics({ go }: { go: (r: RouteId) => void }) {
   const ehHoje = dia === hoje;
   const noDia = ehHoje ? "hoje" : `em ${diaCurto(dia)}`;
   const pHoje = useMemo(() => painelRecorrencias(casos, hoje, 30), [casos, hoje]);
+  const radar = useMemo(() => radarDoPainel(pHoje), [pHoje]);
   const p = useMemo(() => (ehHoje ? pHoje : painelRecorrencias(casos, dia, 30)), [casos, dia, ehHoje, pHoje]);
   const ate7 = ehHoje ? "7 dias" : `até ${diaCurto(dia)}`;
   const mudarDia = (d: string | null) => setDiaSel(d && d < hoje ? d : null);
@@ -298,6 +300,25 @@ export function Diagnostics({ go }: { go: (r: RouteId) => void }) {
           <span className="dg-velha">os números de hoje podem estar incompletos</span>
         )}
       </div>
+
+      <section className="db-sec dg-radar" aria-labelledby="radar-tit">
+        <header className="db-sec-head">
+          <h2 id="radar-tit">Radar</h2>
+          <span className="muted small">sinais calculados com {fmt(radar.base.casos)} casos em {radar.base.diasComCasos} de {radar.base.dias} dias; sem IA e sem apontar causa</span>
+        </header>
+        {!radar.suficiente
+          ? <p className="tabela-vazia">{radar.motivo} Importe o relatório do Salesforce ou analise mais chamados no app para o radar ter base.</p>
+          : radar.sinais.length === 0
+            ? <p className="tabela-vazia">Nenhum sinal fora do normal: sem pico de tema hoje, sem alta na semana, sem canal ou conta concentrando os casos.</p>
+            : <ul className="db-pend">
+                {radar.sinais.map((s) => (
+                  <li key={`${s.tipo}-${s.titulo}`}>
+                    <span className={`db-pend-pt ${s.tom}`} aria-hidden="true" />
+                    <span className="db-pend-txt"><b>{s.titulo}</b><small>{s.detalhe}</small></span>
+                  </li>
+                ))}
+              </ul>}
+      </section>
 
       {!ehHoje && (
         <div className="dg-dia" role="status">
