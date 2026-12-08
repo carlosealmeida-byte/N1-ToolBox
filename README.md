@@ -33,7 +33,7 @@ Pedidos, consultas de API, chamados e validação para N2, num app para Windows.
 |---|---|
 | Integração de Pedidos | Integra pedidos nos canais (Shopee, Magalu, Mercado Livre, Amazon…) sem abrir o painel |
 | Consultas de API | Consultas prontas nas APIs dos canais e da Plugg.to, sem Postman |
-| Análise de Chamados | Recebe o caso do Salesforce (extensão) e busca na base, no Jira (sessão do navegador) e no Salesforce |
+| Análise de Chamados | Recebe o caso (extensão, consulta pelo número ou digitado), faz o diagnóstico por regras, checklist da investigação, busca na base, no Jira e no Salesforce e gera o resultado para o N2 |
 | Validação para N2 | Monta o caso no modelo do N2, com evidência obrigatória e checklist |
 | Base de Conhecimento | Importa a documentação do time (.docx) para busca local; senhas são ocultadas |
 | Ferramentas Rápidas | Formatador de pedidos, templates de mensagens, validador de planilhas (5 modelos oficiais) |
@@ -42,7 +42,7 @@ Pedidos, consultas de API, chamados e validação para N2, num app para Windows.
 | Status da Plugg.to | Serviços e incidentes da página oficial de status, com alertas |
 | Configurações | Saúde das integrações, extensão, Jira, base de casos, aparência e atualização |
 
-Tema claro e escuro, cor de destaque configurável e uma extensão para Chrome e Edge que leva o caso do Salesforce para o app.
+Tema escuro (padrão) e claro, cor de destaque configurável e uma extensão para Chrome e Edge que leva o caso do Salesforce para o app.
 
 ## Instalação (equipe)
 
