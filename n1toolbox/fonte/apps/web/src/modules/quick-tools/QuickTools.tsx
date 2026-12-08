@@ -1,4 +1,5 @@
-import { LuArrowRight } from "react-icons/lu";
+import { LuArrowRight, LuStar } from "react-icons/lu";
+import { alternarFixado, useFixados } from "../../data/favoritos";
 import { ALL_ROUTES, type RouteId } from "../../app/routes";
 import { PageHeader } from "../../components/ui";
 import { HUB } from "../../../../../packages/core/experiencia";
@@ -10,9 +11,10 @@ import { HUB } from "../../../../../packages/core/experiencia";
  * escaneiam melhor que grades de cartões.
  */
 export function QuickTools({ go }: { go: (r: RouteId) => void }) {
+  const fixados = useFixados();
   return (
     <>
-      <PageHeader title="Ferramentas e módulos" subtitle="Tudo o que o N1 Toolbox faz, por assunto. Ctrl+K também abre qualquer item pelo nome." />
+      <PageHeader title="Ferramentas e módulos" subtitle="Tudo o que o N1 Toolbox faz, por assunto. Fixe com a estrela o que você usa mais: aparece no menu e no Início do modo Simplificado. Ctrl+K abre qualquer item pelo nome." />
       <div className="hub-indice">
         {HUB.map((g, n) => (
           <section key={g.titulo} className="hub-grupo" aria-labelledby={`hub-${n}`}>
@@ -23,12 +25,14 @@ export function QuickTools({ go }: { go: (r: RouteId) => void }) {
             </header>
             <ul>
               {g.ids.map((id) => ALL_ROUTES.find((r) => r.id === id)).filter((r): r is (typeof ALL_ROUTES)[number] => !!r).map((r) => (
-                <li key={r.id}>
+                <li key={r.id} className="hub-item">
                   <button onClick={() => go(r.id)}>
                     <r.icon className="hub-ic" />
                     <span className="hub-txt"><b>{r.label}</b><small>{r.description}</small></span>
                     <LuArrowRight className="hub-seta" />
                   </button>
+                  <button className={`fixar ${fixados.includes(r.id) ? "on" : ""}`} aria-pressed={fixados.includes(r.id)} onClick={() => alternarFixado(r.id)}
+                    title={fixados.includes(r.id) ? `Desafixar ${r.label}` : `Fixar ${r.label} no menu e no Início`} aria-label={fixados.includes(r.id) ? `Desafixar ${r.label}` : `Fixar ${r.label}`}><LuStar /></button>
                 </li>
               ))}
             </ul>

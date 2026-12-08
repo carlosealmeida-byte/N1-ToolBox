@@ -13,6 +13,7 @@ import { FalhaModulo } from "../components/FalhaModulo";
 import { MarcaN1 } from "../components/Marca";
 import { EVENTO_ABRIR_LAUNCHER, launcherPendente, useExperiencia } from "../data/experiencia";
 import { useSetting } from "../data/storage";
+import { useFixados } from "../data/favoritos";
 import { Dashboard, EVENTO_ABRIR_PALETA } from "../modules/dashboard/Dashboard";
 import { QuickTools } from "../modules/quick-tools/QuickTools";
 import { OrderFormatter } from "../modules/quick-tools/OrderFormatter";
@@ -121,6 +122,7 @@ export function App() {
   const [paleta, setPaleta] = useState(false);
   const [entrada, setEntrada] = useState(0); // remonta o conteúdo quando o Launcher sai, para ele entrar junto
   const { modo, avancado } = useExperiencia();
+  const fixados = useFixados();
   const [launcher, setLauncher] = useState(launcherPendente);
   useEffect(() => {
     const abrir = () => { setPaleta(false); setLauncher(true); };
@@ -227,7 +229,8 @@ export function App() {
           </button>
           <nav className="nav" ref={navRef}>
             <span className="nav-ind" style={ind ?? { opacity: 0 }} aria-hidden="true" />
-            {menuDoModo(modo).map(({ grupo: g, itens }) => [
+            {[...menuDoModo(modo), ...(!avancado && fixados.length ? [{ grupo: "Fixados" as const, itens: fixados.map((id) => ALL_ROUTES.find((r) => r.id === id)!).filter((r) => r && !menuDoModo(modo)[0].itens.includes(r)) }] : [])]
+              .filter(({ itens }) => itens.length).map(({ grupo: g, itens }) => [
               g ? <div key={`g-${g}`} className="nav-grupo">{g}</div> : null,
               ...itens.map((m) => {
                 const ativo = route === m.id;
