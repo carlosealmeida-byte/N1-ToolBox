@@ -6,9 +6,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { IconType } from "react-icons";
 import {
-  LuBookOpen, LuCornerDownLeft, LuExternalLink, LuFileClock, LuFolderSearch, LuMoon, LuPanelLeft, LuPlus, LuRefreshCw, LuSearch, LuSun, LuArrowLeftRight, LuRocket, LuZap,
+  LuBookOpen, LuCornerDownLeft, LuExternalLink, LuFileClock, LuFolderSearch, LuMoon, LuPanelLeft, LuPlus, LuRefreshCw, LuSearch, LuSun, LuArrowLeftRight, LuRocket, LuZap, LuStar,
 } from "react-icons/lu";
-import { MENU, TOOLS, type RouteId } from "../app/routes";
+import { ALL_ROUTES, MENU, TOOLS, type RouteId } from "../app/routes";
+import { alternarFixado, useFixados } from "../data/favoritos";
 import { abrirLauncher, definirModo, lerModo } from "../data/experiencia";
 import { criarSessaoRapida, lerSessoes, pedirInvestigacoes, pedirSessao, sessaoDoChamado } from "../data/sessoes-analise";
 import { listarInvestigacoes } from "../data/investigacoes";
@@ -23,7 +24,7 @@ import { SITUACOES, type Investigacao } from "../../../../packages/core/investig
 import { lerPrefixo, pontuar, PREFIXOS, reconhecer, type ModoPaleta } from "../../../../packages/core/paleta";
 import { Kbd } from "./ui";
 
-type Grupo = "Para o que você colou" | "Ações" | "Casos" | "Artigos" | "Telas" | "Ferramentas";
+type Grupo = "Para o que você colou" | "Fixados" | "Ações" | "Casos" | "Artigos" | "Telas" | "Ferramentas";
 
 interface Comando {
   id: string; grupo: Grupo; titulo: string; detalhe?: string; icon: IconType; atalho?: string[];
@@ -34,9 +35,9 @@ interface Comando {
   executar: () => void;
 }
 
-const ORDEM: Grupo[] = ["Para o que você colou", "Ações", "Casos", "Artigos", "Telas", "Ferramentas"];
+const ORDEM: Grupo[] = ["Para o que você colou", "Fixados", "Ações", "Casos", "Artigos", "Telas", "Ferramentas"];
 const DO_MODO: Record<ModoPaleta, Grupo[]> = {
-  tudo: ORDEM, casos: ["Para o que você colou", "Casos"], acoes: ["Ações"], artigos: ["Artigos"], telas: ["Telas", "Ferramentas"],
+  tudo: ORDEM, casos: ["Para o que você colou", "Casos"], acoes: ["Ações"], artigos: ["Artigos"], telas: ["Fixados", "Telas", "Ferramentas"],
 };
 
 export function CommandPalette({ aberta, fechar, go, rota, tema, alternarTema, alternarMenu, verificarConexoes }: {
@@ -48,6 +49,7 @@ export function CommandPalette({ aberta, fechar, go, rota, tema, alternarTema, a
   const [invs, setInvs] = useState<Investigacao[]>([]);
   const [ext, setExt] = useState(false);
   const base = useBaseConhecimento();
+  const fixados = useFixados();
   const lista = useRef<HTMLDivElement>(null);
   const voltarFoco = useRef<HTMLElement | null>(null);
 
@@ -99,6 +101,9 @@ export function CommandPalette({ aberta, fechar, go, rota, tema, alternarTema, a
       { id: "modo", grupo: "Ações", titulo: lerModo() === "avancado" ? "Usar a experiência Simplificada" : "Usar a experiência Avançada",
         detalhe: "Troca o menu e a tela inicial. Não apaga nada.", icon: LuArrowLeftRight, chaves: "modo experiencia simplificado avancado simples completo menu",
         executar: () => definirModo(lerModo() === "avancado" ? "simplificado" : "avancado") },
+      ...(rota !== "dashboard" ? [{ id: "fixar", grupo: "Ações" as const, titulo: fixados.includes(rota) ? "Desafixar esta tela" : "Fixar esta tela",
+        detalhe: `${ALL_ROUTES.find((r) => r.id === rota)?.label ?? ""} · aparece em Fixados (menu e Início do Simplificado)`, icon: LuStar, chaves: "fixar favorito estrela atalho",
+        executar: () => alternarFixado(rota) }] : []),
       { id: "launcher", grupo: "Ações", titulo: "Abrir o Launcher", detalhe: "Tela de entrada: experiência e início rápido", icon: LuRocket, chaves: "launcher inicio entrada abertura", executar: abrirLauncher },
     );
 
@@ -134,9 +139,13 @@ export function CommandPalette({ aberta, fechar, go, rota, tema, alternarTema, a
 
     for (const m of MENU.filter((x) => x.grupo !== "Ferramentas")) cmds.push({ id: m.id, grupo: "Telas", titulo: m.label, detalhe: [m.grupo, m.description].filter(Boolean).join(" · "), icon: m.icon, executar: ir(m.id) });
     cmds.push({ id: "tools", grupo: "Telas", titulo: "Ferramentas e módulos", detalhe: "Tudo o que o N1 Toolbox faz, por assunto", icon: LuZap, executar: ir("tools") });
+    for (const id of fixados) {
+      const r = ALL_ROUTES.find((x) => x.id === id);
+      if (r) cmds.push({ id: `fx-${r.id}`, grupo: "Fixados", titulo: r.label, detalhe: r.description, icon: r.icon, executar: ir(r.id) });
+    }
     for (const t of TOOLS) cmds.push({ id: t.id, grupo: "Ferramentas", titulo: t.label, detalhe: t.description, icon: t.icon, executar: ir(t.id) });
     return cmds;
-  }, [aberta, go, rota, tema, alternarTema, alternarMenu, verificarConexoes, invs, ext, base.items, rec, termo, modo]);
+  }, [aberta, go, rota, tema, alternarTema, alternarMenu, verificarConexoes, invs, ext, base.items, rec, termo, modo, fixados]);
 
   const filtrados = useMemo(() => {
     const grupos = DO_MODO[modo];
@@ -149,7 +158,9 @@ export function CommandPalette({ aberta, fechar, go, rota, tema, alternarTema, a
       const casos = r.filter((x) => x.c.grupo === "Casos").slice(0, 6);
       return [...r.filter((x) => x.c.grupo !== "Casos" && x.c.grupo !== "Artigos"), ...casos].sort(porGrupo).map((x) => x.c);
     }
-    // com termo: o que foi colado primeiro, depois por relevância
+    // com termo: o que foi colado primeiro, depois por relevância (fixados já aparecem como Telas/Ferramentas)
+    const semFixados = r.filter((x) => x.c.grupo !== "Fixados");
+    r.length = 0; r.push(...semFixados);
     r.sort((a, b) => (a.c.grupo === ORDEM[0] ? 0 : 1) - (b.c.grupo === ORDEM[0] ? 0 : 1) || b.p - a.p || porGrupo(a, b));
     return r.slice(0, 40).map((x) => x.c);
   }, [comandos, termo, modo]);
