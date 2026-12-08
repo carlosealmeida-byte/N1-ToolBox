@@ -1,4 +1,5 @@
 import type { IconType } from "react-icons";
+import { MENU_SIMPLIFICADO, type Modo } from "../../../../packages/core/experiencia";
 import {
   LuHouse, LuMessagesSquare, LuShieldCheck, LuBookOpen, LuZap, LuChartColumn, LuSettings,
   LuListOrdered, LuFileSpreadsheet, LuBug, LuMessageSquareText, LuRefreshCw, LuDatabase, LuActivity, LuPlug, LuFileSearch,
@@ -24,7 +25,7 @@ export type Grupo = "Operações" | "Plugg.to" | "Ferramentas" | "Diagnóstico" 
 export const GRUPOS: Grupo[] = ["Operações", "Plugg.to", "Ferramentas", "Diagnóstico", "Sistema"];
 
 export const MODULES: ModuleDef[] = [
-  { id: "dashboard", grupo: "Operações", label: "Dashboard", description: "", icon: LuHouse },
+  { id: "dashboard", grupo: "Operações", label: "Início", description: "Caso em andamento, iniciar investigação e o que pede ação agora.", icon: LuHouse },
   { id: "analysis", grupo: "Operações", tone: "blue", label: "Análise de chamados", description: "Analise o chamado (extensão, consulta ou digitado): diagnóstico, checklist, referências e resultado para o N2.", icon: LuMessagesSquare },
   { id: "n2", grupo: "Operações", tone: "teal", label: "Validação para N2", description: "Monte o caso no modelo do N2 e confira os requisitos (com evidência) antes de subir.", icon: LuShieldCheck },
   { id: "orders", grupo: "Plugg.to", tone: "green", label: "Integração de pedidos", description: "Integre pedidos nos canais (Shopee, Magalu, Mercado Livre e outros) pelo motor do SyncHub.", icon: LuRefreshCw },
@@ -34,8 +35,9 @@ export const MODULES: ModuleDef[] = [
   { id: "knowledge", grupo: "Diagnóstico", tone: "purple", label: "Base de conhecimento", description: "Pesquise soluções, procedimentos e artigos validados pelo time.", icon: LuBookOpen },
   { id: "connections", grupo: "Sistema", label: "Conexões", description: "Estado real do motor, da extensão, do Salesforce, do Jira e do Status da Plugg.to, com o que fazer quando algo para.", icon: LuPlug },
   { id: "settings", grupo: "Sistema", label: "Configurações", description: "Aparência, perfil, extensão, token do Jira, base de casos e atualizações.", icon: LuSettings },
-  // Hub antigo das ferramentas: as ferramentas agora ficam direto no menu; a rota continua abrindo.
-  { id: "tools", tone: "cyan", label: "Ferramentas", description: "Formatador de pedidos, validador de planilhas e templates de mensagens.", icon: LuZap },
+  // Hub "Ferramentas e módulos": no Simplificado é o item que reúne tudo o que não está no menu; no Avançado
+  // as ferramentas ficam direto no menu e o hub continua aberto pelo endereço e pela Command Palette.
+  { id: "tools", tone: "cyan", label: "Ferramentas", description: "Todas as ferramentas e módulos do N1 Toolbox num lugar só.", icon: LuZap },
 ];
 
 export const TOOLS: ModuleDef[] = [
@@ -48,5 +50,13 @@ export const TOOLS: ModuleDef[] = [
 
 export const ALL_ROUTES = [...MODULES, ...TOOLS];
 
-/** Itens do menu lateral, na ordem dos grupos. */
+/** Itens do menu lateral, na ordem dos grupos (modo Avançado). */
 export const MENU: ModuleDef[] = GRUPOS.flatMap((g) => ALL_ROUTES.filter((m) => m.grupo === g));
+
+/** Menu lateral do modo: Simplificado é uma lista curta sem grupos; Avançado, todos os módulos por atividade. */
+export function menuDoModo(modo: Modo): { grupo: Grupo | null; itens: ModuleDef[] }[] {
+  if (modo === "simplificado") {
+    return [{ grupo: null, itens: MENU_SIMPLIFICADO.map((id) => ALL_ROUTES.find((r) => r.id === id)!).filter(Boolean) }];
+  }
+  return GRUPOS.map((g) => ({ grupo: g, itens: MENU.filter((m) => m.grupo === g) }));
+}

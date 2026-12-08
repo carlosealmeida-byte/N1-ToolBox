@@ -1,21 +1,38 @@
-import { LuChevronRight } from "react-icons/lu";
-import { TOOLS, type RouteId } from "../../app/routes";
+import { LuArrowRight } from "react-icons/lu";
+import { ALL_ROUTES, type RouteId } from "../../app/routes";
 import { PageHeader } from "../../components/ui";
+import { HUB } from "../../../../../packages/core/experiencia";
 
+/**
+ * Ferramentas e módulos: o índice de tudo o que o N1 Toolbox faz, por assunto. No modo Simplificado é por
+ * aqui que se chega ao que não está no menu; no Avançado é o mesmo mapa, aberto pela Command Palette.
+ * Lista densa (ícone, nome, para que serve), sem cards: índices assim (Intercom, Linear, no Mobbin)
+ * escaneiam melhor que grades de cartões.
+ */
 export function QuickTools({ go }: { go: (r: RouteId) => void }) {
   return (
     <>
-      <PageHeader title="Ferramentas Rápidas" subtitle="Utilitários para as tarefas repetitivas do dia a dia." />
-      <div className="stack">
-        {TOOLS.map((t) => (
-          <button key={t.id} className="card module-card" onClick={() => go(t.id)}>
-            <div className="icon-tile"><t.icon /></div>
-            <div>
-              <h3>{t.label}</h3>
-              <p>{t.description}</p>
-            </div>
-            <LuChevronRight className="chev" />
-          </button>
+      <PageHeader title="Ferramentas e módulos" subtitle="Tudo o que o N1 Toolbox faz, por assunto. Ctrl+K também abre qualquer item pelo nome." />
+      <div className="hub-indice">
+        {HUB.map((g, n) => (
+          <section key={g.titulo} className="hub-grupo" aria-labelledby={`hub-${n}`}>
+            <header>
+              <span className="hub-n mono">{String(n + 1).padStart(2, "0")}</span>
+              <h2 id={`hub-${n}`}>{g.titulo}</h2>
+              <p>{g.descricao}</p>
+            </header>
+            <ul>
+              {g.ids.map((id) => ALL_ROUTES.find((r) => r.id === id)).filter((r): r is (typeof ALL_ROUTES)[number] => !!r).map((r) => (
+                <li key={r.id}>
+                  <button onClick={() => go(r.id)}>
+                    <r.icon className="hub-ic" />
+                    <span className="hub-txt"><b>{r.label}</b><small>{r.description}</small></span>
+                    <LuArrowRight className="hub-seta" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
         ))}
       </div>
     </>

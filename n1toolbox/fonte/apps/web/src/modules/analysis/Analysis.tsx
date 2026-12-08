@@ -22,6 +22,7 @@ import { analisarChamado, checklistPadrao, mesclarChecklist, progressoChecklist,
 import { aplicarEdicoes, camposN2DaAnalise, montarResultado, recomendarEscalonamento, type Referencias, type SecaoId } from "../../../../../packages/core/resultado-analise";
 import { ABRIR_SESSAO, CAPTURA_VISTA, CONSULTAR_AO_ABRIR, EVENTO_ABA_INVESTIGACOES, EVENTO_ABRIR_SESSAO, SESSAO_ATIVA, lerSessoes, salvarSessao, sessaoDoChamado, type SessaoAnalise } from "../../data/sessoes-analise";
 import { Diagnostico } from "./Diagnostico";
+import { useExperiencia } from "../../data/experiencia";
 import { ChecklistTecnico } from "./ChecklistTecnico";
 import { Resultado } from "./Resultado";
 import { Trilha } from "../../components/Trilha";
@@ -108,6 +109,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   const [sf, setSf] = useState<{ carregando: boolean; erro?: string; r?: BuscaCasos; termos?: string }>({ carregando: false });
   const copy = useCopy();
   const toast = useToast();
+  const { avancado } = useExperiencia();
 
   // Abrir uma análise: a sessão salva (Dashboard), uma nova, ou o chamado enviado pela extensão
   // ("Analisar no N1 Toolbox"). O filtro PLUGG.TO vale para os chamados do Salesforce usados como base de
@@ -545,7 +547,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
   useEffect(() => {
     const cab = wsHeadRef.current, ws = wsRef.current;
     if (!cab || !ws || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => ws.style.setProperty("--ws-top", `${56 + cab.offsetHeight}px`));
+    const ro = new ResizeObserver(() => ws.style.setProperty("--ws-head-h", `${cab.offsetHeight}px`));
     ro.observe(cab);
     return () => ro.disconnect();
   }, []);
@@ -631,51 +633,20 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
               <button role="tab" aria-selected className="on"><LuScanSearch /> Análise</button>
               <button role="tab" aria-selected={false} onClick={() => setAba("investigacoes")}><LuFolderSearch /> Investigações</button>
             </div>
-            <span className="ws-eyebrow">Workspace de investigação</span>
-            <span className={`ws-origem ${origem}`}>{origem === "extensao" ? "Recebido da extensão" : origem === "consulta" ? "Consultado no Salesforce" : "Entrada manual"}</span>
-            {caso?.capturadoEm && <span className="ws-eyebrow mono" title="Hora em que a extensão leu o chamado">{new Date(caso.capturadoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>}
-            <div className="spacer" />
-            {vinculada && (
-              <button className="ws-vinculada" onClick={abrirVinculada} title="Abrir a investigação deste chamado (evidências, relatório para o N2)">
-                <LuFolderSearch /> Investigação: {SITUACOES[vinculada.situacao]} · {vinculada.evidencias.length} {vinculada.evidencias.length === 1 ? "evidência" : "evidências"}
-              </button>
-            )}
+            <div className="ws-id">
+              <span className="ws-num mono">{numero.trim() ? `#${numero.trim()}` : "sem nº"}</span>
+              <h1 className="ws-assunto" title={assunto}>{assunto.trim() || (descricao.trim() ? descricao.trim().split("\n")[0].slice(0, 140) : <span className="muted">Novo chamado: preencha o contexto ao lado</span>)}</h1>
+            </div>
+            <span className={`ws-origem ${origem}`}>{origem === "extensao" ? "Recebido da extensão" : origem === "consulta" ? "Consultado no Salesforce" : "Entrada manual"}
+              {avancado && caso?.capturadoEm && <small className="mono" title="Hora em que a extensão leu o chamado"> · {new Date(caso.capturadoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</small>}</span>
             {entrada.url && <a className="btn ghost sm" href={entrada.url} target="_blank" rel="noreferrer" title="Abrir o chamado no Salesforce"><LuExternalLink /> Salesforce</a>}
             <button className="btn ghost sm" onClick={novaAnalise} title="Começa uma análise em branco (a atual fica salva). Atalho: Alt+N"><LuPlus /> Nova</button>
-          </div>
-          <div className="ws-id">
-            <div className="ws-id-txt">
-              <div className="ws-num mono">{numero.trim() ? `#${numero.trim()}` : <span className="muted">sem número</span>}</div>
-              <h1 className="ws-assunto" title={assunto}>{assunto.trim() || (descricao.trim() ? descricao.trim().split("\n")[0].slice(0, 140) : <span className="muted">Novo chamado: preencha o contexto ao lado</span>)}</h1>
-              <div className="ws-meta">
-                <span className="ws-campo"><small>Status</small><span className="estado neutral">{statusCaso || "não informado"}</span></span>
-                <span className="ws-campo"><small>Prioridade</small><span className={`estado ${prioridade ? tomPrioridade : "neutral"}`}>{prioridade || "não informada"}</span></span>
-                {texto.trim() && <span className="ws-campo"><small>Tipo</small><b>{analise.tipo.nome}</b></span>}
-                {(seller.trim() || conta) && <span className="ws-campo"><small>{seller.trim() ? "Seller" : "Conta"}</small><b className={seller.trim() ? "mono" : ""}>{seller.trim() || conta}</b></span>}
-              </div>
-            </div>
-            <div className="ws-estado">
-              <button className="ws-prog" onClick={() => setSub("checklist")} title="Abrir o checklist">
-                <small>Checklist</small>
-                <span className="ws-prog-num mono">{progresso.resolvidos}<i>/{progresso.total}</i></span>
-                <span className="barra"><i style={{ width: `${(progresso.resolvidos / Math.max(1, progresso.total)) * 100}%` }} /></span>
-              </button>
-              {analise.suficiente && (
-                <button className="ws-decisao" onClick={() => setSub("resultado")} title="Ver a recomendação no Resultado">
-                  <small>Recomendação</small><span className={`estado ${DECISAO_TOM[escalonamento.decisao] ?? "neutral"}`}>{escalonamento.titulo}</span>
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="ws-trilha">
-            <Trilha trilha={trilha} />
-            <p className="ws-proxima"><small>Próxima ação</small><b>{trilha.proximaAcao}</b></p>
           </div>
           <div className="ws-barra">
             <nav className="tabs ws-tabs" role="tablist" aria-label="Etapas da análise">
               {abas.map((t, i) => (
                 <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={sub === t.id} aria-controls="ws-painel" className={sub === t.id ? "on" : ""} onClick={() => setSub(t.id)} title={`${t.nome} (Alt+${i + 1})`}>
-                  <t.icon /> {t.nome}{t.cont && <span className="cont" title={t.dica}>{t.cont}</span>}
+                  <span className="ws-tab-n mono">{i + 1}</span><t.icon /> {t.nome}{t.cont && <span className="cont" title={t.dica}>{t.cont}</span>}
                 </button>
               ))}
             </nav>
@@ -784,8 +755,8 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                 onN2={levarN2} onConcluir={setConcluida} />
             : <div className="bloco"><div className="vazio"><LuFileCheck /><strong>Resultado indisponível</strong>Preencha o chamado (assunto e descrição) para gerar o resultado.</div></div>)}
           <div className="stack" style={{ display: sub === "referencias" ? undefined : "none" }}>
-          <div className="card stack" style={{ gap: 8 }}>
-            <h2>Fontes</h2>
+          <details className="card stack ws-fontes" style={{ gap: 8 }} open={avancado}>
+            <summary><h2>Fontes consultadas</h2><span className="muted small">{avancado ? "Base, Jira, Salesforce e diagnóstico técnico" : "Onde a análise procurou e diagnóstico para suporte"}</span></summary>
             <Fonte ok label="Base de Conhecimento e Central de Ajuda" detalhe="Pesquisa local." />
             <Fonte ok={jiraOk && !jira.erro} label="Jira (jira.linx.com.br · PLUGG)" detalhe={jira.erro ? jira.erro : tokenJira ? "Direto pelo app, com o seu token pessoal." : ext ? "Pela sua sessão no navegador, via extensão." : "Requer a extensão ou o token do Jira (Configurações)."} />
             <Fonte ok={!!ext && !sf.erro} label="Salesforce · casos PLUGG.TO" detalhe={ext ? (sf.erro ? sf.erro : "Automático, pela sua sessão no navegador (janela minimizada).") : "Requer a extensão."} />
@@ -802,7 +773,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                 </div>
               </div>
             )}
-          </div>
+          </details>
         <div className="stack">
           {!busca ? (
             <div className="card"><p className="muted">Os resultados aparecem aqui, com origem, link e relevância. Nada é enviado ao cliente automaticamente.</p></div>
@@ -998,6 +969,39 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
         </div>
           </div>
         </section>
+
+        <aside className="ws-resumo" aria-label="Resumo do caso">
+          <div className="wr-bloco wr-proxima">
+            <small>Próxima ação</small>
+            <b>{trilha.proximaAcao}</b>
+          </div>
+          <dl className="wr-dados">
+            <dt>Status</dt><dd><span className="estado neutral">{statusCaso || "não informado"}</span></dd>
+            <dt>Prioridade</dt><dd><span className={`estado ${prioridade ? tomPrioridade : "neutral"}`}>{prioridade || "não informada"}</span></dd>
+            <dt>Tipo</dt><dd title={analise.tipo.nome}>{texto.trim() ? analise.tipo.nome : <span className="muted">a definir</span>}</dd>
+            <dt>{seller.trim() ? "Seller" : "Conta"}</dt><dd className={seller.trim() ? "mono" : ""}>{seller.trim() || conta || <span className="muted">não informado</span>}</dd>
+            {avancado && caso && <><dt>Lido da tela</dt><dd className="mono">{Object.keys(caso.campos).length} campos · {caso.comentarios.length} coment.</dd></>}
+          </dl>
+          <button className="wr-bloco wr-prog" onClick={() => setSub("checklist")} title="Abrir o checklist">
+            <small>Checklist</small>
+            <span className="wr-prog-num mono">{progresso.resolvidos}<i>/{progresso.total}</i></span>
+            <span className="regua" aria-hidden="true">{Array.from({ length: Math.max(1, progresso.total) }, (_, k) => <i key={k} className={k < progresso.resolvidos ? "on" : ""} />)}</span>
+          </button>
+          {analise.suficiente && (
+            <button className="wr-bloco wr-decisao" onClick={() => setSub("resultado")} title="Ver a recomendação no Resultado">
+              <small>Recomendação</small><span className={`estado ${DECISAO_TOM[escalonamento.decisao] ?? "neutral"}`}>{escalonamento.titulo}</span>
+            </button>
+          )}
+          <div className="wr-bloco wr-trilha">
+            <small>Trilha do caso · {trilha.concluidos}/{trilha.passos.length}</small>
+            <Trilha trilha={trilha} />
+          </div>
+          {vinculada && (
+            <button className="ws-vinculada" onClick={abrirVinculada} title="Abrir a investigação deste chamado (evidências, relatório para o N2)">
+              <LuFolderSearch /> Investigação: {SITUACOES[vinculada.situacao]} · {vinculada.evidencias.length} {vinculada.evidencias.length === 1 ? "evidência" : "evidências"}
+            </button>
+          )}
+        </aside>
         </div>
       </div>
     </>

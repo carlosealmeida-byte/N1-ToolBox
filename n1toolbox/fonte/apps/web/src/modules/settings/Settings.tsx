@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { LuCheck, LuDownload, LuLoader, LuRefreshCw, LuCircleCheck, LuCircleX, LuMonitor, LuMoon, LuPalette, LuPlug, LuPuzzle, LuRotateCcw, LuSparkles, LuSun } from "react-icons/lu";
+import { LuCheck, LuDownload, LuLoader, LuRefreshCw, LuCircleCheck, LuCircleX, LuLayoutPanelLeft, LuMonitor, LuMoon, LuPalette, LuPlug, LuPuzzle, LuRotateCcw, LuSparkles, LuSun } from "react-icons/lu";
 import { ACCENT_PRESETS, DEFAULT_ACCENT, isValidHex, type ThemeMode, type useTheme } from "../../data/theme";
 import { Notice, PageHeader, useToast } from "../../components/ui";
+import { EscolhaModo } from "../../components/Launcher";
+import { abrirLauncher, definirModo, useExperiencia } from "../../data/experiencia";
 import { useSetting } from "../../data/storage";
 import { instalarAtualizacao, statusSyncHub, verificarAtualizacao, type Atualizacao } from "../../data/synchub";
 import { atualizarBaseCasos, carregarBaseCasos, carregarConversas, coletarEmailsCasos, importarArquivoBaseCasos, configurarTokenJira, prepararInstalacaoExtensao, statusExtensao, statusTokenJira } from "../../data/extension";
@@ -309,6 +311,26 @@ function Miniatura({ claro, accent }: { claro: boolean | null; accent: string })
   );
 }
 
+/** Simplificado ou Avançado: a mesma escolha do Launcher. Trocar não apaga dado nem configuração. */
+function Experiencia() {
+  const { modo, aoAbrir, definirLauncherAoAbrir } = useExperiencia();
+  const toast = useToast();
+  return (
+    <div className="card">
+      <div className="row"><LuLayoutPanelLeft /><h2>Experiência</h2></div>
+      <p className="card-sub">Muda o menu, a tela inicial e a quantidade de detalhe técnico. Nenhuma ferramenta some: no Simplificado, o que não está no menu fica em Ferramentas e na busca (Ctrl+K). Seus casos, rascunhos e configurações continuam iguais.</p>
+      <div style={{ marginTop: 16 }}>
+        <EscolhaModo modo={modo} compacta onEscolher={(m) => { if (m !== modo) { definirModo(m); toast(`Experiência ${m === "avancado" ? "Avançada" : "Simplificada"} ativada`); } }} />
+      </div>
+      <div className="row" style={{ marginTop: 14 }}>
+        <label className="check"><input type="checkbox" checked={aoAbrir} onChange={(e) => definirLauncherAoAbrir(e.target.checked)} /> Mostrar o Launcher ao abrir o N1 Toolbox</label>
+        <div className="spacer" />
+        <button className="btn sm" onClick={abrirLauncher}>Abrir o Launcher agora</button>
+      </div>
+    </div>
+  );
+}
+
 function Aparencia({ theme }: { theme: Theme }) {
   const [hex, setHex] = useState(theme.accent);
   useEffect(() => setHex(theme.accent), [theme.accent]);
@@ -421,13 +443,14 @@ export function Settings({ theme }: { theme: Theme }) {
 
   return (
     <>
-      <PageHeader title="Configurações" subtitle="Aparência, perfil, extensão, token do Jira, base de casos e atualizações." />
+      <PageHeader title="Configurações" subtitle="Experiência, aparência, perfil, extensão, token do Jira, base de casos e atualizações." />
       <div className="stack">
         <p className="notice">O estado das integrações (motor, extensão, Salesforce, Jira e Status da Plugg.to) fica em <a href="#/connections">Sistema &gt; Conexões</a>.</p>
+        <Experiencia />
         <Aparencia theme={theme} />
         <div className="card">
           <h2>Perfil</h2>
-          <p className="card-sub">Usado na saudação do Dashboard.</p>
+          <p className="card-sub">Usado na saudação do Launcher e do Início.</p>
           <div style={{ maxWidth: 360, marginTop: 14 }}>
             <label className="label" htmlFor="pname">Seu nome</label>
             <input id="pname" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Carlos Eduardo" />
