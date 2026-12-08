@@ -12,7 +12,7 @@ import {
   type AutenticacaoElastic, type ConfigElastic, type ModoElastic, type ResultadoElastic,
 } from "../../data/elastic";
 import {
-  CAMPOS_PADRAO, PRESET_PLUGG, comoEvidencia, formatarDataHora, interpretacaoVazia, interpretar, montarConsulta, montarKql, resumoDocumento, urlDiscover,
+  APPS_PLUGG, CAMPOS_PADRAO, PRESET_PLUGG, comApp, comoEvidencia, formatarDataHora, interpretacaoVazia, interpretar, montarConsulta, montarKql, resumoDocumento, urlDiscover,
   type CamposElastic, type Documento, type Interpretacao,
 } from "../../../../../packages/core/elastic-busca";
 
@@ -222,7 +222,7 @@ function Conexao({ cfg, kibana, setKibana, onSalvo }: { cfg: ConfigElastic; kiba
 
 export function ElasticSearch({ onBack }: { onBack?: () => void }) {
   const [texto, setTexto] = useState("");
-  const [buscado, setBuscado] = useState<{ texto: string; quando: Date } | null>(null);
+  const [buscado, setBuscado] = useState<{ texto: string; quando: Date; app: string } | null>(null);
   const [cfg, setCfg] = useState<ConfigElastic | null>(null);
   const [motorOk, setMotorOk] = useState(true);
   const [verConexao, setVerConexao] = useState(false);
@@ -230,6 +230,7 @@ export function ElasticSearch({ onBack }: { onBack?: () => void }) {
   const [tamanho, setTamanho] = useSetting("elastic.tamanho", 50);
   const [recentes, setRecentes] = useSetting<string[]>("elastic.recentes", []);
   const [indice, setIndice] = useState("");
+  const [app, setApp] = useSetting("elastic.app", "");
   const [res, setRes] = useState<ResultadoElastic | null>(null);
   const [erro, setErro] = useState("");
   const [buscando, setBuscando] = useState(false);
@@ -243,26 +244,26 @@ export function ElasticSearch({ onBack }: { onBack?: () => void }) {
 
   const campos = camposDe(cfg);
   // O texto é interpretado enquanto o analista escreve; a busca usa o texto e o horário do clique.
-  const previa = useMemo(() => (texto.trim() ? interpretar(texto) : null), [texto]);
-  const atual = useMemo(() => (buscado ? interpretar(buscado.texto, buscado.quando) : null), [buscado]);
+  const previa = useMemo(() => (texto.trim() ? comApp(interpretar(texto), app) : null), [texto, app]);
+  const atual = useMemo(() => (buscado ? comApp(interpretar(buscado.texto, buscado.quando), buscado.app) : null), [buscado]);
   const mostrada = previa ?? atual;
   const kql = mostrada ? montarKql(mostrada, campos) : "";
   const kqlBuscado = atual ? montarKql(atual, campos) : "";
   const enderecoKibana = kibana || (cfg?.modo === "kibana" ? cfg.url ?? "" : cfg?.configurado ? "" : PRESET_PLUGG.url);
   const dataView = cfg?.configurado ? cfg.dataView ?? "" : PRESET_PLUGG.dataView;
   const indices = (cfg?.indices ?? "").split(",").filter(Boolean);
-  const mudou = !!buscado && texto.trim() !== "" && texto.trim() !== buscado.texto;
+  const mudou = !!buscado && texto.trim() !== "" && (texto.trim() !== buscado.texto || app !== buscado.app);
 
   const buscar = async (t = texto) => {
     const limpo = t.trim();
     if (!limpo) return;
     const quando = new Date();
-    setBuscado({ texto: limpo, quando });
+    setBuscado({ texto: limpo, quando, app });
     setRecentes([limpo, ...recentes.filter((r) => r !== limpo)].slice(0, 6));
     setRes(null); setErro("");
     if (!cfg?.configurado) return;
     setBuscando(true);
-    try { setRes(await buscarNoElastic(montarConsulta(interpretar(limpo, quando), campos, tamanho), indice)); }
+    try { setRes(await buscarNoElastic(montarConsulta(comApp(interpretar(limpo, quando), app), campos, tamanho), indice)); }
     catch (e) { setErro((e as Error).message); }
     setBuscando(false);
   };
@@ -281,6 +282,12 @@ export function ElasticSearch({ onBack }: { onBack?: () => void }) {
       {verConexao && cfg && <Conexao cfg={cfg} kibana={kibana} setKibana={setKibana} onSalvo={(c) => { setCfg(c); if (c.configurado) setVerConexao(false); }} />}
 
       <div className="els-busca">
+        <label className="els-app" title="Canal (campo app do Kibana). Deixe vazio para todos.">
+          <span className="els-app-rot">app</span>
+          <input className="input mono" list="els-apps" value={app} onChange={(e) => setApp(e.target.value.trim())} placeholder="todos" aria-label="App (canal)" />
+          <datalist id="els-apps">{APPS_PLUGG.map((a) => <option key={a} value={a} />)}</datalist>
+          {app && <button className="icon-btn els-app-x" title="Todos os apps" aria-label="Todos os apps" onClick={() => setApp("")}><LuX /></button>}
+        </label>
         <div className="els-caixa">
           <LuSearch className="els-lupa" aria-hidden />
           <textarea ref={entrada} className="textarea els-entrada" rows={2} autoFocus spellCheck={false} value={texto}

@@ -177,3 +177,12 @@ describe("canal pelo app", () => {
     expect(q.query.bool.must[0]).toEqual({ wildcard: { app: { value: "*shopee*", case_insensitive: true } } });
   });
 });
+
+describe("app escolhido na lista", () => {
+  test("entra como filtro de app e substitui o canal deduzido", () => {
+    const { comApp: junta } = require("./elastic-busca");
+    const i = junta(interpretar("seller 7926 estoque shopee", AGORA), "shopee");
+    expect(i.canais).toEqual([{ nome: "shopee", valor: "shopee" }]);
+    expect(montarKql(i, PRESET_PLUGG.campos)).toBe('user_id:"7926" and app:"shopee" and ("estoque" or "stock" or "inventory")');
+  });
+});

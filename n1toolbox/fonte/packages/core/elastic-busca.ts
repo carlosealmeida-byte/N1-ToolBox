@@ -124,6 +124,20 @@ const CANAIS: { re: string; nome: string; app?: string }[] = [
     "riachuelo", "bling", "tiny", "omie", "vtex", "tray", "nuvemshop", "shopify", "woocommerce", "magento", "anymarket"].map((n) => ({ re: n, nome: n })),
 ];
 
+/** Valores do campo app vistos no Kibana da Plugg.to (lista parcial; o campo aceita qualquer valor). */
+export const APPS_PLUGG = ["mercadolivre-v2", "shopee", "amazon-v2", "amazonv2", "magalu", "tiktok-shop", "tiktokshop", "shein", "shopify",
+  "dafiti", "decathlon", "carrefour", "centauroV2", "cnovav2", "belezanaweb", "belezanaweb-pro", "belezanaweb-v2", "bling", "conectala",
+  "correiosv2", "drogaraia", "drogariapacheco", "drogariasaopaulo", "drogariavenancio", "adegaonline", "amaro", "antesdemim", "ativostore",
+  "babadotop", "baianao", "bancointer", "bradescoshop", "bravium", "brinquedolivre", "cassol", "cea", "colombo", "coopera", "shafa",
+  "shop-gb", "shophub", "adminv2", "api", "api-image"];
+
+/** Junta o app escolhido na lista à interpretação do texto (sem repetir). */
+export function comApp(i: Interpretacao, app: string): Interpretacao {
+  const v = app.trim();
+  if (!v || i.canais.some((c) => c.valor === v)) return i;
+  return { ...i, canais: [...i.canais.filter((c) => c.valor), { nome: v, valor: v }] };
+}
+
 /** Palavras que dizem o que o analista quer, mas não costumam estar escritas no log. */
 const SO_INTENCAO = new Set(("atualizacao atualizacoes atualizar atualizou atualizada atualizado consulta consultar chamada chamadas " +
   "requisicao requisicoes envio enviar enviou retorno retornou problema problemas").split(" "));
