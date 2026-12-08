@@ -40,9 +40,6 @@ a.btn { background: var(--surface); }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
 /* Página ---------------------------------------------------------------- */
-.page-head { margin-bottom: 32px; padding-bottom: 24px; border-bottom: 1px solid var(--border); }
-.page-head h1 { font-family: var(--display); font-size: clamp(30px, 3.2vw, 42px); font-weight: 500; letter-spacing: -0.035em; line-height: 1.05; }
-.page-head p { color: var(--muted); margin-top: 10px; font-size: 15px; max-width: 62ch; }
 .back { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0; margin-bottom: 18px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
 .back svg { transition: transform 0.3s var(--ease); }
 .back:hover { color: var(--text); }
@@ -242,7 +239,6 @@ a.btn { background: var(--surface); }
 .crumb b { color: var(--text); font-weight: 500; }
 .crumb i { width: 18px; height: 1px; background: var(--border-strong); }
 @keyframes wordup { from { transform: translateY(105%); } }
-.page-head h1 { animation: wordup-soft 0.8s var(--ease) both; }
 @keyframes wordup-soft { from { opacity: 0; transform: translateY(14px); filter: blur(4px); } }
 
 /* Dashboard: área de trabalho ------------------------------------------------
@@ -407,7 +403,6 @@ button.dg-bar:hover { background: var(--surface-2); }
 /* Dashboard: prévia do cartão Investigações (evidências com a origem) */
 
 /* Títulos das telas: mesmo destaque do Dashboard e da Integração de Pedidos (última palavra serifada, na cor de destaque) */
-.page-head h1 b { font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -0.01em; color: var(--accent); }
 
 /* Aviso de versão nova (o app só se atualiza sozinho ao abrir) */
 .aviso-versao { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 20px 56px 0; max-width: 1168px; position: relative; z-index: 2; padding: 10px 14px;
@@ -443,11 +438,6 @@ button.dg-bar:hover { background: var(--surface-2); }
 .notice { border-radius: 8px; }
 
 /* títulos: sem itálico serifado; a última palavra ganha só a cor de destaque */
-.page-head { margin-bottom: 24px; padding-bottom: 18px; }
-.page-head h1 { font-size: clamp(24px, 2.4vw, 30px); font-weight: 600; letter-spacing: -0.025em; }
-.page-head h1 b { font-family: var(--display); font-style: normal; font-weight: 600; letter-spacing: -0.025em;
-  background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.page-head p { font-size: 13.5px; margin-top: 6px; }
 .content { padding: 32px 40px 64px; max-width: 1440px; }
 .crumb { margin-bottom: 12px; }
 
@@ -465,9 +455,6 @@ button.dg-bar:hover { background: var(--surface-2); }
 .pt.erro { background: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent); }
 .pt.inativo { background: var(--placeholder); }
 .pt.verificando { background: var(--accent-2); animation: blink 1.2s steps(1) infinite; }
-.vazio { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 26px 18px; color: var(--muted); font-size: 13px; }
-.vazio svg { width: 22px; height: 22px; color: var(--placeholder); margin-bottom: 4px; }
-.vazio strong { color: var(--text-2); font-weight: 500; }
 .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 16px; overflow-x: auto; }
 .tabs button { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 9px 12px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .tabs button svg { width: 15px; height: 15px; }
@@ -612,12 +599,6 @@ body { font-size: 13.5px; background: var(--bg); font-feature-settings: "ss01", 
 .kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 4px; border: 1px solid var(--border); border-bottom-width: 2px; background: var(--surface-2); color: var(--muted); font-family: var(--mono); font-size: 10px; font-weight: 500; line-height: 1; }
 .skel { display: inline-block; vertical-align: middle; border-radius: 4px; background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 50%, var(--surface-2) 75%); background-size: 300% 100%; animation: skel 1.4s ease-in-out infinite; }
 @keyframes skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-.vazio { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 28px 18px; color: var(--muted); font-size: 13px; }
-.vazio > svg, .vazio-ic svg { width: 18px; height: 18px; }
-.vazio-ic { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: 4px; border-radius: 9px; border: 1px dashed var(--border-strong); color: var(--muted); }
-.vazio strong { color: var(--text); font-weight: 500; font-size: 13.5px; }
-.vazio > span:not(.vazio-ic) { max-width: 44ch; }
-.vazio .btn { margin-top: 6px; }
 .link-btn { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--accent-strong); font: inherit; cursor: pointer; }
 .link-btn svg { width: 13px; height: 13px; transition: transform var(--t-fast); }
 .link-btn:hover svg { transform: translateX(2px); }
@@ -656,9 +637,6 @@ body { font-size: 13.5px; background: var(--bg); font-feature-settings: "ss01", 
 .input:focus, .textarea:focus, .select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
 .card { border-color: var(--border); border-radius: var(--radius-lg); }
 .badge { border-radius: 5px; }
-.page-head h1 b { background: none; -webkit-background-clip: initial; background-clip: initial; color: var(--accent-strong); }
-.page-head h1 { font-size: clamp(22px, 2.1vw, 26px); letter-spacing: -0.03em; }
-.page-head { border-bottom-color: var(--border-soft); }
 
 /* Command Palette ---------------------------------------------------------- */
 .cmdk-back { position: fixed; inset: 0; z-index: 80; display: flex; justify-content: center; align-items: flex-start; padding: 12vh 16px 16px; background: color-mix(in srgb, var(--bg) 60%, rgba(0, 0, 0, 0.45)); animation: dica 0.12s ease-out both; }
