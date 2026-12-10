@@ -139,6 +139,16 @@ Rotas definidas em `n1toolbox/fonte/apps/web/src/app/routes.ts`.
 
 Sessões de análise ficam no armazenamento da janela (até 40) para retomar depois.
 
+### Motor de Investigação (em construção, dez/2026)
+Núcleo técnico que transforma um número de chamado numa investigação estruturada, em `packages/core/motor/` (detalhes em [`docs/motor-investigacao.md`](docs/motor-investigacao.md)):
+- **Orquestrador** com 14 etapas e estado por etapa (concluída, parcial, falhou, aguardando o analista, cancelada), tempo-limite e cancelamento. Jira fora do ar ou sem logs não bloqueia o resto.
+- **Coleta normalizada** do Salesforce e do Jira (pela extensão, com a sessão do analista), com registro do que foi e do que não foi obtido. Campos pessoais ficam de fora.
+- **Evidências técnicas** com origem (fonte + campo) e confiança: HTTP, exceções, stack traces, endpoints, IDs de transação/pedido, logs, payloads e a comparação requisição × resposta.
+- **Correlação** chamado × Jira com a origem de cada relação (link, ID, comentário ou sugerida, que nunca é confirmada) e com investigações anteriores (exata, forte, provável, fraca).
+- **19 regras de diagnóstico** determinísticas; tudo sai como hipótese com evidências e próximas verificações. Causa só é "confirmada" quando o analista registra.
+- **Respostas prontas**: cliente (sem jargão), encaminhamento N2 (técnico, com evidências) e resumo para o analista. Editáveis; nada é enviado sozinho.
+- **Dados sensíveis** ocultados antes de extrair, guardar ou montar o pacote de IA. A IA continua desligada; o motor só define o contrato e a validação.
+
 ---
 
 ## Ferramentas
@@ -489,6 +499,7 @@ Baixe o **`N1Toolbox-Setup.exe`** da [última Release](https://github.com/carlos
 - [`n1toolbox/fonte/docs/ARQUITETURA.md`](n1toolbox/fonte/docs/ARQUITETURA.md): arquitetura e decisões técnicas (D1 a D15). As seções 3 em diante guardam o plano original com Supabase, não implementado.
 - [`n1toolbox/fonte/docs/design-system.md`](n1toolbox/fonte/docs/design-system.md): tokens e componentes visuais.
 - [`docs/evolucao-analise-2026-12.md`](docs/evolucao-analise-2026-12.md): evolução da Análise de chamados.
+- [`docs/motor-investigacao.md`](docs/motor-investigacao.md): Motor de Investigação de Chamados (arquitetura, etapas, evidências, regras, respostas e testes).
 - [`docs/manual.md`](docs/manual.md) e [`docs/SYNCHUB.md`](docs/SYNCHUB.md): manual e referência de canais do motor SyncHub.
 - [`CLAUDE.md`](CLAUDE.md) e [`docs/agents/`](docs/agents/): instruções para agentes (issues, rótulos, glossário e ADRs).
 
