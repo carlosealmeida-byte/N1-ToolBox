@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "N1 Toolbox",
-  "version": "0.7.7",
+  "version": "0.8.0",
   "description": "Leva o chamado aberto no Salesforce para o aplicativo N1 Toolbox e faz as buscas no Jira com a sua sessão.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3V8fDt9ylvOKS6TTPWikJxSIn9bsE/lCd07AIgfkbTT7mGWNOMflWXzryNJaduYgCV9kY2xWEUFzsgkuia1iEUxgmfZHahAUNoW5l6OJxe8dasEP5x+3pa5rIGjKbfCmSaj2+6NpnU3stmx+rIq7rnMZs2+ipiSlxncQ5ty+a/lr0qsI3j4FhZKHPM5HwBCrA18P7i5WZ3oSVr/EAFoWOsfSymkooF0zMNR7//eaZMpb1OlNw4lq7NJn87WJw61J2qzzQhCC1ozTMIGJKPERnLMfi0m7ZJvKOMTyiEWA4Iu2zyOwvfa6K3Tbk0SxgV8hWrtPNiAdFeh/xWJRlMJiOQIDAQAB",
   "icons": {

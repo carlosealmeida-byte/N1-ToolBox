@@ -338,6 +338,7 @@ Lista levantada dos botões e campos de cada tela no código (`n1toolbox/fonte/a
 | `GET/POST /api/sf/emails` | Conversas (e-mails resumidos) dos casos |
 | `GET/POST /api/kb/artigos`, `POST /api/kb/imagem` | Base de Conhecimento e imagens |
 | `GET/POST /api/investigacoes`, `POST /api/relatorio/exportar` | Investigações e exportação do relatório |
+| `GET/POST /api/motor/conhecimento` | Base do Motor de Investigação (versões; recusa gravação que apague versões ou a conclusão do analista) |
 | `GET /api/caso`, `GET /api/eventos` | Chamado enviado pela extensão e eventos para a janela |
 | `/api/extensao/*` (`proximo`, `resposta`, `caso`, `abrir`, `pedir`, `instalar`, `status`) | Canal entre janela, motor e extensão |
 | `GET /api/app/atualizacao`, `POST /api/app/atualizar` | Atualização do app |
@@ -369,6 +370,7 @@ Tudo em `%LOCALAPPDATA%\N1Toolbox` (nunca no repositório, nunca na nuvem):
 | `kb.json` (+ `kb.anterior.json`) | Base de Conhecimento importada (backup da versão anterior a cada gravação) |
 | `kb-imagens/` | Imagens dos documentos importados e prints das investigações |
 | `investigacoes.json` | Investigações e evidências (até 2.000) |
+| `conhecimento-motor.json` | Base do Motor de Investigação: uma entrada por chamado, com as versões de cada análise e a conclusão do analista (até 3.000) |
 | `casos-salesforce.json` | Base de casos do relatório do Salesforce |
 | `emails-casos.json` | Conversas resumidas dos casos (pergunta do seller e respostas do time) |
 | `jira-token.bin` | Token pessoal do Jira, cifrado com DPAPI |
@@ -389,6 +391,7 @@ Relatórios exportados vão para `Downloads\N1 Toolbox`. Um nome repetido vira `
 - Tokens das consultas vão só na requisição e não são gravados nem registrados. O histórico de consultas não guarda segredos nem respostas.
 - Operações que alteram dados exigem `confirmado: true`.
 - Senhas e tokens são ocultados ao importar documentos (`knowledge.ts: redactSecrets`).
+- Motor de Investigação: tokens, cabeçalhos de autenticação, cookies, JWT, chaves, segredos em URL/JSON, cartão e CPF são ocultados antes de extrair evidências, de guardar e de montar qualquer pacote para IA (`motor/sensivel.ts`); o motor local oculta de novo ao gravar (`motor_conhecimento.py`). A extensão não envia campos pessoais do caso (telefone, e-mail, endereço, CPF).
 - O motor fecha sozinho alguns minutos depois que a janela fecha.
 
 ---
