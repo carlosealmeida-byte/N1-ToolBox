@@ -11,5 +11,5 @@
     "types": []
   },
   "include": ["apps/web/src", "packages/core"],
-  "exclude": ["packages/core/*.test.ts"]
+  "exclude": ["packages/core/*.test.ts", "packages/core/**/*.test.ts"]
 }
