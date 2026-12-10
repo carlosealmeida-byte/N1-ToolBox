@@ -120,3 +120,26 @@ class TestJiraDireto(unittest.TestCase):
             with self.assertRaises(RuntimeError) as e:
                 jira_direto.testar("TokenQualquer1234567890abcdefgh")
         self.assertIn("bloqueia", str(e.exception))
+
+
+class TestDetalheIssue(unittest.TestCase):
+    """Formato ampliado da issue para o Motor de Investigação (igual ao da extensão)."""
+
+    def test_campos_ampliados_links_e_historico_de_status(self):
+        d = {"fields": {
+            "summary": "Erro 500", "status": {"name": "Em Desenvolvimento", "statusCategory": {"key": "indeterminate"}},
+            "priority": {"name": "Alta"}, "assignee": {"displayName": "Dev"}, "labels": ["ml"], "components": [{"name": "OrderSync"}],
+            "created": "2026-12-08T10:00:00.000-0300", "updated": "2026-12-09T15:00:00.000-0300", "issuetype": {"name": "Bug"},
+            "issuelinks": [{"type": {"name": "Relates", "outward": "relates to", "inward": "relates to"},
+                            "outwardIssue": {"key": "PLUGG-2", "fields": {"status": {"name": "Done"}}}}],
+            "comment": {"comments": [{"author": {"displayName": "Dev"}, "created": "2026-12-09", "body": "{code}x{code}ok"}]}},
+            "changelog": {"histories": [{"author": {"displayName": "Dev"}, "created": "2026-12-09",
+                                         "items": [{"field": "status", "fromString": "Aberto", "toString": "Em Desenvolvimento"},
+                                                   {"field": "assignee", "fromString": "", "toString": "Dev"}]}]}}
+        i = jira_direto.detalhe_issue("PLUGG-1", d)
+        self.assertEqual(i["categoriaStatus"], "indeterminate")
+        self.assertEqual((i["prioridade"], i["responsavel"], i["tipo"]), ("Alta", "Dev", "Bug"))
+        self.assertEqual(i["componentes"], ["OrderSync"])
+        self.assertEqual(i["links"], [{"key": "PLUGG-2", "tipo": "relates to", "direcao": "saida", "status": "Done"}])
+        self.assertEqual(i["relacionadas"], ["PLUGG-2"])
+        self.assertEqual(i["historico"], [{"autor": "Dev", "data": "2026-12-09", "campo": "status", "de": "Aberto", "para": "Em Desenvolvimento"}])

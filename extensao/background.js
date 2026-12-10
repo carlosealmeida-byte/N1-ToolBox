@@ -76,6 +76,28 @@ function resumoIssue(i) {
   };
 }
 
+const CAMPOS_ISSUE = "summary,description,comment,status,resolution,fixVersions,issuelinks,issuetype,priority,assignee,labels,components,created,updated";
+/** Issue completa para o Motor de Investigação (mesmo formato de synchub/jira_direto.py). */
+function detalheIssue(key, d) {
+  const f = d.fields || {};
+  const links = (f.issuelinks || []).map((l) => {
+    const outra = l.outwardIssue || l.inwardIssue;
+    return outra ? { key: outra.key, tipo: (l.outwardIssue ? l.type?.outward : l.type?.inward) || l.type?.name || "", direcao: l.outwardIssue ? "saida" : "entrada", status: outra.fields?.status?.name || "" } : null;
+  }).filter(Boolean);
+  const historico = (d.changelog?.histories || []).flatMap((h) => (h.items || []).filter((i) => i.field === "status")
+    .map((i) => ({ autor: h.author?.displayName || "", data: h.created || "", campo: "status", de: i.fromString || "", para: i.toString || "" }))).slice(-20);
+  return {
+    key, titulo: f.summary || "", status: f.status?.name || "", categoriaStatus: f.status?.statusCategory?.key || "", resolucao: f.resolution?.name || "",
+    versoes: (f.fixVersions || []).map((v) => v.name),
+    descricao: textoJira(f.description),
+    comentarios: (f.comment?.comments || []).slice(-15).map((c) => ({ autor: c.author?.displayName || "", data: c.created, texto: textoJira(c.body) })),
+    relacionadas: links.map((l) => l.key), links, historico,
+    tipo: f.issuetype?.name || "", prioridade: f.priority?.name || "", responsavel: f.assignee?.displayName || "",
+    labels: f.labels || [], componentes: (f.components || []).map((c) => c.name), criado: f.created || "", atualizado: f.updated || "",
+    url: `${JIRA}/browse/${key}`,
+  };
+}
+
 const acoes = {
   // Duas buscas no projeto PLUGG: uma exigindo os 3 termos principais e outra com qualquer um dos 6 primeiros.
   // As issues são ordenadas por quantos termos aparecem no título (mais parecidas primeiro).
@@ -100,16 +122,9 @@ const acoes = {
   },
   async jiraIssue({ key }) {
     if (!/^[A-Z][A-Z0-9]+-\d+$/.test(key || "")) throw new Error("Chave do Jira inválida.");
-    const d = await jira(`/rest/api/2/issue/${key}?fields=summary,description,comment,status,resolution,fixVersions,issuelinks`);
-    const f = d.fields || {};
-    return {
-      key, titulo: f.summary || "", status: f.status?.name || "", resolucao: f.resolution?.name || "",
-      versoes: (f.fixVersions || []).map((v) => v.name),
-      descricao: textoJira(f.description),
-      comentarios: (f.comment?.comments || []).slice(-15).map((c) => ({ autor: c.author?.displayName || "", data: c.created, texto: textoJira(c.body) })),
-      relacionadas: (f.issuelinks || []).map((l) => (l.outwardIssue || l.inwardIssue)?.key).filter(Boolean),
-      url: `${JIRA}/browse/${key}`,
-    };
+    // Só campos de API documentados (REST v2). Sem changelog completo: só as mudanças de status (até 20), para a linha do tempo.
+    const d = await jira(`/rest/api/2/issue/${key}?fields=${CAMPOS_ISSUE}&expand=changelog`);
+    return detalheIssue(key, d);
   },
 };
 
@@ -175,6 +190,26 @@ async function lerCaso(tabId, prazoMs = 14000) {
 }
 
 const CAMPOS_SOLUCAO = /solu[cç][aã]o|resolu[cç][aã]o|causa|resposta|conclus/i;
+// Motor de Investigação: campos do caso sem dados pessoais (telefone, e-mail, endereço, CPF...) e com tamanho limitado.
+const CAMPO_PESSOAL = /telefone|phone|celular|mobile|e-?mail|endere[cç]o|address|cpf|\brg\b|nascimento|birth|whatsapp|fax|nome do contato|contact name/i;
+function camposDoCaso(campos) {
+  const out = {};
+  for (const [k, v] of Object.entries(campos || {})) {
+    if (CAMPO_PESSOAL.test(k) || !String(v || "").trim()) continue;
+    out[k.slice(0, 80)] = String(v).slice(0, 2000);
+    if (Object.keys(out).length >= 60) break;
+  }
+  return out;
+}
+function principaisDoCaso(campos) {
+  const achar = (re) => Object.entries(campos || {}).find(([k]) => re.test(k))?.[1] || "";
+  return {
+    descricao: achar(/^descri[cç][aã]o$|^description$/i), prioridade: achar(/^prioridade$|^priority$/i),
+    conta: achar(/^nome da conta$|^conta$|^account name$/i), unidadeNegocio: achar(/unidade de neg[oó]cio|business unit/i),
+    criadoEm: achar(/data\/hora de abertura|data de abertura|date\/time opened|created date/i),
+    atualizadoEm: achar(/data da [uú]ltima modifica[cç][aã]o|last modified date/i),
+  };
+}
 
 const PRAZO_SF = 80000; // a janela do app espera até ~100 s; devolve o que tiver lido até aqui
 
@@ -376,6 +411,7 @@ async function lerCasoClassico(raiz, idCaso) {
     responsavel: achar(/propriet[aá]rio do caso|case owner/i).replace(/\s*\[alterar\]|\s*\[change\]/i, "").trim(),
     solucao: Object.entries(campos).filter(([k]) => CAMPOS_SOLUCAO.test(k)).map(([k, v]) => `${k}: ${v}`),
     feed: feed.map(({ autor, data, corpo }) => ({ autor, data, corpo })), feedBlocos: ids.length,
+    ...principaisDoCaso(campos), campos: camposDoCaso(campos),
     comentarios: feed.slice(0, 20).map((x) => [x.autor, x.data].filter(Boolean).join(" · ") + "\n" + x.corpo),
   };
 }
@@ -392,7 +428,7 @@ acoes.sfCaso = async function ({ base, id, numero, assunto }) {
   const classico = await lerCasoClassico(raiz, idCaso).catch((e) => { registrar("sf caso clássico: falhou", e.message); return null; });
   if (classico) {
     registrar("sf caso: lido pela página clássica", classico.feed.length, "e-mails", `${Date.now() - inicio}ms`);
-    return { ...classico, url: `${raiz.origin}/lightning/r/Case/${idCaso}/view`, feed: classico.feed.slice(0, 20) };
+    return { ...classico, url: `${raiz.origin}/lightning/r/Case/${idCaso}/view`, feed: classico.feed.slice(0, 20), metodo: "pagina-classica" };
   }
   const janela = await chrome.windows.create({ url: `${raiz.origin}/lightning/r/Case/${idCaso}/view`, state: "minimized", focused: false });
   const tabId = janela.tabs[0].id;
@@ -418,6 +454,8 @@ acoes.sfCaso = async function ({ base, id, numero, assunto }) {
       id: atual.id, numero: atual.numero, url: `${raiz.origin}/lightning/r/Case/${atual.id}/view`, assunto: atual.assunto, status: atual.status,
       responsavel: atual.responsavel || "", solucao, feed: (atual.feed || []).slice(0, 20), feedBlocos: atual.feedBlocos || 0,
       comentarios: (atual.comentarios || []).slice(0, 20),
+      ...principaisDoCaso(atual.campos), descricao: atual.descricao || principaisDoCaso(atual.campos).descricao, prioridade: atual.prioridade || "",
+      conta: atual.conta || "", unidadeNegocio: atual.unidadeNegocio || "", campos: camposDoCaso(atual.campos), metodo: "lightning",
     };
   } finally {
     chrome.windows.remove(janela.id).catch(() => {});

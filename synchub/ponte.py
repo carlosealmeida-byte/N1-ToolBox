@@ -33,6 +33,7 @@ from . import jira_direto
 from .status_plugg import StatusPlugg
 from . import saude
 from . import investigacoes
+from . import motor_conhecimento
 from .canal_extensao import CanalExtensao
 from .core import consultas as mod_consultas
 from .core.integracao import TIMEOUT_PEDIDO, TIMEOUT_SELLER, chamar_rota
@@ -291,6 +292,8 @@ class Ponte(BaseHTTPRequestHandler):
             return self._json(200, ler_emails_casos())
         if caminho == "/api/investigacoes":
             return self._json(200, {"investigacoes": investigacoes.ler()})
+        if caminho == "/api/motor/conhecimento":
+            return self._json(200, {"entradas": motor_conhecimento.ler()})
         if caminho == "/api/kb/artigos":
             return self._json(200, {"existe": base_conhecimento.existe(), "artigos": base_conhecimento.ler()})
         if caminho == "/api/saude":
@@ -342,13 +345,13 @@ class Ponte(BaseHTTPRequestHandler):
         caminho = urlparse(self.path).path
         if caminho not in ("/api/integrar", "/api/consultar", "/api/extensao/pedir", "/api/extensao/instalar", "/api/janela/abrir",
                            "/api/app/atualizar", "/api/jira/token", "/api/sf/base", "/api/sf/emails", "/api/kb/imagem",
-                           "/api/investigacoes", "/api/relatorio/exportar", "/api/kb/artigos",
+                           "/api/investigacoes", "/api/relatorio/exportar", "/api/kb/artigos", "/api/motor/conhecimento",
                            "/api/elastic/config", "/api/elastic/buscar", "/api/preferencias") \
                 and ("POST", caminho) not in ROTAS_DA_EXTENSAO:
             return self._json(404, {"erro": "Rota não encontrada."})
         try:
             dados = self._ler_json({"/api/extensao/caso": TAMANHO_MAXIMO_CASO, "/api/extensao/resposta": TAMANHO_MAXIMO_RESPOSTA,
-                                    "/api/sf/base": TAMANHO_MAXIMO_BASE, "/api/sf/emails": TAMANHO_MAXIMO_EMAILS, "/api/kb/imagem": TAMANHO_MAXIMO_IMAGEM, "/api/investigacoes": TAMANHO_MAXIMO_INVESTIGACAO,
+                                    "/api/sf/base": TAMANHO_MAXIMO_BASE, "/api/sf/emails": TAMANHO_MAXIMO_EMAILS, "/api/kb/imagem": TAMANHO_MAXIMO_IMAGEM, "/api/investigacoes": TAMANHO_MAXIMO_INVESTIGACAO, "/api/motor/conhecimento": TAMANHO_MAXIMO_INVESTIGACAO,
                                     "/api/relatorio/exportar": TAMANHO_MAXIMO_INVESTIGACAO,
                                     "/api/kb/artigos": TAMANHO_MAXIMO_KB}.get(caminho, TAMANHO_MAXIMO_CORPO))
         except ValueError as erro:
@@ -376,6 +379,8 @@ class Ponte(BaseHTTPRequestHandler):
             return self._json(*salvar_emails_casos(dados))
         if caminho == "/api/investigacoes":
             return self._json(*salvar_investigacao(dados))
+        if caminho == "/api/motor/conhecimento":
+            return self._json(*motor_conhecimento.atender(dados))
         if caminho == "/api/relatorio/exportar":
             return self._json(*exportar_relatorio(dados))
         if caminho == "/api/kb/artigos":
