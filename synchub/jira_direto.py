@@ -229,22 +229,47 @@ def buscar(termos, maximo=15):
     return {"jql": ampla, "urlBusca": f"{JIRA}/issues/?jql={quote(ampla)}", "issues": [_resumo(i) for i in issues]}
 
 
-def issue(key):
-    if not re.fullmatch(r"[A-Z][A-Z0-9]+-\d+", str(key or "")):
-        raise RuntimeError("Chave do Jira inválida.")
-    d = _get(f"/rest/api/2/issue/{key}?fields=summary,description,comment,status,resolution,fixVersions,issuelinks")
+CAMPOS_ISSUE = ("summary,description,comment,status,resolution,fixVersions,issuelinks,issuetype,priority,assignee,labels,"
+                "components,created,updated")
+
+
+def detalhe_issue(key, d):
+    """Issue completa para o Motor de Investigação (mesmo formato da extensão, background.js detalheIssue)."""
     f = d.get("fields") or {}
+    nome = lambda campo: (f.get(campo) or {}).get("name", "")  # noqa: E731
+    links = []
+    for l in f.get("issuelinks") or []:
+        outra = l.get("outwardIssue") or l.get("inwardIssue")
+        if not outra or not outra.get("key"):
+            continue
+        tipo = l.get("type") or {}
+        saida = bool(l.get("outwardIssue"))
+        links.append({"key": outra["key"], "tipo": (tipo.get("outward") if saida else tipo.get("inward")) or tipo.get("name", ""),
+                      "direcao": "saida" if saida else "entrada",
+                      "status": ((outra.get("fields") or {}).get("status") or {}).get("name", "")})
+    historico = [{"autor": (h.get("author") or {}).get("displayName", ""), "data": h.get("created", ""), "campo": "status",
+                  "de": i.get("fromString") or "", "para": i.get("toString") or ""}
+                 for h in ((d.get("changelog") or {}).get("histories") or []) for i in h.get("items") or [] if i.get("field") == "status"][-20:]
+    status = f.get("status") or {}
     return {
-        "key": key, "titulo": f.get("summary", ""), "status": (f.get("status") or {}).get("name", ""),
-        "resolucao": (f.get("resolution") or {}).get("name", ""),
+        "key": key, "titulo": f.get("summary", ""), "status": status.get("name", ""),
+        "categoriaStatus": (status.get("statusCategory") or {}).get("key", ""), "resolucao": nome("resolution"),
         "versoes": [v.get("name", "") for v in f.get("fixVersions") or []],
         "descricao": texto_jira(f.get("description")),
         "comentarios": [{"autor": (c.get("author") or {}).get("displayName", ""), "data": c.get("created", ""),
                          "texto": texto_jira(c.get("body"))} for c in ((f.get("comment") or {}).get("comments") or [])[-15:]],
-        "relacionadas": [k for k in ((l.get("outwardIssue") or l.get("inwardIssue") or {}).get("key")
-                                     for l in f.get("issuelinks") or []) if k],
+        "relacionadas": [l["key"] for l in links], "links": links, "historico": historico,
+        "tipo": nome("issuetype"), "prioridade": nome("priority"), "responsavel": (f.get("assignee") or {}).get("displayName", ""),
+        "labels": list(f.get("labels") or []), "componentes": [c.get("name", "") for c in f.get("components") or []],
+        "criado": f.get("created", ""), "atualizado": f.get("updated", ""),
         "url": f"{JIRA}/browse/{key}",
     }
+
+
+def issue(key):
+    if not re.fullmatch(r"[A-Z][A-Z0-9]+-\d+", str(key or "")):
+        raise RuntimeError("Chave do Jira inválida.")
+    return detalhe_issue(key, _get(f"/rest/api/2/issue/{key}?fields={CAMPOS_ISSUE}&expand=changelog"))
 
 
 def atender(acao, payload):

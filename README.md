@@ -140,6 +140,17 @@ Rotas definidas em `n1toolbox/fonte/apps/web/src/app/routes.ts`.
 
 Sessões de análise ficam no armazenamento da janela (até 40) para retomar depois.
 
+### Motor de Investigação (dez/2026)
+Transforma um número de chamado numa investigação estruturada. **Como usar:** Análise de chamados → aba **Investigação automática** (Alt+6) → informe o número (ou a chave do Jira) → **Investigar**. Opcionalmente cole um log, payload ou trecho de código. Dá para cancelar a qualquer momento. O núcleo fica em `packages/core/motor/` e a ligação com a extensão e o motor local em `apps/web/src/data/motor-investigacao.ts` (detalhes em [`docs/motor-investigacao.md`](docs/motor-investigacao.md)):
+- **Orquestrador** com 14 etapas e estado por etapa (concluída, parcial, falhou, aguardando o analista, cancelada), tempo-limite e cancelamento. Jira fora do ar ou sem logs não bloqueia o resto.
+- **Coleta normalizada** do Salesforce e do Jira (pela extensão, com a sessão do analista), com registro do que foi e do que não foi obtido. Campos pessoais ficam de fora.
+- **Evidências técnicas** com origem (fonte + campo) e confiança: HTTP, exceções, stack traces, endpoints, IDs de transação/pedido, logs, payloads e a comparação requisição × resposta.
+- **Correlação** chamado × Jira com a origem de cada relação (link, ID, comentário ou sugerida, que nunca é confirmada) e com investigações anteriores (exata, forte, provável, fraca).
+- **19 regras de diagnóstico** determinísticas; tudo sai como hipótese com evidências e próximas verificações. Causa só é "confirmada" quando o analista registra.
+- **Respostas prontas**: cliente (sem jargão), encaminhamento N2 (técnico, com evidências) e resumo para o analista. Editáveis; nada é enviado sozinho.
+- **Dados sensíveis** ocultados antes de extrair, guardar ou montar o pacote de IA. A IA continua desligada; o motor só define o contrato e a validação.
+- **Base versionada**: cada execução vira uma versão do chamado no computador (`conhecimento-motor.json`). O analista confirma ou descarta casos parecidos e registra causa, solução e resultado; nada disso é sobrescrito por uma nova execução.
+
 ---
 
 ## Ferramentas
@@ -328,6 +339,7 @@ Lista levantada dos botões e campos de cada tela no código (`n1toolbox/fonte/a
 | `GET/POST /api/sf/emails` | Conversas (e-mails resumidos) dos casos |
 | `GET/POST /api/kb/artigos`, `POST /api/kb/imagem` | Base de Conhecimento e imagens |
 | `GET/POST /api/investigacoes`, `POST /api/relatorio/exportar` | Investigações e exportação do relatório |
+| `GET/POST /api/motor/conhecimento` | Base do Motor de Investigação (versões; recusa gravação que apague versões ou a conclusão do analista) |
 | `GET /api/caso`, `GET /api/eventos` | Chamado enviado pela extensão e eventos para a janela |
 | `/api/extensao/*` (`proximo`, `resposta`, `caso`, `abrir`, `pedir`, `instalar`, `status`) | Canal entre janela, motor e extensão |
 | `GET /api/app/atualizacao`, `POST /api/app/atualizar` | Atualização do app |
@@ -359,6 +371,7 @@ Tudo em `%LOCALAPPDATA%\N1Toolbox` (nunca no repositório, nunca na nuvem):
 | `kb.json` (+ `kb.anterior.json`) | Base de Conhecimento importada (backup da versão anterior a cada gravação) |
 | `kb-imagens/` | Imagens dos documentos importados e prints das investigações |
 | `investigacoes.json` | Investigações e evidências (até 2.000) |
+| `conhecimento-motor.json` | Base do Motor de Investigação: uma entrada por chamado, com as versões de cada análise e a conclusão do analista (até 3.000) |
 | `casos-salesforce.json` | Base de casos do relatório do Salesforce |
 | `emails-casos.json` | Conversas resumidas dos casos (pergunta do seller e respostas do time) |
 | `jira-token.bin` | Token pessoal do Jira, cifrado com DPAPI |
@@ -379,6 +392,7 @@ Relatórios exportados vão para `Downloads\N1 Toolbox`. Um nome repetido vira `
 - Tokens das consultas vão só na requisição e não são gravados nem registrados. O histórico de consultas não guarda segredos nem respostas.
 - Operações que alteram dados exigem `confirmado: true`.
 - Senhas e tokens são ocultados ao importar documentos (`knowledge.ts: redactSecrets`).
+- Motor de Investigação: tokens, cabeçalhos de autenticação, cookies, JWT, chaves, segredos em URL/JSON, cartão e CPF são ocultados antes de extrair evidências, de guardar e de montar qualquer pacote para IA (`motor/sensivel.ts`); o motor local oculta de novo ao gravar (`motor_conhecimento.py`). A extensão não envia campos pessoais do caso (telefone, e-mail, endereço, CPF).
 - O motor fecha sozinho alguns minutos depois que a janela fecha.
 
 ---
@@ -489,6 +503,7 @@ Baixe o **`N1Toolbox-Setup.exe`** da [última Release](https://github.com/carlos
 - [`n1toolbox/fonte/docs/ARQUITETURA.md`](n1toolbox/fonte/docs/ARQUITETURA.md): arquitetura e decisões técnicas (D1 a D15). As seções 3 em diante guardam o plano original com Supabase, não implementado.
 - [`n1toolbox/fonte/docs/design-system.md`](n1toolbox/fonte/docs/design-system.md): tokens e componentes visuais.
 - [`docs/evolucao-analise-2026-12.md`](docs/evolucao-analise-2026-12.md): evolução da Análise de chamados.
+- [`docs/motor-investigacao.md`](docs/motor-investigacao.md): Motor de Investigação de Chamados (arquitetura, etapas, evidências, regras, respostas e testes).
 - [`docs/manual.md`](docs/manual.md) e [`docs/SYNCHUB.md`](docs/SYNCHUB.md): manual e referência de canais do motor SyncHub.
 - [`CLAUDE.md`](CLAUDE.md) e [`docs/agents/`](docs/agents/): instruções para agentes (issues, rótulos, glossário e ADRs).
 
