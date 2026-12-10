@@ -69,8 +69,9 @@ Pontos que definem o projeto:
 | Novidade | Onde | Resumo |
 |---|---|---|
 | Modos **Simplificado** e **Avançado** | Launcher, Configurações | Duas experiências de navegação. Nenhum módulo some: o que não está no menu fica no hub "Ferramentas" e na Command Palette. |
-| **Launcher** | Ao abrir o app | Escolhe o modo, começa um caso pelo número ou retoma a última análise. |
-| **Novo visual e logo** | App todo | Tema grafite (escuro) e claro, destaque violeta, logo "N1 de console" com o cursor verde do logo antigo, barra de status no rodapé. |
+| **Launcher** | Ao abrir o app | Só o essencial: escolhe o modo, número do chamado e Entrar (abre o Início). Investigação em branco e "Continuar" discretos. |
+| **Recorrências por problema** | Recorrências, Início | Lista de problemas (módulo, status, ocorrências, tendência, última) com detalhe em tela própria: chamados com a prova do vínculo, fatos, evidências, hipóteses e causa confirmada separados, histórico. Agrupa só por sinal concreto (código, endpoint, mensagem normalizada, tema+canal), nunca por palavra parecida. O Início mostra só um resumo. |
+| **Novo visual e logo** | App todo | Tema grafite (escuro) e claro, destaque verde-água (#0D9488), logo "N1 de console" com o cursor verde do logo antigo, barra de status no rodapé. |
 | **Busca no Elastic / Kibana** | Ferramentas | Escreve-se a busca em português; o app monta KQL e a consulta do Elasticsearch, filtra pelo campo `app` (canal) e busca só para ler. Usa o Kibana da Plugg.to pela **OpenVPN**. |
 | **E-mails dos casos do Salesforce** | Configurações > Base de casos | A extensão lê a troca de e-mails dos casos da base e o app guarda a pergunta do seller e a resposta do time. A Análise usa isso para achar casos parecidos e sugerir a resposta já dada. |
 | **Erros e payloads** | Ferramentas | Decodificador de erros e comparador de JSON numa tela só, com duas abas. |
@@ -85,10 +86,10 @@ Pontos que definem o projeto:
 
 ### Launcher
 Primeira tela ao abrir o app (uma vez por janela; dá para desligar em "Mostrar ao abrir"). Também abre pelo logo e pela Command Palette. Tem:
-- a escolha da experiência (Simplificado ou Avançado), com um esquema desenhado de cada uma;
-- um campo opcional de número do chamado: com número, "Analisar chamado" já abre a Análise; sem número, "Entrar" volta para a última tela usada;
-- "Continuar #número" para a última análise não concluída e "Nova análise em branco";
-- no rodapé, o estado das conexões principais (motor, extensão, Salesforce, Jira e Status da Plugg.to).
+- a escolha da experiência (Simplificado ou Avançado), com uma linha de descrição de cada uma;
+- um campo opcional de número do chamado: com número, "Analisar" já abre a Análise; sem número, "Entrar" abre o Início;
+- "Continuar #número" (só se houver análise não concluída) e "Investigação em branco", discretos.
+Sem indicadores, gráficos ou estado de conexões: isso fica no Início e na barra de status.
 
 Teclado: `Enter` entra, `Esc` fecha, setas trocam o modo. Código: `n1toolbox/fonte/apps/web/src/components/Launcher.tsx`.
 
@@ -122,7 +123,7 @@ Rotas definidas em `n1toolbox/fonte/apps/web/src/app/routes.ts`.
 | **Integração de pedidos** (Plugg.to) | Integra pedidos nos canais (Shopee, Magazine Luiza, Mercado Livre, Amazon, Amazon FBA, Netshoes, TikTok Shop, Dafiti, Mobly) pelas rotas de `config/rotas.json`, um pedido por vez ou todos do seller. | `modules/order-integration/`, `synchub/core/integracao.py` |
 | **Consultas de API** (Plugg.to) | Consultas prontas nas APIs da Plugg.to, Mercado Livre, Amazon, Dafiti, Magazine Luiza e Netshoes (pedido, produto, anúncio, envio, categoria, imagens…), sem Postman. Token digitado na hora e nunca salvo. Operações que alteram dados pedem confirmação. **Histórico** das últimas 50 consultas, sem segredos, com "Repetir" para leituras. | `modules/api-queries/`, `data/consultas-catalogo.ts`, `synchub/core/consultas.py`, `packages/core/historico-consultas.ts` |
 | **Status da plataforma** (Plugg.to) | Serviços, disponibilidade e incidentes de status.plugg.to, com alerta quando surge incidente ou um serviço muda de estado e texto para informar o seller sem afirmar causa. | `modules/status/`, `synchub/status_plugg.py`, `packages/core/status-plugg.ts` |
-| **Recorrências** (Diagnóstico) | Casos por dia e temas que mais se repetem (a partir da base de casos e dos chamados analisados), com os bugs do Jira de cada tema, e o **Radar**. | `modules/diagnostics/`, `packages/core/recorrencias.ts`, `radar.ts` |
+| **Recorrências** (Diagnóstico) | Aba **Problemas** (padrão): problemas recorrentes com agrupamento verificável e detalhe por problema. Aba **Volume por tema**: casos por dia, temas, bugs do Jira de cada tema e o **Radar**. | `modules/diagnostics/`, `packages/core/recorrencias.ts`, `radar.ts` |
 | **Base de conhecimento** (Diagnóstico) | Importa a documentação do time (.docx, .md, .txt) no próprio app: cada seção vira um artigo, com formatação, links e imagens. Senhas e tokens são ocultados. Inclui o índice público da Central de Ajuda Plugg.to (títulos e links). | `modules/knowledge/`, `packages/core/knowledge.ts`, `docx-reader.ts`, `synchub/base_conhecimento.py` |
 | **Conexões** (Sistema) | Estado real de motor, extensão, Jira, Salesforce, Status da Plugg.to, Elastic e IA (sempre "Não usada"), com o que fazer quando algo para. | `modules/settings/Saude.tsx`, `synchub/saude.py` |
 | **Configurações** (Sistema) | Experiência (modo), aparência, perfil, extensão, token do Jira, base de casos do Salesforce, leitura dos e-mails dos casos e atualizações. | `modules/settings/Settings.tsx` |
@@ -177,18 +178,17 @@ Lista levantada dos botões e campos de cada tela no código (`n1toolbox/fonte/a
 
 ### Launcher
 - Escolha do modo (Simplificado ou Avançado), por clique ou pelas setas.
-- Campo de número do chamado: **Analisar chamado** com número ou **Entrar** sem número.
-- **Continuar** a última análise não concluída e **Nova análise em branco**.
-- Botões de tema e de Configurações; caixa **Mostrar ao abrir**; estado das conexões no rodapé (clicável, abre Conexões).
+- Campo de número do chamado: **Analisar** com número ou **Entrar** (abre o Início) sem número.
+- **Continuar** a última análise não concluída (quando existe) e **Investigação em branco**.
+- Botões de tema e de Configurações; caixa **Mostrar ao abrir**.
 
 ### Início (Dashboard)
 - **Nova investigação** com número opcional e **Iniciar investigação**; aviso quando um caso chegou pela extensão ("Recebido da extensão").
 - Busca universal (Avançado) que abre a Command Palette.
 - **Casos** em abas Em andamento, Todos e Concluídos, com caso, assunto, trilha, próxima ação e atualização; botão para atualizar as investigações do motor.
 - **Pendências** com atalho para resolver: devolução do N2, motor local sem resposta, Status da Plugg.to com problema e caso sem movimento há algum tempo.
-- **Atividade** (Avançado): análises, investigações e devoluções do N2 recentes.
-- **Ferramentas** com atalhos e **Todas as ferramentas e módulos**.
-- **Conexões** (Avançado) com **Detalhes e como corrigir**; aviso "Motor local sem resposta" com **Verificar agora**.
+- Ordem: cabeçalho compacto, **Nova investigação**, **Casos**, **Pendências** (só quando há), resumo de **Recorrências** (problemas mais frequentes, em alta ou que voltaram, com "Ver todas"), **Favoritas** (personalizáveis) e **Atividade** (Avançado).
+- O estado das conexões fica na barra de status e nas Pendências ("Motor local sem resposta"); o Início não repete indicadores.
 
 ### Análise de chamados
 - Abas **Análise** e **Investigações**.
