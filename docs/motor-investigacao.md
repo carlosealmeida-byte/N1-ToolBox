@@ -183,3 +183,35 @@ pela execução. Busca por código, transação, endpoint, módulo/sistema, assu
 incompleta, HTTP, stack trace, referência Jira, sem issue, Jira indisponível, extensão desconectada, sessão
 expirada, recorrência conhecida, semelhança sem causa, dados conflitantes, sem causa confirmada, resposta ao
 cliente, encaminhamento N2), mais cancelamento, tempo-limite, redação, catálogo de regras, IA e versões.
+
+## 14. Uso no app
+
+Análise de chamados → aba **Investigação automática** (Alt+6), em `apps/web/src/modules/analysis/MotorInvestigacao.tsx`.
+Os coletores ficam em `apps/web/src/data/motor-investigacao.ts` e usam o que já existia:
+
+| Coletor | De onde vem |
+|---|---|
+| `extensao` | `/api/extensao/status` (motor local) |
+| `salesforce` | ação `sfCaso` da extensão (aba minimizada, só leitura); se o chamado com o mesmo número já foi capturado pela extensão, usa a captura (`metodo: "captura"`) |
+| `jiraIssue` | ação `jiraIssue` (extensão) ou token pessoal no motor (`jira_direto.py`) |
+| `jiraBuscar` | ação `jiraSearch`, ranqueada pelo tema; vira **sugestão**, nunca relação confirmada |
+| `historico` / `salvar` | `GET/POST /api/motor/conhecimento` (`synchub/motor_conhecimento.py`) |
+
+A tela mostra as 14 etapas com o estado de cada uma, o diagnóstico (situação, pendências, conflitos,
+recomendação de N2), as hipóteses com regras e evidências, a tabela de evidências com a origem, o que foi e o
+que não foi obtido, as relações com o Jira (vinculada × sugestão) e os casos parecidos com **Confirmar** /
+**Descartar**. As três respostas ficam em campos editáveis com botão de copiar; nada é enviado nem gravado no
+chamado. A conclusão do analista (causa, solução, resultado) é registrada como nova gravação da mesma entrada.
+
+## 15. Limitações e pendências técnicas
+
+- A leitura do Salesforce depende da extensão conectada e da sessão aberta no navegador; sem ela, as etapas
+  ficam "aguardando você" e o texto colado ainda é analisado (investigação parcial).
+- O feed do Lightning pode vir incompleto (carregamento sob demanda); a cobertura marca `incompleta`.
+- Logs só entram quando estão no chamado, no Jira ou colados pelo analista: não há acesso direto ao Elastic
+  dentro da investigação (a Busca no Elastic continua separada).
+- Código-fonte (nível 3): a arquitetura (`FonteCodigo`) existe e lê trechos anexados; nenhum repositório está
+  ligado, e código nunca é executado.
+- IA: desligada (removida na v2026.12.72). O pacote redigido e a validação estão prontos para quando houver
+  uma política de tratamento aprovada.
+- Similaridade com casos anteriores usa palavras e a assinatura de evidências (sem embeddings).

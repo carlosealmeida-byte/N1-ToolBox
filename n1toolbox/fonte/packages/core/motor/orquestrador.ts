@@ -288,7 +288,7 @@ export async function investigar(identificador: string, coletores: Coletores, op
   let respostas = { cliente: "", n2: "", analista: "" };
   if (!cancelado()) {
     marcar("respostas", "executando");
-    respostas = gerarRespostas({ chamado, issues: registros.filter((r) => r.fonte === "jira"), evidencias, relacoes, correspondencias, diagnostico, etapas, procedimentos });
+    respostas = gerarRespostas({ identificador: alvo.numero || alvo.key || alvo.id || "", chamado, issues: registros.filter((r) => r.fonte === "jira"), evidencias, relacoes, correspondencias, diagnostico, etapas, procedimentos });
     marcar("respostas", "concluida", "Cliente, N2 e analista (editáveis; nada é enviado).");
   }
 

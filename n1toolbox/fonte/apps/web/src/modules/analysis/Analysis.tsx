@@ -23,8 +23,9 @@ import { aplicarEdicoes, camposN2DaAnalise, montarResultado, recomendarEscalonam
 import { ABRIR_SESSAO, CAPTURA_VISTA, CONSULTAR_AO_ABRIR, EVENTO_ABA_INVESTIGACOES, EVENTO_ABRIR_SESSAO, SESSAO_ATIVA, lerSessoes, salvarSessao, sessaoDoChamado, type SessaoAnalise } from "../../data/sessoes-analise";
 import { Diagnostico, SemTexto } from "./Diagnostico";
 import { Identificacao, ProximasAcoes } from "./Etapas";
+import { MotorInvestigacao } from "./MotorInvestigacao";
 
-const ETAPAS = ["identificacao", "diagnostico", "investigacao", "acoes", "encaminhamento"] as const;
+const ETAPAS = ["identificacao", "diagnostico", "investigacao", "acoes", "encaminhamento", "motor"] as const;
 type Etapa = typeof ETAPAS[number];
 import { useExperiencia } from "../../data/experiencia";
 import { ChecklistTecnico } from "./ChecklistTecnico";
@@ -556,11 +557,11 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
     return () => ro.disconnect();
   }, []);
 
-  // Atalhos do workspace: Alt+1..5 troca de etapa; Ctrl+Enter analisa.
+  // Atalhos do workspace: Alt+1..6 troca de etapa; Ctrl+Enter analisa.
   useEffect(() => {
     if (aba !== "analisar") return;
     const on = (e: KeyboardEvent) => {
-      if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-5]$/.test(e.code)) {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-6]$/.test(e.code)) {
         e.preventDefault();
         setSub(ETAPAS[Number(e.code.slice(5)) - 1]);
       } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && texto.trim()) {
@@ -618,6 +619,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
     { id: "investigacao" as const, nome: "Investigação", icon: LuLibrary, cont: busca ? String(nRefs) : "–", dica: "Casos parecidos, Jira e Base de Conhecimento encontrados", feita: !!busca },
     { id: "acoes" as const, nome: "Próximas ações", icon: LuClipboardCheck, cont: `${progresso.resolvidos}/${progresso.total}`, dica: "Itens do checklist resolvidos", feita: progresso.total > 0 && progresso.resolvidos === progresso.total },
     { id: "encaminhamento" as const, nome: "Encaminhamento", icon: LuFileCheck, cont: "", dica: "", feita: concluida },
+    { id: "motor" as const, nome: "Investigação automática", icon: LuLightbulb, cont: "", dica: "", feita: false },
   ];
 
   return (
@@ -765,6 +767,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
                 onEditar={(id, t) => setEdicoes((e) => ({ ...e, [id]: t }))} onRestaurar={(id) => setEdicoes((e) => { const n = { ...e }; delete n[id]; return n; })}
                 onN2={levarN2} onConcluir={setConcluida} />
             : <div className="bloco"><div className="vazio"><LuFileCheck /><strong>Resultado indisponível</strong>Preencha o chamado (assunto e descrição) para gerar o resultado.</div></div>)}
+          <div style={{ display: sub === "motor" ? undefined : "none" }}><MotorInvestigacao numeroInicial={numero.trim()} sfBase={sfBase} /></div>
           <div className="stack" style={{ display: sub === "investigacao" ? undefined : "none" }}>
           <div className="bloco">
             <div className="bloco-head"><LuFolderSearch /> Evidências e histórico da investigação <span className="badge">{evidencias.length}</span><div className="spacer" />
