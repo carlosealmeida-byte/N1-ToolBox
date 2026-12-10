@@ -27,7 +27,7 @@ export interface SessaoAnalise {
 export function lerSessoes(): SessaoAnalise[] {
   try {
     const l = JSON.parse(window.localStorage.getItem(CHAVE) || "[]") as SessaoAnalise[];
-    return Array.isArray(l) ? l.filter((s) => s && s.id && s.entrada).sort((a, b) => b.atualizadaEm.localeCompare(a.atualizadaEm)) : [];
+    return Array.isArray(l) ? l.filter((s) => s && s.id && s.entrada).sort((a, b) => String(b.atualizadaEm ?? "").localeCompare(String(a.atualizadaEm ?? ""))) : [];
   } catch { return []; }
 }
 

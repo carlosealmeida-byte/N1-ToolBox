@@ -53,8 +53,22 @@ export function normalizarMensagem(m: string): string {
   return sem(m).replace(/\d+/g, "#").replace(/[^\w#\s]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
 }
 
+/* Cada problema confere todos os chamados da base: sem cache, uma base de milhares de casos refazia as
+ * mesmas expressões regulares uma vez por problema a cada atualização. A chave é o próprio objeto do caso,
+ * conferindo o texto para o caso de alguém alterar o objeto no lugar. */
+const cacheSinais = new WeakMap<object, { chave: string; sinais: Sinal[] }>();
+
 /** Sinais concretos do caso: códigos de erro, endpoints, mensagens de erro, tema e canal. */
 export function sinaisDoCaso(c: CasoBase): Sinal[] {
+  const chave = `${c.assunto}\n${c.descricao}\n${c.tema}\n${c.canal}`;
+  const guardado = cacheSinais.get(c);
+  if (guardado && guardado.chave === chave) return guardado.sinais;
+  const sinais = calcularSinais(c);
+  cacheSinais.set(c, { chave, sinais });
+  return sinais;
+}
+
+function calcularSinais(c: CasoBase): Sinal[] {
   const texto = `${c.assunto}\n${c.descricao}`;
   const out = new Map<string, Sinal>();
   const add = (s: Sinal) => { const k = `${s.tipo}:${s.valor}`; if (!out.has(k)) out.set(k, s); };
@@ -128,6 +142,31 @@ export function novoProblema(dados: { titulo: string; descricao?: string; criter
     id, titulo: dados.titulo.trim() || "Problema sem título", descricao: dados.descricao ?? "", criterios: dados.criterios,
     incluidos: dados.incluidos ?? [], excluidos: [], situacao: "aberto", prioridade: "media", causaConfirmada: "", proximasAcoes: "",
     notas: [], investigacoes: [], criadoEm: em, atualizadoEm: em,
+  };
+}
+
+/** Lê um problema gravado (localStorage pode ter versão antiga ou dado corrompido): completa o que falta e
+ *  descarta o que não tem id/título, em vez de derrubar a tela inteira com um campo ausente. */
+export function normalizarProblema(x: unknown): Problema | null {
+  if (!x || typeof x !== "object") return null;
+  const o = x as Record<string, unknown>;
+  const txt = (v: unknown) => (typeof v === "string" ? v : "");
+  const lista = (v: unknown) => (Array.isArray(v) ? v.filter((i) => typeof i === "string") as string[] : []);
+  if (!txt(o.id) || !txt(o.titulo)) return null;
+  const criterios = (Array.isArray(o.criterios) ? o.criterios : []).filter((k): k is Criterio =>
+    !!k && typeof k === "object" && typeof (k as Criterio).valor === "string" && (k as Criterio).tipo in ROTULO_CRITERIO);
+  const notas = (Array.isArray(o.notas) ? o.notas : []).filter((n): n is Nota =>
+    !!n && typeof n === "object" && typeof (n as Nota).texto === "string" && (n as Nota).tipo in ROTULO_NOTA)
+    .map((n) => ({ id: txt(n.id) || n.em || n.texto.slice(0, 20), em: txt(n.em), tipo: n.tipo, texto: n.texto }));
+  const criadoEm = txt(o.criadoEm) || new Date(0).toISOString();
+  return {
+    id: txt(o.id), titulo: txt(o.titulo), descricao: txt(o.descricao), criterios,
+    incluidos: lista(o.incluidos), excluidos: lista(o.excluidos),
+    situacao: (txt(o.situacao) in SITUACOES_PROBLEMA ? o.situacao : "aberto") as SituacaoProblema,
+    prioridade: (txt(o.prioridade) in PRIORIDADES ? o.prioridade : "media") as Prioridade,
+    causaConfirmada: txt(o.causaConfirmada), proximasAcoes: txt(o.proximasAcoes), notas,
+    investigacoes: lista(o.investigacoes), criadoEm, atualizadoEm: txt(o.atualizadoEm) || criadoEm,
+    ...(txt(o.resolvidoEm) ? { resolvidoEm: txt(o.resolvidoEm) } : {}),
   };
 }
 

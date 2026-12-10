@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { classificar, type CasoPainel } from "./recorrencias";
 import {
+  normalizarProblema,
   metricas, normalizarEndpoint, novoProblema, ocorrenciasDoProblema, problemasDoCaso, relatorioProblema, sinaisDoCaso, sugerirAgrupamentos,
 } from "./problemas";
 
@@ -82,5 +83,35 @@ describe("métricas", () => {
     const r = relatorioProblema(p, [], metricas(["2026-12-01"], "2026-12-10"));
     expect(r).toContain("## Hipóteses (não confirmadas)\n- token expira");
     expect(r).toContain("Ainda não confirmada");
+  });
+});
+
+describe("normalizarProblema (dado gravado antigo ou corrompido)", () => {
+  test("completa campos ausentes e descarta critérios/notas inválidos", () => {
+    const p = normalizarProblema({ id: "a1", titulo: "HTTP 429", criterios: [{ tipo: "codigo", valor: "HTTP 429" }, { tipo: "x", valor: "y" }, null], notas: [{ tipo: "hipotese", texto: "limite" }, { tipo: "??", texto: "z" }], situacao: "inventada" });
+    expect(p).not.toBeNull();
+    expect(p!.criterios).toEqual([{ tipo: "codigo", valor: "HTTP 429" }]);
+    expect(p!.notas.map((n) => n.tipo)).toEqual(["hipotese"]);
+    expect(p!.incluidos).toEqual([]);
+    expect(p!.excluidos).toEqual([]);
+    expect(p!.investigacoes).toEqual([]);
+    expect(p!.situacao).toBe("aberto");
+    expect(p!.prioridade).toBe("media");
+  });
+  test("sem id ou título não entra", () => {
+    expect(normalizarProblema({ titulo: "x" })).toBeNull();
+    expect(normalizarProblema({ id: "x" })).toBeNull();
+    expect(normalizarProblema("lixo")).toBeNull();
+    expect(normalizarProblema(null)).toBeNull();
+  });
+});
+
+describe("sinaisDoCaso com cache", () => {
+  test("reaproveita o cálculo e refaz quando o texto muda", () => {
+    const c = { numero: "1", assunto: "Erro", descricao: "status code 429 em /api/orders/1", dia: "2026-12-10", tema: "outros", temaNome: "", canal: "" };
+    const a = sinaisDoCaso(c);
+    expect(sinaisDoCaso(c)).toBe(a);
+    c.descricao = "status code 500 em /api/orders/1";
+    expect(sinaisDoCaso(c).some((s) => s.valor === "HTTP 500")).toBe(true);
   });
 });
