@@ -139,8 +139,8 @@ Rotas definidas em `n1toolbox/fonte/apps/web/src/app/routes.ts`.
 
 Sessões de análise ficam no armazenamento da janela (até 40) para retomar depois.
 
-### Motor de Investigação (em construção, dez/2026)
-Núcleo técnico que transforma um número de chamado numa investigação estruturada, em `packages/core/motor/` (detalhes em [`docs/motor-investigacao.md`](docs/motor-investigacao.md)):
+### Motor de Investigação (dez/2026)
+Transforma um número de chamado numa investigação estruturada. **Como usar:** Análise de chamados → aba **Investigação automática** (Alt+6) → informe o número (ou a chave do Jira) → **Investigar**. Opcionalmente cole um log, payload ou trecho de código. Dá para cancelar a qualquer momento. O núcleo fica em `packages/core/motor/` e a ligação com a extensão e o motor local em `apps/web/src/data/motor-investigacao.ts` (detalhes em [`docs/motor-investigacao.md`](docs/motor-investigacao.md)):
 - **Orquestrador** com 14 etapas e estado por etapa (concluída, parcial, falhou, aguardando o analista, cancelada), tempo-limite e cancelamento. Jira fora do ar ou sem logs não bloqueia o resto.
 - **Coleta normalizada** do Salesforce e do Jira (pela extensão, com a sessão do analista), com registro do que foi e do que não foi obtido. Campos pessoais ficam de fora.
 - **Evidências técnicas** com origem (fonte + campo) e confiança: HTTP, exceções, stack traces, endpoints, IDs de transação/pedido, logs, payloads e a comparação requisição × resposta.
@@ -148,6 +148,7 @@ Núcleo técnico que transforma um número de chamado numa investigação estrut
 - **19 regras de diagnóstico** determinísticas; tudo sai como hipótese com evidências e próximas verificações. Causa só é "confirmada" quando o analista registra.
 - **Respostas prontas**: cliente (sem jargão), encaminhamento N2 (técnico, com evidências) e resumo para o analista. Editáveis; nada é enviado sozinho.
 - **Dados sensíveis** ocultados antes de extrair, guardar ou montar o pacote de IA. A IA continua desligada; o motor só define o contrato e a validação.
+- **Base versionada**: cada execução vira uma versão do chamado no computador (`conhecimento-motor.json`). O analista confirma ou descarta casos parecidos e registra causa, solução e resultado; nada disso é sobrescrito por uma nova execução.
 
 ---
 

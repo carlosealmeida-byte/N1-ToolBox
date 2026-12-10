@@ -24,6 +24,8 @@ export interface EntradaRespostas {
   diagnostico: Diagnostico;
   etapas: Etapa[];
   procedimentos: string[];
+  /** número/chave informado pelo analista, usado quando a coleta do chamado falhou */
+  identificador?: string;
 }
 
 const corta = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
@@ -88,9 +90,9 @@ const ev = (lista: Evidencia[]) => lista.map((x) => `- [${x.id}] ${x.valor} — 
 export function encaminhamentoN2(e: EntradaRespostas): string {
   const d = e.diagnostico, c = e.chamado, E = e.evidencias;
   const s: string[] = [];
-  s.push(`ENCAMINHAMENTO N2 — Chamado ${c?.chave || "(sem número)"}`);
+  s.push(`ENCAMINHAMENTO N2 — Chamado ${c?.chave || e.identificador || "(sem número)"}`);
   s.push("", "## Identificação");
-  s.push(`- Chamado: ${c?.chave || "—"}${c?.url ? ` (${c.url})` : ""}`);
+  s.push(`- Chamado: ${c?.chave || (e.identificador ? `${e.identificador} (informado; não coletado)` : "—")}${c?.url ? ` (${c.url})` : ""}`);
   s.push(`- Status/prioridade no Salesforce: ${c?.status || "não informado"} / ${c?.prioridade || "não informada"}`);
   for (const k of ["Conta", "Unidade de Negócio"]) if (c?.campos[k]) s.push(`- ${k}: ${c.campos[k]}`);
   s.push("", "## Contexto");

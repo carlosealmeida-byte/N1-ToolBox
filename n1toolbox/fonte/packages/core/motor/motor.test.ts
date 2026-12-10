@@ -170,6 +170,9 @@ java.lang.NullPointerException: Cannot invoke "Buyer.getDocument()" because "buy
     const comTexto = await investigar("00098765", coletores({ extensao: async () => ({ conectada: false }) }), { agora: FIXO, anexos: [{ nome: "log", conteudo: "2026-12-09 10:15:02 ERROR OrderSync HTTP 504 Gateway Timeout" }] });
     expect(comTexto.estado).toBe("parcial");
     expect(comTexto.diagnostico.hipoteses[0].id).toBe("indisponibilidade");
+    // o número informado identifica o encaminhamento mesmo sem a coleta do chamado
+    expect(comTexto.respostas.n2).toContain("Chamado 00098765");
+    expect(comTexto.respostas.n2).toContain("informado; não coletado");
   });
 
   test("9. sessão expirada: etapa aguarda o analista com instrução de login", async () => {

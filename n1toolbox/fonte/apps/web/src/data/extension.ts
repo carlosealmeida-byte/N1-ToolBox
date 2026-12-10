@@ -53,7 +53,7 @@ async function motorJson<T>(caminho: string, corpo?: unknown, timeoutMs = 30_000
   }
 }
 
-async function pedir<T>(acao: string, payload?: unknown, timeoutMs = 30_000): Promise<T> {
+export async function pedir<T>(acao: string, payload?: unknown, timeoutMs = 30_000): Promise<T> {
   const r = await motorJson<{ ok: boolean; data?: T; erro?: string }>("/api/extensao/pedir", { acao, payload: payload ?? {} }, timeoutMs);
   if (!r.ok) throw new Error(r.erro || "Falha na extensão.");
   return r.data as T;
