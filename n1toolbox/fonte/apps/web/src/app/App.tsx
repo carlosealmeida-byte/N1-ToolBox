@@ -30,6 +30,7 @@ import { N2Validation } from "../modules/n2/N2Validation";
 import { Knowledge } from "../modules/knowledge/Knowledge";
 import { ABA_ANALISE, Analysis } from "../modules/analysis/Analysis";
 import { Diagnostics } from "../modules/diagnostics/Diagnostics";
+import { registrarAtividade } from "../data/atividade";
 import { StatusPlugg } from "../modules/status/StatusPlugg";
 import { useAlertasStatus } from "../data/status-plugg";
 import { instalarAtualizacao, manterMotorAtivo, statusSyncHub, verificarAtualizacao, type Atualizacao } from "../data/synchub";
@@ -182,6 +183,11 @@ export function App() {
     // últimas telas abertas (atalhos do Dashboard); o Dashboard em si não conta
     if (route === "dashboard") return;
     setRecent((prev) => [route, ...prev.filter((r) => r !== route)].slice(0, 3));
+    // ferramentas e módulos usados entram na Atividade do Início (análise e investigações já têm registro próprio)
+    if (!["analysis", "tools", "settings", "connections"].includes(route)) {
+      const def = ALL_ROUTES.find((r) => r.id === route);
+      if (def) registrarAtividade({ tipo: "ferramenta", texto: `Abriu ${def.label}`, rota: route });
+    }
   }, [route]);
   useEffect(() => setGaveta(false), [route]);
   const theme = useTheme();
@@ -202,13 +208,15 @@ export function App() {
     if (window.matchMedia?.("(max-width: 860px)").matches) setGaveta((v) => !v); else setRecolhido((v) => !v);
   };
 
-  // atalhos globais: Ctrl+K (buscar/executar), Ctrl+B (menu), Alt+N (nova investigação)
+  // atalhos globais: Ctrl+K (buscar/executar), Ctrl+B (menu), Alt+N (nova investigação), Alt+R (Recorrências), Alt+H (Início)
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); setPaleta((v) => !v); return; }
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b" && !ehCampo(e.target)) { e.preventDefault(); alternarMenu(); return; }
       if (e.altKey && !mod && e.code === "KeyN") { e.preventDefault(); setPaleta(false); pedirSessao("nova", go); return; }
+      if (e.altKey && !mod && e.code === "KeyR") { e.preventDefault(); setPaleta(false); go("diagnostics"); return; }
+      if (e.altKey && !mod && e.code === "KeyH") { e.preventDefault(); setPaleta(false); go("dashboard"); return; }
       if (e.key === "Escape") setGaveta(false);
     };
     window.addEventListener("keydown", on);

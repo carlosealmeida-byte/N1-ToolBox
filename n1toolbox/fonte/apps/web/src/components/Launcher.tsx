@@ -7,7 +7,7 @@
  * ferramentas desktop (Postman), em vez de cards de indicador.
  */
 import { useEffect, useRef, useState } from "react";
-import { LuArrowRight, LuCheck, LuCornerDownLeft, LuHistory, LuMoon, LuSettings, LuSun } from "react-icons/lu";
+import { LuArrowRight, LuCheck, LuCornerDownLeft, LuHistory, LuMoon, LuSettings, LuSun, LuRepeat2 } from "react-icons/lu";
 import { DIFERENCAS, MODOS, type Modo } from "../../../../packages/core/experiencia";
 import { definirModo, marcarLauncherVisto, useExperiencia } from "../data/experiencia";
 import { conexoesDe, ROTULO_ESTADO, useSaude } from "../data/saude";
@@ -16,6 +16,7 @@ import { statusSyncHub } from "../data/synchub";
 import { uid, useSetting } from "../data/storage";
 import type { RouteId } from "../app/routes";
 import { Kbd } from "./ui";
+import { useDemo, useProblemas } from "../data/problemas";
 import { MarcaN1 } from "./Marca";
 
 function saudacao() {
@@ -85,6 +86,8 @@ export function Launcher({ go, onEntrar, tema, alternarTema }: {
   const [numero, setNumero] = useState("");
   const [abertas] = useState(() => lerSessoes().filter((s) => !s.concluida).slice(0, 3));
   const campo = useRef<HTMLInputElement>(null);
+  const demo = useDemo();
+  const ativos = useProblemas().filter((p) => p.situacao !== "resolvido").length;
   useEffect(() => { statusSyncHub().then((s) => setVersao(s?.versaoApp ?? "")); }, []);
   useEffect(() => { campo.current?.focus(); }, []);
 
@@ -149,6 +152,10 @@ export function Launcher({ go, onEntrar, tema, alternarTema }: {
             </button>
           ))}
           <button className="la-link" onClick={() => sair(() => pedirSessao("nova", go))}><LuArrowRight /> <span>Nova análise em branco</span></button>
+          {!demo && ativos > 0 && (
+            <button className="la-link" onClick={() => sair(() => go("diagnostics"))}><LuRepeat2 /> <span>Recorrências</span>
+              <small>{ativos} {ativos === 1 ? "problema ativo" : "problemas ativos"}</small><LuArrowRight className="la-seta" /></button>
+          )}
         </div>
       </main>
 

@@ -4,7 +4,7 @@
  * próxima ação), pendências, atividade, atalhos e conexões. Tudo com dados reais; sem indicadores decorativos.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuStar,
+import { LuStar, LuChartColumn, LuFileText, LuWrench, LuSettings2,
   LuArrowRight, LuCheck, LuCornerDownLeft, LuFolderSearch, LuInbox, LuLoader, LuPlugZap, LuRefreshCw,
   LuScanSearch, LuSearch, LuSend, LuUndo2,
 } from "react-icons/lu";
@@ -17,13 +17,17 @@ import { listarInvestigacoes } from "../../data/investigacoes";
 import { casoCapturado, EVENTO_CASO, extensaoDisponivel, type CasoSalesforce } from "../../data/extension";
 import { uid } from "../../data/storage";
 import { alternarFixado, useFixados } from "../../data/favoritos";
-import { Kbd, Skeleton } from "../../components/ui";
+import { Kbd, Skeleton, Vazio } from "../../components/ui";
 import { Trilha } from "../../components/Trilha";
 import { ABRIR } from "../investigations/Investigacoes";
 import { SITUACOES, type Investigacao } from "../../../../../packages/core/investigacao";
 import { ENTRADA_VAZIA, type EntradaChamado } from "../../../../../packages/core/analise-chamado";
 import { evidenciasDaInvestigacao, opcoesDaSituacao, trilhaDoCaso, type Trilha as TrilhaCaso } from "../../../../../packages/core/trilha";
-import { diaLocal } from "../../../../../packages/core/recorrencias";
+import { diaLocal, painelRecorrencias } from "../../../../../packages/core/recorrencias";
+import { SITUACOES_PROBLEMA } from "../../../../../packages/core/problemas";
+import { definirDemo, pedirProblema, useCasosPainel, useProblemas } from "../../data/problemas";
+import { EVENTO_ATIVIDADE, lerAtividades, type Atividade as RegistroAtividade } from "../../data/atividade";
+import { calcularProblemas, Faixa, sugestoesAbertas, nomeTema, Tendencia, TOM_SITUACAO } from "../diagnostics/Problemas";
 import type { Modo } from "../../../../../packages/core/experiencia";
 
 /** Pedido para o App abrir a Command Palette (a busca universal do Dashboard). */
@@ -167,13 +171,15 @@ export function Dashboard({ go, name, recent, modo }: { go: (r: RouteId) => void
 
         <Pendencias casos={abertos} devolucoes={devolucoes} conexoes={conexoes} go={go} soSeHouver={!avancado} />
 
+        <ResumoRecorrencias go={go} soSeHouver={!avancado} />
+
         {!avancado && <Essenciais recent={recent} go={go} />}
       </div>
 
       {avancado && (
-        <aside className="db-lateral" aria-label="Atividade e ambiente">
-          <Atividade sessoes={sessoes} inv={inv.lista ?? []} />
-          <Atalhos recent={recent} go={go} />
+        <aside className="db-lateral" aria-label="Favoritas, atividade e ambiente">
+          <Favoritas go={go} compacta />
+          <Atividade sessoes={sessoes} inv={inv.lista ?? []} go={go} />
           <Conexoes conexoes={conexoes} carregando={saude.carregando} verificar={() => void saude.verificar(true)} go={go} />
         </aside>
       )}
@@ -312,7 +318,18 @@ function Casos({ casos, inv, go, recarregar }: { casos: Caso[]; inv: EstadoInv; 
         {carregandoTudo && [0, 1, 2].map((i) => (
           <div key={i} className="tabela-linha db-casos-grade" role="row"><Skeleton w={70} /><Skeleton w="70%" /><Skeleton w={90} /><Skeleton w="60%" /><Skeleton w={44} /></div>
         ))}
-        {!carregandoTudo && visiveis.length === 0 && (
+        {!carregandoTudo && casos.length === 0 && (
+          <Vazio icon={<LuScanSearch />} titulo="Nenhum caso ainda"
+            acao={<button className="btn primary" onClick={() => pedirSessao("nova", go)}>Iniciar investigação <LuCornerDownLeft /></button>}>
+            Cada chamado analisado vira um caso aqui, com a trilha, a próxima ação e a última atualização.
+            <ol className="vazio-passos">
+              <li><span>digite o número do chamado acima e pressione Enter (ou <Kbd>Alt</Kbd> <Kbd>N</Kbd> de qualquer tela);</span></li>
+              <li>com a extensão, clique em “Analisar no N1 Toolbox” no Salesforce;</li>
+              <li>investigações do motor também aparecem aqui, unidas ao mesmo chamado.</li>
+            </ol>
+          </Vazio>
+        )}
+        {!carregandoTudo && casos.length > 0 && visiveis.length === 0 && (
           <p className="tabela-vazia">
             {filtro === "concluidas" ? "Nenhum caso concluído ainda." : filtro === "andamento" ? "Nenhum caso em andamento." : "Nenhum caso ainda."}
             {filtro !== "concluidas" && <> <button className="link-btn" onClick={() => pedirSessao("nova", go)}>Iniciar investigação</button></>}
@@ -376,91 +393,209 @@ function Pendencias({ casos, devolucoes, conexoes, go, soSeHouver }: { casos: Ca
   );
 }
 
-/* Atividade: o que aconteceu, do mais recente para o mais antigo ------------------------------------ */
-interface Evento { id: string; em: string; texto: string; numero: string; tipo: "criada" | "concluida" | "atualizada" | "investigacao" | "n2" | "devolucao" | "extensao" }
+/* Recorrências: o que está se repetindo, com dados reais da base e dos problemas registrados ---------- */
+function ResumoRecorrencias({ go, soSeHouver }: { go: (r: RouteId) => void; soSeHouver?: boolean }) {
+  const { casos, carregando, demo } = useCasosPainel();
+  const problemas = useProblemas();
+  const hoje = diaLocal(new Date());
+  const calc = useMemo(() => calcularProblemas(problemas, casos, hoje), [problemas, casos, hoje]);
+  const painel = useMemo(() => painelRecorrencias(casos, hoje, 30), [casos, hoje]);
+  const nSugestoes = useMemo(() => sugestoesAbertas(casos, problemas, calc, hoje).length, [casos, problemas, calc, hoje]);
+  const modulos = useMemo(() => painel.temas.map((t) => ({ ...t, semana: t.porDia.slice(-7).reduce((s, n) => s + n, 0) }))
+    .filter((t) => t.semana > 0 && t.id !== "outros").sort((a, b) => b.semana - a.semana).slice(0, 4), [painel]);
 
-function Atividade({ sessoes, inv }: { sessoes: SessaoAnalise[]; inv: Investigacao[] }) {
+  const ativos = calc.filter(({ p }) => p.situacao !== "resolvido");
+  const destaque = calc.filter((x) => x.rel >= 0).slice(0, 3);
+  const semDados = !casos.length;
+  if (soSeHouver && (semDados || (!calc.length && !nSugestoes))) return null;
+  const abrir = () => go("diagnostics");
+  const maxMod = Math.max(1, ...modulos.map((m) => m.semana));
+  const numeros = [
+    { rotulo: "Ativos", valor: ativos.length, tom: "" },
+    { rotulo: "Em investigação", valor: calc.filter(({ p }) => p.situacao === "investigando").length, tom: "" },
+    { rotulo: "Em alta", valor: ativos.filter(({ m }) => m.tendencia === "subindo").length, tom: "amber" },
+    { rotulo: "Voltaram", valor: calc.filter(({ m }) => m.voltou > 0).length, tom: "red" },
+    { rotulo: "Resolvidos", valor: calc.filter(({ p }) => p.situacao === "resolvido").length, tom: "green" },
+    { rotulo: "Casos em 7 dias", valor: painel.semana, tom: "" },
+  ];
+
+  return (
+    <section className="db-sec db-rec" aria-labelledby="rec-res-tit">
+      <header className="db-sec-head">
+        <h2 id="rec-res-tit">Recorrências</h2>
+        {demo && <span className="badge amber" title="Dados fictícios só nesta janela">demonstração</span>}
+        <div className="spacer" />
+        <button className="link-btn" onClick={abrir}>Abrir painel <LuArrowRight /></button>
+      </header>
+      {semDados ? (
+        <p className="tabela-vazia">
+          {carregando ? "Lendo a base de casos…" : <>Sem casos para analisar ainda. Importe o relatório do Salesforce em Recorrências ou analise chamados no app.{" "}
+            <button className="link-btn" onClick={abrir}>Importar relatório</button> · <button className="link-btn" onClick={() => definirDemo(true)}>Ver demonstração</button></>}
+        </p>
+      ) : (
+        <>
+          <div className="db-rec-num" role="list" aria-label="Situação das recorrências">
+            {numeros.map((n) => <span key={n.rotulo} role="listitem" className={n.valor ? n.tom : ""}><b className="mono">{n.valor}</b><small>{n.rotulo}</small></span>)}
+          </div>
+          <div className="db-rec-grade">
+            <div>
+              <span className="label">Mais relevantes</span>
+              {destaque.length ? (
+                <ul className="db-rec-lista">
+                  {destaque.map(({ p, m }) => (
+                    <li key={p.id}>
+                      <button onClick={() => pedirProblema(p.id, go)}>
+                        <span className="db-rec-tit"><b>{p.titulo}</b>
+                          <small><span className={`estado ${TOM_SITUACAO[p.situacao]}`}>{SITUACOES_PROBLEMA[p.situacao]}</span>
+                            {m.voltou > 0 ? <span className="db-rec-voltou">voltou após resolvido</span> : <Tendencia m={m} />}
+                            <span className="muted">{m.ultimos7} em 7 dias</span></small></span>
+                        <Faixa valores={m.porDia.slice(-14)} alto={20} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="muted small db-rec-vazio">Nenhum problema registrado ainda.</p>}
+              {nSugestoes > 0 && (
+                <button className="db-rec-sug" onClick={abrir}><LuChartColumn /><span><b>{nSugestoes}</b> {nSugestoes === 1 ? "possível agrupamento" : "possíveis agrupamentos"} para conferir (mesmo erro, endpoint ou canal)</span><LuArrowRight /></button>
+              )}
+            </div>
+            <div>
+              <span className="label">Módulos mais afetados · 7 dias</span>
+              {modulos.length ? (
+                <ul className="db-rec-mod">
+                  {modulos.map((t) => (
+                    <li key={t.id}><span>{nomeTema(t.id)}{t.pico && <span className="badge amber">pico hoje</span>}</span><b className="mono">{t.semana}</b>
+                      <i style={{ "--w": `${(t.semana / maxMod) * 100}%` } as React.CSSProperties} /></li>
+                  ))}
+                </ul>
+              ) : <p className="muted small db-rec-vazio">Nenhum caso nos últimos 7 dias.</p>}
+            </div>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/* Atividade: o que aconteceu de fato, do mais recente para o mais antigo ---------------------------- */
+interface Evento {
+  id: string; em: string; texto: string; numero: string; resultado?: string; abrir?: () => void;
+  tipo: "criada" | "concluida" | "atualizada" | "investigacao" | "n2" | "devolucao" | "extensao" | "ferramenta" | "recorrencia" | "relatorio" | "consulta";
+}
+
+function useRegistros() {
+  const [r, setR] = useState<RegistroAtividade[]>(lerAtividades);
+  useEffect(() => {
+    const on = () => setR(lerAtividades());
+    window.addEventListener(EVENTO_ATIVIDADE, on);
+    return () => window.removeEventListener(EVENTO_ATIVIDADE, on);
+  }, []);
+  return r;
+}
+
+function Atividade({ sessoes, inv, go }: { sessoes: SessaoAnalise[]; inv: Investigacao[]; go: (r: RouteId) => void }) {
+  const registros = useRegistros();
+  const [todos, setTodos] = useState(false);
   const eventos = useMemo<Evento[]>(() => {
     const ev: Evento[] = [];
     for (const s of sessoes) {
       const n = s.entrada.numero;
-      ev.push({ id: `c-${s.id}`, em: s.criadaEm, numero: n, tipo: s.entrada.origem === "extensao" ? "extensao" : "criada", texto: s.entrada.origem === "extensao" ? "Chamado recebido da extensão" : "Análise iniciada" });
-      if (s.concluida) ev.push({ id: `f-${s.id}`, em: s.atualizadaEm, numero: n, tipo: "concluida", texto: "Análise concluída" });
+      const abrir = () => pedirSessao(s.id, go);
+      ev.push({ id: `c-${s.id}`, em: s.criadaEm, numero: n, abrir, tipo: s.entrada.origem === "extensao" ? "extensao" : "criada", texto: s.entrada.origem === "extensao" ? "Chamado recebido da extensão" : "Análise iniciada" });
+      if (s.concluida) ev.push({ id: `f-${s.id}`, em: s.atualizadaEm, numero: n, abrir, tipo: "concluida", texto: "Análise concluída", resultado: s.decisao === "escalar" ? "escalado ao N2" : undefined });
       else if (s.atualizadaEm > s.criadaEm && new Date(s.atualizadaEm).getTime() - new Date(s.criadaEm).getTime() > 60_000)
-        ev.push({ id: `u-${s.id}`, em: s.atualizadaEm, numero: n, tipo: "atualizada", texto: `Checklist em ${s.progresso.resolvidos}/${s.progresso.total}` });
+        ev.push({ id: `u-${s.id}`, em: s.atualizadaEm, numero: n, abrir, tipo: "atualizada", texto: "Checklist atualizado", resultado: `${s.progresso.resolvidos}/${s.progresso.total}` });
     }
     for (const i of inv) {
-      ev.push({ id: `i-${i.id}`, em: i.criadaEm, numero: i.chamado, tipo: "investigacao", texto: "Investigação aberta" });
-      if (i.situacao === "encaminhada" && i.atualizadaEm) ev.push({ id: `n-${i.id}`, em: i.atualizadaEm, numero: i.chamado, tipo: "n2", texto: "Encaminhada ao N2" });
+      const abrir = () => { try { window.sessionStorage.setItem(ABRIR, i.id); } catch { /* ok */ } pedirInvestigacoes(go); };
+      ev.push({ id: `i-${i.id}`, em: i.criadaEm, numero: i.chamado, abrir, tipo: "investigacao", texto: "Investigação aberta", resultado: i.evidencias.length ? `${i.evidencias.length} ${i.evidencias.length === 1 ? "evidência" : "evidências"}` : undefined });
+      if (i.situacao === "encaminhada" && i.atualizadaEm) ev.push({ id: `n-${i.id}`, em: i.atualizadaEm, numero: i.chamado, abrir, tipo: "n2", texto: "Encaminhada ao N2" });
     }
-    for (const d of lerDevolucoes()) ev.push({ id: `d-${d.id}`, em: d.data, numero: d.chamado, tipo: "devolucao", texto: "Devolvido pelo N2" });
-    return ev.filter((e) => e.em && !Number.isNaN(new Date(e.em).getTime())).sort((a, b) => b.em.localeCompare(a.em)).slice(0, 7);
-  }, [sessoes, inv]);
+    for (const d of lerDevolucoes()) ev.push({ id: `d-${d.id}`, em: d.data, numero: d.chamado, tipo: "devolucao", texto: "Devolvido pelo N2", resultado: d.motivo || undefined, abrir: () => go("n2") });
+    for (const r of registros) {
+      const abrir = r.tipo === "recorrencia" && r.ref ? () => pedirProblema(r.ref!, go) : r.rota ? () => go(r.rota as RouteId) : undefined;
+      ev.push({ id: `r-${r.id}`, em: r.em, numero: "", tipo: r.tipo, texto: r.texto, resultado: r.resultado, abrir });
+    }
+    return ev.filter((e) => e.em && !Number.isNaN(new Date(e.em).getTime())).sort((a, b) => b.em.localeCompare(a.em));
+  }, [sessoes, inv, registros, go]);
+  const visiveis = eventos.slice(0, todos ? 25 : 8);
 
-  const icone = (t: Evento["tipo"]) => t === "concluida" ? <LuCheck /> : t === "n2" ? <LuSend /> : t === "devolucao" ? <LuUndo2 /> : t === "investigacao" ? <LuFolderSearch /> : t === "extensao" ? <LuInbox /> : <LuScanSearch />;
+  const icone = (t: Evento["tipo"]) => t === "concluida" ? <LuCheck /> : t === "n2" ? <LuSend /> : t === "devolucao" ? <LuUndo2 /> : t === "investigacao" ? <LuFolderSearch />
+    : t === "extensao" ? <LuInbox /> : t === "ferramenta" ? <LuWrench /> : t === "recorrencia" ? <LuChartColumn /> : t === "relatorio" ? <LuFileText /> : <LuScanSearch />;
   return (
     <section className="db-sec" aria-labelledby="at-tit">
-      <header className="db-sec-head"><h2 id="at-tit">Atividade</h2></header>
+      <header className="db-sec-head"><h2 id="at-tit">Atividade</h2><div className="spacer" />
+        {eventos.length > 8 && <button className="link-btn small" onClick={() => setTodos((v) => !v)}>{todos ? "Menos" : `Ver ${Math.min(25, eventos.length)}`}</button>}</header>
       {eventos.length === 0
-        ? <p className="tabela-vazia">Análises, investigações e devoluções do N2 aparecem aqui.</p>
+        ? <p className="tabela-vazia">Análises, investigações, ferramentas usadas, relatórios e ações nas recorrências aparecem aqui, com o horário.</p>
         : <ol className="db-ativ">
-            {eventos.map((e) => (
-              <li key={e.id} className={e.tipo}>
+            {visiveis.map((e) => {
+              const corpo = <>
                 <span className="db-ativ-ic">{icone(e.tipo)}</span>
-                <span className="db-ativ-txt">{e.texto}{e.numero && <> <span className="mono">#{e.numero}</span></>}</span>
+                <span className="db-ativ-txt">{e.texto}{e.numero && <> <span className="mono">#{e.numero}</span></>}{e.resultado && <small> · {e.resultado}</small>}</span>
                 <time dateTime={e.em} title={new Date(e.em).toLocaleString("pt-BR")}>{haQuanto(e.em)}</time>
-              </li>
-            ))}
+              </>;
+              return <li key={e.id} className={e.tipo}>{e.abrir ? <button className="db-ativ-btn" onClick={e.abrir}>{corpo}</button> : corpo}</li>;
+            })}
           </ol>}
     </section>
   );
 }
 
-/* Simplificado: o que a pessoa fixou (ou as ferramentas do dia, até fixar algo) e as telas abertas por último */
+/* Favoritas: o que a pessoa fixou (ou sugestões até fixar algo), com personalização no lugar ---------- */
+function Favoritas({ go, compacta }: { go: (r: RouteId) => void; compacta?: boolean }) {
+  const fixados = useFixados();
+  const [editar, setEditar] = useState(false);
+  const porId = (id: RouteId) => ALL_ROUTES.find((r) => r.id === id);
+  const lista = (fixados.length ? fixados : TOOLS.map((t) => t.id).slice(0, 4)).map(porId).filter((t): t is (typeof ALL_ROUTES)[number] => !!t);
+  const todas = ALL_ROUTES.filter((r) => r.id !== "dashboard");
+  const estrela = (t: (typeof ALL_ROUTES)[number]) => (
+    <button className={`fixar ${fixados.includes(t.id) ? "on" : ""}`} aria-pressed={fixados.includes(t.id)} onClick={() => alternarFixado(t.id)}
+      title={fixados.includes(t.id) ? `Tirar ${t.label} das favoritas` : `Adicionar ${t.label} às favoritas`} aria-label={fixados.includes(t.id) ? `Tirar ${t.label} das favoritas` : `Adicionar ${t.label} às favoritas`}><LuStar /></button>
+  );
+  return (
+    <section className={`db-sec db-fav ${compacta ? "compacta" : ""}`} aria-labelledby="fav-tit">
+      <header className="db-sec-head"><h2 id="fav-tit">Favoritas</h2>
+        {!fixados.length && !editar && <span className="muted small">sugestões</span>}
+        <div className="spacer" />
+        <button className="link-btn small" onClick={() => setEditar((v) => !v)} aria-expanded={editar}>{editar ? "Concluir" : <><LuSettings2 />Personalizar</>}</button>
+      </header>
+      {editar ? (
+        <>
+          <p className="muted small">Marque com a estrela o que aparece aqui, no menu e na Command Palette.</p>
+          <ul className="db-fav-todas">
+            {todas.map((t) => <li key={t.id}><t.icon /><span>{t.label}</span>{estrela(t)}</li>)}
+          </ul>
+        </>
+      ) : (
+        <ul className={compacta ? "db-fav-lista" : "db-essenciais"}>
+          {lista.map((t) => compacta
+            ? <li key={t.id}><button onClick={() => go(t.id)} title={t.description}><t.icon /><span>{t.label}</span></button></li>
+            : <li key={t.id} className="hub-item"><button onClick={() => go(t.id)}><t.icon /><span><b>{t.label}</b><small>{t.description}</small></span></button>{estrela(t)}</li>)}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/* Simplificado: favoritas e as telas abertas por último -------------------------------------------- */
 function Essenciais({ recent, go }: { recent: RouteId[]; go: (r: RouteId) => void }) {
   const fixados = useFixados();
   const porId = (id: RouteId) => ALL_ROUTES.find((r) => r.id === id);
-  const lista = (fixados.length ? fixados : TOOLS.map((t) => t.id).slice(0, 4)).map(porId).filter((t): t is (typeof ALL_ROUTES)[number] => !!t);
   const recentes = recent.filter((id) => !fixados.includes(id) && id !== "analysis").map(porId).filter((t): t is (typeof ALL_ROUTES)[number] => !!t).slice(0, 4);
   return (
     <>
-      <section className="db-sec" aria-labelledby="ess-tit">
-        <header className="db-sec-head"><h2 id="ess-tit">{fixados.length ? "Fixados" : "Ferramentas"}</h2>
-          {!fixados.length && <span className="muted small">Fixe as que você mais usa com a estrela em Ferramentas e módulos.</span>}
-          <div className="spacer" />
-          <button className="link-btn" onClick={() => go("tools")}>Todas as ferramentas e módulos <LuArrowRight /></button></header>
-        <ul className="db-essenciais">
-          {lista.map((t) => (
-            <li key={t.id} className="hub-item"><button onClick={() => go(t.id)}><t.icon /><span><b>{t.label}</b><small>{t.description}</small></span></button>
-              <button className={`fixar ${fixados.includes(t.id) ? "on" : ""}`} aria-pressed={fixados.includes(t.id)} onClick={() => alternarFixado(t.id)}
-                title={fixados.includes(t.id) ? `Desafixar ${t.label}` : `Fixar ${t.label}`} aria-label={fixados.includes(t.id) ? `Desafixar ${t.label}` : `Fixar ${t.label}`}><LuStar /></button></li>
-          ))}
-        </ul>
-      </section>
+      <Favoritas go={go} />
       {recentes.length > 0 && (
         <section className="db-sec" aria-labelledby="rec-tit">
-          <header className="db-sec-head"><h2 id="rec-tit">Abertos por último</h2></header>
+          <header className="db-sec-head"><h2 id="rec-tit">Abertos por último</h2><div className="spacer" />
+            <button className="link-btn" onClick={() => go("tools")}>Todas as ferramentas e módulos <LuArrowRight /></button></header>
           <ul className="db-atalhos db-atalhos-linha">
             {recentes.map((t) => <li key={t.id}><button onClick={() => go(t.id)}><t.icon /><span>{t.label}</span></button></li>)}
           </ul>
         </section>
       )}
     </>
-  );
-}
-
-/* Atalhos: as últimas telas abertas; sem histórico, as ferramentas ---------------------------------- */
-function Atalhos({ recent, go }: { recent: RouteId[]; go: (r: RouteId) => void }) {
-  const vistos = recent.map((id) => ALL_ROUTES.find((r) => r.id === id))
-    .filter((r): r is (typeof ALL_ROUTES)[number] => !!r && r.id !== "dashboard" && r.id !== "analysis").slice(0, 4);
-  const lista = vistos.length ? vistos : TOOLS;
-  return (
-    <section className="db-sec" aria-labelledby="atal-tit">
-      <header className="db-sec-head"><h2 id="atal-tit">{vistos.length ? "Abertos por último" : "Ferramentas"}</h2></header>
-      <ul className="db-atalhos">
-        {lista.map((t) => <li key={t.id}><button onClick={() => go(t.id)}><t.icon /><span>{t.label}</span></button></li>)}
-      </ul>
-    </section>
   );
 }
 

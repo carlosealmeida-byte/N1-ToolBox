@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { IconType } from "react-icons";
 import {
-  LuBookOpen, LuCornerDownLeft, LuExternalLink, LuFileClock, LuFolderSearch, LuMoon, LuPanelLeft, LuPlus, LuRefreshCw, LuSearch, LuSun, LuArrowLeftRight, LuRocket, LuZap, LuStar,
+  LuBookOpen, LuCornerDownLeft, LuExternalLink, LuFileClock, LuFolderSearch, LuMoon, LuPanelLeft, LuPlus, LuRefreshCw, LuSearch, LuSun, LuArrowLeftRight, LuRocket, LuZap, LuStar, LuRepeat2,
 } from "react-icons/lu";
 import { ALL_ROUTES, MENU, TOOLS, type RouteId } from "../app/routes";
 import { alternarFixado, useFixados } from "../data/favoritos";
@@ -14,6 +14,8 @@ import { abrirLauncher, definirModo, lerModo } from "../data/experiencia";
 import { criarSessaoRapida, lerSessoes, pedirInvestigacoes, pedirSessao, sessaoDoChamado } from "../data/sessoes-analise";
 import { listarInvestigacoes } from "../data/investigacoes";
 import { extensaoDisponivel } from "../data/extension";
+import { pedirProblema, useProblemas } from "../data/problemas";
+import { SITUACOES_PROBLEMA } from "../../../../packages/core/problemas";
 import { useBaseConhecimento } from "../data/base-conhecimento";
 import { uid } from "../data/storage";
 import { haQuanto } from "../modules/dashboard/Dashboard";
@@ -24,7 +26,7 @@ import { SITUACOES, type Investigacao } from "../../../../packages/core/investig
 import { lerPrefixo, pontuar, PREFIXOS, reconhecer, type ModoPaleta } from "../../../../packages/core/paleta";
 import { Kbd } from "./ui";
 
-type Grupo = "Para o que você colou" | "Fixados" | "Ações" | "Casos" | "Artigos" | "Telas" | "Ferramentas";
+type Grupo = "Para o que você colou" | "Fixados" | "Ações" | "Casos" | "Recorrências" | "Artigos" | "Telas" | "Ferramentas";
 
 interface Comando {
   id: string; grupo: Grupo; titulo: string; detalhe?: string; icon: IconType; atalho?: string[];
@@ -35,9 +37,9 @@ interface Comando {
   executar: () => void;
 }
 
-const ORDEM: Grupo[] = ["Para o que você colou", "Fixados", "Ações", "Casos", "Artigos", "Telas", "Ferramentas"];
+const ORDEM: Grupo[] = ["Para o que você colou", "Fixados", "Ações", "Casos", "Recorrências", "Artigos", "Telas", "Ferramentas"];
 const DO_MODO: Record<ModoPaleta, Grupo[]> = {
-  tudo: ORDEM, casos: ["Para o que você colou", "Casos"], acoes: ["Ações"], artigos: ["Artigos"], telas: ["Fixados", "Telas", "Ferramentas"],
+  tudo: ORDEM, casos: ["Para o que você colou", "Casos", "Recorrências"], acoes: ["Ações"], artigos: ["Artigos"], telas: ["Fixados", "Telas", "Ferramentas"],
 };
 
 export function CommandPalette({ aberta, fechar, go, rota, tema, alternarTema, alternarMenu, verificarConexoes }: {
@@ -50,6 +52,7 @@ export function CommandPalette({ aberta, fechar, go, rota, tema, alternarTema, a
   const [ext, setExt] = useState(false);
   const base = useBaseConhecimento();
   const fixados = useFixados();
+  const problemas = useProblemas();
   const lista = useRef<HTMLDivElement>(null);
   const voltarFoco = useRef<HTMLElement | null>(null);
 
@@ -94,6 +97,7 @@ export function CommandPalette({ aberta, fechar, go, rota, tema, alternarTema, a
 
     cmds.push(
       { id: "nova", grupo: "Ações", titulo: "Nova investigação", detalhe: "Abre a análise em branco", icon: LuPlus, atalho: ["Alt", "N"], chaves: "nova analise chamado novo iniciar", executar: () => pedirSessao("nova", go) },
+      { id: "recorrencias", grupo: "Ações", titulo: "Abrir Recorrências", detalhe: "Problemas que se repetem, frequência e agrupamentos para conferir", icon: LuRepeat2, atalho: ["Alt", "R"], chaves: "recorrencias problemas repetidos incidentes frequencia tendencia", executar: () => go("diagnostics") },
       { id: "invs", grupo: "Ações", titulo: "Ver investigações", detalhe: "Evidências e relatórios técnicos", icon: LuFolderSearch, chaves: "investigacoes evidencias relatorio historico", executar: () => pedirInvestigacoes(go) },
       { id: "conexoes", grupo: "Ações", titulo: "Verificar conexões agora", detalhe: "Motor, extensão, Salesforce, Jira e Status da Plugg.to", icon: LuRefreshCw, chaves: "saude integracoes status", executar: verificarConexoes },
       { id: "tema", grupo: "Ações", titulo: tema === "dark" ? "Usar tema claro" : "Usar tema escuro", icon: tema === "dark" ? LuSun : LuMoon, chaves: "tema aparencia escuro claro", executar: alternarTema },
@@ -123,6 +127,14 @@ export function CommandPalette({ aberta, fechar, go, rota, tema, alternarTema, a
         executar: abrirInv(i) });
     }
 
+    // recorrências: problemas registrados (título, critérios e chamados vinculados entram na busca)
+    for (const p of problemas) {
+      cmds.push({ id: `p-${p.id}`, grupo: "Recorrências", titulo: p.titulo,
+        detalhe: [SITUACOES_PROBLEMA[p.situacao].toLowerCase(), p.criterios.map((k) => k.valor).join(" + "), `${p.notas.length} registros`].filter(Boolean).join(" · "),
+        icon: LuRepeat2, chaves: [p.descricao, p.criterios.map((k) => k.valor).join(" "), p.incluidos.join(" "), p.causaConfirmada].join(" "),
+        executar: () => pedirProblema(p.id, go) });
+    }
+
     // artigos: a mesma busca da Base de Conhecimento (só com termo)
     if (termo.length >= 3 && (modo === "tudo" || modo === "artigos")) {
       const ativos = [...base.items, ...HELP_ARTICLES].filter((a) => a.status === "aprovado" || a.status === "revisao");
@@ -145,7 +157,7 @@ export function CommandPalette({ aberta, fechar, go, rota, tema, alternarTema, a
     }
     for (const t of TOOLS) cmds.push({ id: t.id, grupo: "Ferramentas", titulo: t.label, detalhe: t.description, icon: t.icon, executar: ir(t.id) });
     return cmds;
-  }, [aberta, go, rota, tema, alternarTema, alternarMenu, verificarConexoes, invs, ext, base.items, rec, termo, modo, fixados]);
+  }, [aberta, go, rota, tema, alternarTema, alternarMenu, verificarConexoes, invs, ext, base.items, rec, termo, modo, fixados, problemas]);
 
   const filtrados = useMemo(() => {
     const grupos = DO_MODO[modo];
