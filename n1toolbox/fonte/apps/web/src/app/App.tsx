@@ -99,17 +99,12 @@ function AvisoAtualizacao() {
   );
 }
 
-const ULTIMA_ROTA = "n1toolbox:ultima.rota";
 
 function useHashRoute(): [RouteId, (r: RouteId) => void] {
   const get = () => {
-    let ultima = "";
-    try { ultima = JSON.parse(window.localStorage.getItem(ULTIMA_ROTA) ?? '""'); } catch { /* sem armazenamento */ }
-    // Sem endereço (app recém-aberto): volta para a última tela usada.
+    // Sem endereço (app recém-aberto): o Início é o centro de trabalho, sempre a primeira tela.
     const doEndereco = window.location.hash.replace(/^#\/?/, "");
-    const anterior = typeof ultima === "string" && ALL_ROUTES.some((m) => m.id === ultima) ? ultima : "";
-    if (!doEndereco && anterior) window.history.replaceState(null, "", `#/${anterior}`);
-    const r = doEndereco || anterior || "dashboard";
+    const r = doEndereco || "dashboard";
     // Investigações virou uma aba da Análise de Chamados: o endereço antigo abre a Análise nessa aba.
     if (r === "investigations") {
       try { window.sessionStorage.setItem(ABA_ANALISE, "investigacoes"); } catch { /* sem sessionStorage */ }
@@ -125,10 +120,6 @@ function useHashRoute(): [RouteId, (r: RouteId) => void] {
     return r as RouteId;
   };
   const [route, setRoute] = useState<RouteId>(get);
-  useEffect(() => {
-    if (!ALL_ROUTES.some((m) => m.id === route)) return;
-    try { window.localStorage.setItem(ULTIMA_ROTA, JSON.stringify(route)); } catch { /* vale só nesta janela */ }
-  }, [route]);
   useEffect(() => {
     const on = () => setRoute(get());
     window.addEventListener("hashchange", on);

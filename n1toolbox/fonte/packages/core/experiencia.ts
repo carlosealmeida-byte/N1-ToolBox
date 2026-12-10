@@ -28,12 +28,12 @@ export interface DescricaoModo {
 export const MODOS: DescricaoModo[] = [
   {
     id: "simplificado", nome: "Simplificado",
-    resumo: "Experiência direta, com as ferramentas essenciais e navegação objetiva.",
+    resumo: "O essencial do dia a dia, com menu curto.",
     itens: ["Menu curto com o que se usa em todo chamado", "Início focado no próximo caso", "Ferramentas de apoio reunidas num lugar só"],
   },
   {
     id: "avancado", nome: "Avançado",
-    resumo: "Experiência completa, com todos os módulos e recursos disponíveis.",
+    resumo: "Todos os módulos e os detalhes técnicos.",
     itens: ["Todos os módulos no menu, por atividade", "Central com casos, pendências, atividade e conexões", "Detalhes técnicos na barra de status e na análise"],
   },
 ];
@@ -50,13 +50,13 @@ export const DIFERENCAS: { aspecto: string; simplificado: string; avancado: stri
  * Menu do modo simplificado: lista curta, sem grupos. A ordem segue o dia do N1: começar, analisar,
  * levar ao N2, integrar pedido, responder, consultar; "Ferramentas" abre o resto.
  */
-export const MENU_SIMPLIFICADO = ["dashboard", "analysis", "n2", "orders", "tools/templates", "knowledge", "tools"] as const;
+export const MENU_SIMPLIFICADO = ["dashboard", "analysis", "diagnostics", "n2", "orders", "tools/templates", "knowledge", "tools"] as const;
 
 /** O hub "Ferramentas e módulos": todas as telas que não estão no menu simplificado, organizadas. */
 export const HUB: { titulo: string; descricao: string; ids: string[] }[] = [
   { titulo: "Ferramentas do dia a dia", descricao: "Utilitários para as tarefas repetitivas do atendimento.", ids: ["tools/templates", "tools/orders", "tools/sheets", "tools/errors", "tools/elastic"] },
   { titulo: "Plugg.to", descricao: "Pedidos, APIs e o estado da plataforma.", ids: ["orders", "queries", "status"] },
-  { titulo: "Acompanhamento", descricao: "Temas do dia e a base de conhecimento do time.", ids: ["diagnostics", "knowledge"] },
+  { titulo: "Acompanhamento", descricao: "A base de conhecimento do time.", ids: ["knowledge"] },
   { titulo: "Sistema", descricao: "Integrações e preferências do aplicativo.", ids: ["connections", "settings"] },
 ];
 
