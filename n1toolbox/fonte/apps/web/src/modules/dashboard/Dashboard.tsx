@@ -9,7 +9,7 @@ import { LuStar, LuChartColumn, LuFileText, LuWrench, LuSettings2,
   LuScanSearch, LuSearch, LuSend, LuUndo2,
 } from "react-icons/lu";
 import { ALL_ROUTES, TOOLS, type RouteId } from "../../app/routes";
-import { conexoesDe, ROTULO_ESTADO, useSaude, type Conexao } from "../../data/saude";
+import { conexoesDe, useSaude, type Conexao } from "../../data/saude";
 import {
   CAPTURA_VISTA, EVENTO_SESSOES, criarSessaoRapida, lerSessoes, pedirInvestigacoes, pedirSessao, sessaoDoChamado, type SessaoAnalise,
 } from "../../data/sessoes-analise";
@@ -17,7 +17,7 @@ import { listarInvestigacoes } from "../../data/investigacoes";
 import { casoCapturado, EVENTO_CASO, extensaoDisponivel, type CasoSalesforce } from "../../data/extension";
 import { uid } from "../../data/storage";
 import { alternarFixado, useFixados } from "../../data/favoritos";
-import { Kbd, Skeleton, Vazio } from "../../components/ui";
+import { Kbd, Skeleton } from "../../components/ui";
 import { Trilha } from "../../components/Trilha";
 import { ABRIR } from "../investigations/Investigacoes";
 import { SITUACOES, type Investigacao } from "../../../../../packages/core/investigacao";
@@ -25,9 +25,9 @@ import { ENTRADA_VAZIA, type EntradaChamado } from "../../../../../packages/core
 import { evidenciasDaInvestigacao, opcoesDaSituacao, trilhaDoCaso, type Trilha as TrilhaCaso } from "../../../../../packages/core/trilha";
 import { diaLocal, painelRecorrencias } from "../../../../../packages/core/recorrencias";
 import { SITUACOES_PROBLEMA } from "../../../../../packages/core/problemas";
-import { definirDemo, pedirProblema, useCasosPainel, useProblemas } from "../../data/problemas";
+import { pedirProblema, useCasosPainel, useProblemas } from "../../data/problemas";
 import { EVENTO_ATIVIDADE, lerAtividades, type Atividade as RegistroAtividade } from "../../data/atividade";
-import { calcularProblemas, Faixa, sugestoesAbertas, nomeTema, Tendencia, TOM_SITUACAO } from "../diagnostics/Problemas";
+import { calcularProblemas, sugestoesAbertas, nomeTema, Tendencia, TOM_SITUACAO } from "../diagnostics/Problemas";
 import type { Modo } from "../../../../../packages/core/experiencia";
 
 /** Pedido para o App abrir a Command Palette (a busca universal do Dashboard). */
@@ -156,67 +156,27 @@ export function Dashboard({ go, name, recent, modo }: { go: (r: RouteId) => void
   return (
     <div className={`db ${avancado ? "" : "db-simples"}`}>
       <div className="db-principal">
-        <section className="db-topo" aria-label="Buscar e começar">
-          {avancado
-            ? <p className="db-saud">{hoje()} · {saudacao()}{primeiro ? `, ${primeiro}` : ""} · {resumo}.</p>
-            : <div className="db-ola"><h1>{saudacao()}{primeiro ? `, ${primeiro}` : ""}.</h1><p className="db-saud">{hoje()} · {resumo}.</p></div>}
-          {avancado && <button className="db-busca" onClick={() => window.dispatchEvent(new Event(EVENTO_ABRIR_PALETA))} aria-label="Buscar ou executar (Ctrl+K)">
-            <LuSearch /><span>Buscar chamado, investigação, ferramenta ou ação</span><span className="cmd-kbd"><Kbd>Ctrl</Kbd><Kbd>K</Kbd></span>
-          </button>}
-          <Lancador go={go} conexoes={conexoes} />
-          {avancado && <Indicadores casos={casos} devolucoes={devolucoes} conexoes={conexoes} go={go} />}
-        </section>
+        <header className="db-cab">
+          <h1>Início</h1>
+          <p className="db-saud">{hoje()} · {saudacao()}{primeiro ? `, ${primeiro}` : ""} · {resumo}.</p>
+        </header>
+        <Lancador go={go} conexoes={conexoes} />
 
         <Casos casos={casos} inv={inv} go={go} recarregar={carregarInv} />
 
-        <Pendencias casos={abertos} devolucoes={devolucoes} conexoes={conexoes} go={go} soSeHouver={!avancado} />
+        <Pendencias casos={abertos} devolucoes={devolucoes} conexoes={conexoes} go={go} soSeHouver />
 
         <ResumoRecorrencias go={go} soSeHouver={!avancado} />
 
-        {!avancado && <Essenciais recent={recent} go={go} />}
+        {!avancado && <Favoritas go={go} />}
       </div>
 
       {avancado && (
-        <aside className="db-lateral" aria-label="Favoritas, atividade e ambiente">
+        <aside className="db-lateral" aria-label="Favoritas e atividade">
           <Favoritas go={go} compacta />
           <Atividade sessoes={sessoes} inv={inv.lista ?? []} go={go} />
-          <Conexoes conexoes={conexoes} carregando={saude.carregando} verificar={() => void saude.verificar(true)} go={go} />
         </aside>
       )}
-    </div>
-  );
-}
-
-/*
- * Indicadores da central (Avançado): uma régua de números que levam a uma ação, nunca métricas de vitrine.
- * Só dados reais deste computador; o que não pôde ser lido aparece como "—", não como zero.
- */
-function Indicadores({ casos, devolucoes, conexoes, go }: { casos: Caso[]; devolucoes: Devolucao[]; conexoes: Conexao[]; go: (r: RouteId) => void }) {
-  const abertos = casos.filter((c) => !c.concluido);
-  const parados = abertos.filter((c) => Date.now() - new Date(c.quando).getTime() > 24 * 3600_000).length;
-  const hoje = diaLocal(new Date());
-  const concluidosHoje = casos.filter((c) => c.concluido && diaLocal(new Date(c.quando)) === hoje).length;
-  const verificando = conexoes.some((c) => c.estado === "verificando");
-  const ok = conexoes.filter((c) => c.estado === "ok").length;
-  const status = conexoes.find((c) => c.chave === "status");
-  const rolar = (id: string) => () => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  const itens: { rotulo: string; valor: string; tom: string; dica: string; fazer: () => void }[] = [
-    { rotulo: "Casos abertos", valor: String(abertos.length), tom: "", dica: "Análises e investigações não concluídas", fazer: rolar("casos-tit") },
-    { rotulo: "Parados > 24 h", valor: String(parados), tom: parados ? "amber" : "", dica: "Casos sem movimento há mais de um dia", fazer: rolar("pend-tit") },
-    { rotulo: "Devolvidos N2", valor: String(devolucoes.length), tom: devolucoes.length ? "red" : "", dica: "Nos últimos 7 dias", fazer: () => go("n2") },
-    { rotulo: "Concluídos hoje", valor: String(concluidosHoje), tom: concluidosHoje ? "green" : "", dica: "Casos marcados como concluídos hoje", fazer: rolar("casos-tit") },
-    { rotulo: "Conexões", valor: verificando ? "—" : `${ok}/${conexoes.length}`, tom: verificando ? "" : ok === conexoes.length ? "green" : conexoes.some((c) => c.estado === "erro") ? "red" : "amber",
-      dica: conexoes.map((c) => `${c.nome}: ${ROTULO_ESTADO[c.estado]}`).join(" · "), fazer: () => go("connections") },
-    { rotulo: "Plugg.to", valor: !status || status.estado === "verificando" ? "—" : status.estado === "ok" ? "Operando" : status.estado === "inativo" ? "Sem dados" : "Atenção",
-      tom: status?.estado === "ok" ? "green" : status?.estado === "atencao" || status?.estado === "erro" ? "amber" : "", dica: status?.resumo ?? "", fazer: () => go("status") },
-  ];
-  return (
-    <div className="db-ind" role="list" aria-label="Indicadores">
-      {itens.map((x) => (
-        <button key={x.rotulo} role="listitem" className={`db-ind-item ${x.tom}`} onClick={x.fazer} title={x.dica}>
-          <small>{x.rotulo}</small><b className="mono">{x.valor}</b>
-        </button>
-      ))}
     </div>
   );
 }
@@ -307,8 +267,8 @@ function Casos({ casos, inv, go, recarregar }: { casos: Caso[]; inv: EstadoInv; 
           {inv.carregando ? <LuLoader className="spin" /> : <LuRefreshCw />}</button>
       </header>
       {inv.erro && (
-        <div className="db-aviso" role="status"><LuPlugZap /><span><b>Investigações do motor indisponíveis.</b> {inv.erro}</span>
-          <button className="btn sm ghost" onClick={recarregar}>Tentar de novo</button></div>
+        <p className="muted small db-casos-aviso" role="status" title={inv.erro}><LuPlugZap />Mostrando só as análises deste computador: as investigações salvas no motor não carregaram.
+          <button className="link-btn small" onClick={recarregar}>Tentar de novo</button></p>
       )}
       <div className="tabela" role="table" aria-label="Casos">
         <div className="tabela-cab db-casos-grade" role="row">
@@ -319,15 +279,9 @@ function Casos({ casos, inv, go, recarregar }: { casos: Caso[]; inv: EstadoInv; 
           <div key={i} className="tabela-linha db-casos-grade" role="row"><Skeleton w={70} /><Skeleton w="70%" /><Skeleton w={90} /><Skeleton w="60%" /><Skeleton w={44} /></div>
         ))}
         {!carregandoTudo && casos.length === 0 && (
-          <Vazio icon={<LuScanSearch />} titulo="Nenhum caso ainda"
-            acao={<button className="btn primary" onClick={() => pedirSessao("nova", go)}>Iniciar investigação <LuCornerDownLeft /></button>}>
-            Cada chamado analisado vira um caso aqui, com a trilha, a próxima ação e a última atualização.
-            <ol className="vazio-passos">
-              <li><span>digite o número do chamado acima e pressione Enter (ou <Kbd>Alt</Kbd> <Kbd>N</Kbd> de qualquer tela);</span></li>
-              <li>com a extensão, clique em “Analisar no N1 Toolbox” no Salesforce;</li>
-              <li>investigações do motor também aparecem aqui, unidas ao mesmo chamado.</li>
-            </ol>
-          </Vazio>
+          <p className="tabela-vazia db-casos-vazio">
+            Nenhum caso ainda. Digite o número do chamado acima, use <Kbd>Alt</Kbd> <Kbd>N</Kbd> de qualquer tela, ou clique em “Analisar no N1 Toolbox” no Salesforce (com a extensão).
+          </p>
         )}
         {!carregandoTudo && casos.length > 0 && visiveis.length === 0 && (
           <p className="tabela-vazia">
@@ -393,7 +347,7 @@ function Pendencias({ casos, devolucoes, conexoes, go, soSeHouver }: { casos: Ca
   );
 }
 
-/* Recorrências: o que está se repetindo, com dados reais da base e dos problemas registrados ---------- */
+/* Recorrências (resumo): o que mais se repete e o que está aumentando; o detalhe fica na página própria --- */
 function ResumoRecorrencias({ go, soSeHouver }: { go: (r: RouteId) => void; soSeHouver?: boolean }) {
   const { casos, carregando, demo } = useCasosPainel();
   const problemas = useProblemas();
@@ -401,23 +355,21 @@ function ResumoRecorrencias({ go, soSeHouver }: { go: (r: RouteId) => void; soSe
   const calc = useMemo(() => calcularProblemas(problemas, casos, hoje), [problemas, casos, hoje]);
   const painel = useMemo(() => painelRecorrencias(casos, hoje, 30), [casos, hoje]);
   const nSugestoes = useMemo(() => sugestoesAbertas(casos, problemas, calc, hoje).length, [casos, problemas, calc, hoje]);
-  const modulos = useMemo(() => painel.temas.map((t) => ({ ...t, semana: t.porDia.slice(-7).reduce((s, n) => s + n, 0) }))
-    .filter((t) => t.semana > 0 && t.id !== "outros").sort((a, b) => b.semana - a.semana).slice(0, 4), [painel]);
+  // sem problema registrado ainda: os temas que mais chegaram na semana (dado real da base)
+  const temasSemana = useMemo(() => painel.temas.map((t) => ({ id: t.id, n: t.porDia.slice(-7).reduce((s, x) => s + x, 0), pico: t.pico }))
+    .filter((t) => t.n > 0 && t.id !== "outros").sort((a, b) => b.n - a.n).slice(0, 3), [painel]);
 
   const ativos = calc.filter(({ p }) => p.situacao !== "resolvido");
   const destaque = calc.filter((x) => x.rel >= 0).slice(0, 3);
-  const semDados = !casos.length;
-  if (soSeHouver && (semDados || (!calc.length && !nSugestoes))) return null;
-  const abrir = () => go("diagnostics");
-  const maxMod = Math.max(1, ...modulos.map((m) => m.semana));
-  const numeros = [
-    { rotulo: "Ativos", valor: ativos.length, tom: "" },
-    { rotulo: "Em investigação", valor: calc.filter(({ p }) => p.situacao === "investigando").length, tom: "" },
-    { rotulo: "Em alta", valor: ativos.filter(({ m }) => m.tendencia === "subindo").length, tom: "amber" },
-    { rotulo: "Voltaram", valor: calc.filter(({ m }) => m.voltou > 0).length, tom: "red" },
-    { rotulo: "Resolvidos", valor: calc.filter(({ p }) => p.situacao === "resolvido").length, tom: "green" },
-    { rotulo: "Casos em 7 dias", valor: painel.semana, tom: "" },
-  ];
+  if (soSeHouver && (!casos.length || (!calc.length && !temasSemana.length))) return null;
+  const subindo = ativos.filter(({ m }) => m.tendencia === "subindo").length;
+  const voltaram = calc.filter(({ m }) => m.voltou > 0).length;
+  const situacao = [
+    `${ativos.length} ${ativos.length === 1 ? "problema ativo" : "problemas ativos"}`,
+    subindo ? `${subindo} em alta` : "",
+    voltaram ? `${voltaram} ${voltaram === 1 ? "voltou" : "voltaram"} após resolvido` : "",
+    `${painel.semana} ${painel.semana === 1 ? "caso" : "casos"} em 7 dias`,
+  ].filter(Boolean).join(" · ");
 
   return (
     <section className="db-sec db-rec" aria-labelledby="rec-res-tit">
@@ -425,53 +377,39 @@ function ResumoRecorrencias({ go, soSeHouver }: { go: (r: RouteId) => void; soSe
         <h2 id="rec-res-tit">Recorrências</h2>
         {demo && <span className="badge amber" title="Dados fictícios só nesta janela">demonstração</span>}
         <div className="spacer" />
-        <button className="link-btn" onClick={abrir}>Abrir painel <LuArrowRight /></button>
+        <button className="link-btn" onClick={() => go("diagnostics")}>Ver todas <LuArrowRight /></button>
       </header>
-      {semDados ? (
+      {casos.length > 0 && <p className="muted small db-rec-situacao">{situacao}</p>}
+      {!casos.length ? (
         <p className="tabela-vazia">
-          {carregando ? "Lendo a base de casos…" : <>Sem casos para analisar ainda. Importe o relatório do Salesforce em Recorrências ou analise chamados no app.{" "}
-            <button className="link-btn" onClick={abrir}>Importar relatório</button> · <button className="link-btn" onClick={() => definirDemo(true)}>Ver demonstração</button></>}
+          {carregando ? "Lendo a base de casos…" : <>Sem casos para analisar. Importe o relatório do Salesforce em Recorrências ou analise chamados no app.</>}
         </p>
       ) : (
-        <>
-          <div className="db-rec-num" role="list" aria-label="Situação das recorrências">
-            {numeros.map((n) => <span key={n.rotulo} role="listitem" className={n.valor ? n.tom : ""}><b className="mono">{n.valor}</b><small>{n.rotulo}</small></span>)}
-          </div>
-          <div className="db-rec-grade">
-            <div>
-              <span className="label">Mais relevantes</span>
-              {destaque.length ? (
-                <ul className="db-rec-lista">
-                  {destaque.map(({ p, m }) => (
-                    <li key={p.id}>
-                      <button onClick={() => pedirProblema(p.id, go)}>
-                        <span className="db-rec-tit"><b>{p.titulo}</b>
-                          <small><span className={`estado ${TOM_SITUACAO[p.situacao]}`}>{SITUACOES_PROBLEMA[p.situacao]}</span>
-                            {m.voltou > 0 ? <span className="db-rec-voltou">voltou após resolvido</span> : <Tendencia m={m} />}
-                            <span className="muted">{m.ultimos7} em 7 dias</span></small></span>
-                        <Faixa valores={m.porDia.slice(-14)} alto={20} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : <p className="muted small db-rec-vazio">Nenhum problema registrado ainda.</p>}
-              {nSugestoes > 0 && (
-                <button className="db-rec-sug" onClick={abrir}><LuChartColumn /><span><b>{nSugestoes}</b> {nSugestoes === 1 ? "possível agrupamento" : "possíveis agrupamentos"} para conferir (mesmo erro, endpoint ou canal)</span><LuArrowRight /></button>
-              )}
-            </div>
-            <div>
-              <span className="label">Módulos mais afetados · 7 dias</span>
-              {modulos.length ? (
-                <ul className="db-rec-mod">
-                  {modulos.map((t) => (
-                    <li key={t.id}><span>{nomeTema(t.id)}{t.pico && <span className="badge amber">pico hoje</span>}</span><b className="mono">{t.semana}</b>
-                      <i style={{ "--w": `${(t.semana / maxMod) * 100}%` } as React.CSSProperties} /></li>
-                  ))}
-                </ul>
-              ) : <p className="muted small db-rec-vazio">Nenhum caso nos últimos 7 dias.</p>}
-            </div>
-          </div>
-        </>
+        <ul className="db-rec-lista">
+          {destaque.map(({ p, m }) => (
+            <li key={p.id}>
+              <button onClick={() => pedirProblema(p.id, go)}>
+                <span className="db-rec-tit"><b>{p.titulo}</b></span>
+                <span className={`estado ${TOM_SITUACAO[p.situacao]}`}>{SITUACOES_PROBLEMA[p.situacao]}</span>
+                {m.voltou > 0 ? <span className="db-rec-voltou">voltou</span> : <Tendencia m={m} />}
+                <span className="db-rec-n mono" title="Chamados nos últimos 7 dias">{m.ultimos7}<small> / 7 d</small></span>
+              </button>
+            </li>
+          ))}
+          {!destaque.length && temasSemana.map((t) => (
+            <li key={t.id}>
+              <button onClick={() => go("diagnostics")}>
+                <span className="db-rec-tit"><b>{nomeTema(t.id)}</b><small className="muted">tema mais frequente, sem problema registrado</small></span>
+                {t.pico && <span className="badge amber">pico hoje</span>}
+                <span className="db-rec-n mono">{t.n}<small> / 7 d</small></span>
+              </button>
+            </li>
+          ))}
+          {nSugestoes > 0 && (
+            <li><button className="db-rec-sug" onClick={() => go("diagnostics")}><LuChartColumn />
+              <span className="db-rec-tit">{nSugestoes} {nSugestoes === 1 ? "agrupamento" : "agrupamentos"} para conferir: mesmo erro, endpoint ou canal em vários chamados</span><LuArrowRight /></button></li>
+          )}
+        </ul>
       )}
     </section>
   );
@@ -578,43 +516,3 @@ function Favoritas({ go, compacta }: { go: (r: RouteId) => void; compacta?: bool
   );
 }
 
-/* Simplificado: favoritas e as telas abertas por último -------------------------------------------- */
-function Essenciais({ recent, go }: { recent: RouteId[]; go: (r: RouteId) => void }) {
-  const fixados = useFixados();
-  const porId = (id: RouteId) => ALL_ROUTES.find((r) => r.id === id);
-  const recentes = recent.filter((id) => !fixados.includes(id) && id !== "analysis").map(porId).filter((t): t is (typeof ALL_ROUTES)[number] => !!t).slice(0, 4);
-  return (
-    <>
-      <Favoritas go={go} />
-      {recentes.length > 0 && (
-        <section className="db-sec" aria-labelledby="rec-tit">
-          <header className="db-sec-head"><h2 id="rec-tit">Abertos por último</h2><div className="spacer" />
-            <button className="link-btn" onClick={() => go("tools")}>Todas as ferramentas e módulos <LuArrowRight /></button></header>
-          <ul className="db-atalhos db-atalhos-linha">
-            {recentes.map((t) => <li key={t.id}><button onClick={() => go(t.id)}><t.icon /><span>{t.label}</span></button></li>)}
-          </ul>
-        </section>
-      )}
-    </>
-  );
-}
-
-/* Conexões: lista compacta; detalhes na página Conexões --------------------------------------------- */
-function Conexoes({ conexoes, carregando, verificar, go }: { conexoes: Conexao[]; carregando: boolean; verificar: () => void; go: (r: RouteId) => void }) {
-  return (
-    <section className="db-sec" aria-labelledby="cx-tit">
-      <header className="db-sec-head">
-        <h2 id="cx-tit">Conexões</h2><div className="spacer" />
-        <button className="icon-btn sm" disabled={carregando} onClick={verificar} title="Verificar agora">{carregando ? <LuLoader className="spin" /> : <LuRefreshCw />}</button>
-      </header>
-      <ul className="db-cx">
-        {conexoes.map((c) => (
-          <li key={c.chave} title={`${c.nomeCompleto}: ${c.resumo}`}>
-            <span className={`pt ${c.estado}`} /><span>{c.nome}</span><small>{ROTULO_ESTADO[c.estado]}</small>
-          </li>
-        ))}
-      </ul>
-      <button className="link-btn" onClick={() => go("connections")}>Detalhes e como corrigir <LuArrowRight /></button>
-    </section>
-  );
-}

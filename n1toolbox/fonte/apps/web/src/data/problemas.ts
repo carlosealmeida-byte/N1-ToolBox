@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { classificar, juntarCasos, type CasoClassificado, type CasoPainel } from "../../../../packages/core/recorrencias";
-import { type Nota, type Problema, type SituacaoProblema, type TipoNota } from "../../../../packages/core/problemas";
+import { normalizarProblema, type Nota, type Problema, type SituacaoProblema, type TipoNota } from "../../../../packages/core/problemas";
 import { carregarBaseCasos, EVENTO_CASO, type BaseCasos } from "./extension";
 import { lerAnalisados } from "./historico-analises";
 import { registrarAtividade } from "./atividade";
@@ -18,6 +18,8 @@ const CHAVE = "n1toolbox:recorrencias.problemas";
 const CHAVE_DEMO = "n1toolbox:demo";
 /** Pedido para a tela de Recorrências abrir um problema (id) ao montar. */
 export const ABRIR_PROBLEMA = "n1toolbox:recorrencias.abrir";
+/** O mesmo pedido quando a tela de Recorrências já está aberta. */
+export const EVENTO_ABRIR_PROBLEMA = "n1:abrir-problema";
 
 const ouvintes = new Set<() => void>();
 const avisar = () => ouvintes.forEach((f) => f());
@@ -39,7 +41,10 @@ export function useDemo(): boolean {
 
 /* Problemas --------------------------------------------------------------------------------------- */
 function lerReais(): Problema[] {
-  try { const l = JSON.parse(window.localStorage.getItem(CHAVE) || "[]"); return Array.isArray(l) ? l : []; } catch { return []; }
+  try {
+    const l = JSON.parse(window.localStorage.getItem(CHAVE) || "[]");
+    return Array.isArray(l) ? l.map(normalizarProblema).filter((p): p is Problema => p !== null) : [];
+  } catch { return []; }
 }
 let reais = lerReais();
 
@@ -85,6 +90,7 @@ export function comSituacao(p: Problema, situacao: SituacaoProblema, rotulo: str
 export function pedirProblema(id: string, go: (r: "diagnostics") => void) {
   try { window.sessionStorage.setItem(ABRIR_PROBLEMA, id); } catch { /* sem sessionStorage */ }
   go("diagnostics");
+  window.dispatchEvent(new CustomEvent(EVENTO_ABRIR_PROBLEMA, { detail: id }));
 }
 
 /* Casos do painel --------------------------------------------------------------------------------- */

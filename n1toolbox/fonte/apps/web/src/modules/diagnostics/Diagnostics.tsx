@@ -16,7 +16,7 @@ import {
 import { lerAnalisados, type Analisado } from "../../data/historico-analises";
 import { radarDoPainel } from "../../../../../packages/core/radar";
 import { SF_PADRAO } from "../analysis/Analysis";
-import { ABRIR_PROBLEMA, definirDemo, useDemo, useProblemas } from "../../data/problemas";
+import { definirDemo, useDemo, useProblemas } from "../../data/problemas";
 import { casosDemo } from "../../data/demo";
 import { Problemas } from "./Problemas";
 import type { RouteId } from "../../app/routes";
@@ -168,7 +168,7 @@ export function Diagnostics({ go }: { go: (r: RouteId) => void }) {
   const [diaSel, setDiaSel] = useState<string | null>(null); // dia clicado no gráfico; null = hoje
   const demo = useDemo();
   const problemas = useProblemas();
-  const [aba, setAba] = useState<"geral" | "problemas">(() => { try { return window.sessionStorage.getItem(ABRIR_PROBLEMA) ? "problemas" : "geral"; } catch { return "geral"; } });
+  const [aba, setAba] = useState<"geral" | "problemas">("problemas");
   const [jira, setJira] = useState<Record<string, { carregando: boolean; erro?: string; issues?: JiraIssueResumo[]; urlBusca?: string }>>({});
 
   useEffect(() => {
@@ -286,8 +286,8 @@ export function Diagnostics({ go }: { go: (r: RouteId) => void }) {
   );
   const abas = (
     <div className="filtro dg-abas" role="tablist" aria-label="Visões de recorrências">
-      <button role="tab" aria-selected={aba === "geral"} className={aba === "geral" ? "on" : ""} onClick={() => setAba("geral")}>Visão geral</button>
-      <button role="tab" aria-selected={aba === "problemas"} className={aba === "problemas" ? "on" : ""} onClick={() => setAba("problemas")}>Problemas recorrentes<span>{problemas.length}</span></button>
+      <button role="tab" aria-selected={aba === "problemas"} className={aba === "problemas" ? "on" : ""} onClick={() => setAba("problemas")}>Problemas<span>{problemas.length}</span></button>
+      <button role="tab" aria-selected={aba === "geral"} className={aba === "geral" ? "on" : ""} onClick={() => setAba("geral")}>Volume por tema</button>
     </div>
   );
 
@@ -311,7 +311,7 @@ export function Diagnostics({ go }: { go: (r: RouteId) => void }) {
 
   return (
     <div className="dg">
-      <PageHeader title="Recorrências" subtitle="Volume por dia, temas que se repetem e problemas acompanhados até a causa, com os bugs do Jira de cada tema." actions={acoes} />
+      <PageHeader title="Recorrências" subtitle="Problemas que se repetem nos chamados, acompanhados até a causa. Cada agrupamento mostra o trecho que o justifica." actions={acoes} />
       {faixaDemo}
       {abas}
       {aba === "problemas" ? <Problemas casos={casos} hoje={hoje} go={go} sfBase={sfBase} demo={demo} /> : <>
