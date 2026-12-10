@@ -1,7 +1,7 @@
 /**
  * Marca do N1 Toolbox (proposta B, escolhida em dez/2026): "N1" de console com o cursor verde do logo
  * antigo embaixo. Nos 26 px da interface vai a versão sem os colchetes (a mesma de assets/icone-pequeno.svg),
- * que continua legível. O verde é só da marca; o destaque da interface segue violeta.
+ * que continua legível. O verde é só da marca; o destaque da interface também é verde-água (dez/2026).
  * Em SVG para ficar nítida em qualquer tela e acompanhar o tema.
  */
 export function MarcaN1({ className = "marca-n1" }: { className?: string }) {

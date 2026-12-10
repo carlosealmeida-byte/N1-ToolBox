@@ -30,6 +30,7 @@ import { N2Validation } from "../modules/n2/N2Validation";
 import { Knowledge } from "../modules/knowledge/Knowledge";
 import { ABA_ANALISE, Analysis } from "../modules/analysis/Analysis";
 import { Diagnostics } from "../modules/diagnostics/Diagnostics";
+import { registrarAtividade } from "../data/atividade";
 import { StatusPlugg } from "../modules/status/StatusPlugg";
 import { useAlertasStatus } from "../data/status-plugg";
 import { instalarAtualizacao, manterMotorAtivo, statusSyncHub, verificarAtualizacao, type Atualizacao } from "../data/synchub";
@@ -98,17 +99,12 @@ function AvisoAtualizacao() {
   );
 }
 
-const ULTIMA_ROTA = "n1toolbox:ultima.rota";
 
 function useHashRoute(): [RouteId, (r: RouteId) => void] {
   const get = () => {
-    let ultima = "";
-    try { ultima = JSON.parse(window.localStorage.getItem(ULTIMA_ROTA) ?? '""'); } catch { /* sem armazenamento */ }
-    // Sem endereço (app recém-aberto): volta para a última tela usada.
+    // Sem endereço (app recém-aberto): o Início é o centro de trabalho, sempre a primeira tela.
     const doEndereco = window.location.hash.replace(/^#\/?/, "");
-    const anterior = typeof ultima === "string" && ALL_ROUTES.some((m) => m.id === ultima) ? ultima : "";
-    if (!doEndereco && anterior) window.history.replaceState(null, "", `#/${anterior}`);
-    const r = doEndereco || anterior || "dashboard";
+    const r = doEndereco || "dashboard";
     // Investigações virou uma aba da Análise de Chamados: o endereço antigo abre a Análise nessa aba.
     if (r === "investigations") {
       try { window.sessionStorage.setItem(ABA_ANALISE, "investigacoes"); } catch { /* sem sessionStorage */ }
@@ -124,10 +120,6 @@ function useHashRoute(): [RouteId, (r: RouteId) => void] {
     return r as RouteId;
   };
   const [route, setRoute] = useState<RouteId>(get);
-  useEffect(() => {
-    if (!ALL_ROUTES.some((m) => m.id === route)) return;
-    try { window.localStorage.setItem(ULTIMA_ROTA, JSON.stringify(route)); } catch { /* vale só nesta janela */ }
-  }, [route]);
   useEffect(() => {
     const on = () => setRoute(get());
     window.addEventListener("hashchange", on);
@@ -182,6 +174,11 @@ export function App() {
     // últimas telas abertas (atalhos do Dashboard); o Dashboard em si não conta
     if (route === "dashboard") return;
     setRecent((prev) => [route, ...prev.filter((r) => r !== route)].slice(0, 3));
+    // ferramentas e módulos usados entram na Atividade do Início (análise e investigações já têm registro próprio)
+    if (!["analysis", "tools", "settings", "connections"].includes(route)) {
+      const def = ALL_ROUTES.find((r) => r.id === route);
+      if (def) registrarAtividade({ tipo: "ferramenta", texto: `Abriu ${def.label}`, rota: route });
+    }
   }, [route]);
   useEffect(() => setGaveta(false), [route]);
   const theme = useTheme();
@@ -202,13 +199,15 @@ export function App() {
     if (window.matchMedia?.("(max-width: 860px)").matches) setGaveta((v) => !v); else setRecolhido((v) => !v);
   };
 
-  // atalhos globais: Ctrl+K (buscar/executar), Ctrl+B (menu), Alt+N (nova investigação)
+  // atalhos globais: Ctrl+K (buscar/executar), Ctrl+B (menu), Alt+N (nova investigação), Alt+R (Recorrências), Alt+H (Início)
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); setPaleta((v) => !v); return; }
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b" && !ehCampo(e.target)) { e.preventDefault(); alternarMenu(); return; }
       if (e.altKey && !mod && e.code === "KeyN") { e.preventDefault(); setPaleta(false); pedirSessao("nova", go); return; }
+      if (e.altKey && !mod && e.code === "KeyR") { e.preventDefault(); setPaleta(false); go("diagnostics"); return; }
+      if (e.altKey && !mod && e.code === "KeyH") { e.preventDefault(); setPaleta(false); go("dashboard"); return; }
       if (e.key === "Escape") setGaveta(false);
     };
     window.addEventListener("keydown", on);

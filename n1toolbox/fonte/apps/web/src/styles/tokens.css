@@ -2,7 +2,7 @@
   N1 Toolbox — tokens de design (fonte única).
   Antes, os tokens eram redefinidos em cinco camadas (app.css: Visual 2, 3 e 5; bancada.css; console.css) e o
   valor que valia dependia da ordem dos arquivos. Agora todos ficam aqui e os outros arquivos só os usam.
-  Identidade: chassi grafite quase preto, bandeja um tom acima, um violeta só (foco, seleção, ação principal).
+  Identidade: chassi grafite quase preto, bandeja um tom acima, um verde-água só (foco, seleção, ação principal).
   Tema: <html data-theme="light|dark">. --accent vem de Configurações (theme.ts) e todos os tons dela derivam
   com color-mix, então qualquer cor escolhida funciona nos dois temas.
 */
@@ -30,7 +30,7 @@
   --placeholder: #8c9099;
 
   /* Destaque e estados */
-  --accent: #7462e8;
+  --accent: #0d9488;
   --accent-2: #2f6fd6;
   --info: #2f6fd6;
   --success: #17804f;
@@ -79,21 +79,23 @@
 }
 
 :root[data-theme="dark"] {
+  /* Paleta de identidade (dez/2026): fundo #09090B, superfícies #111114, elementos #202025,
+     texto #E5E7EB e secundário #92929D; os tons intermediários ficam entre eles. */
   color-scheme: dark;
-  --chassi: #08080a;
-  --bandeja: #0e0e12;
-  --bg: #0e0e12;
-  --surface: #121217;
-  --surface-2: #18181e;
-  --surface-3: #1f1f26;
-  --raised: #18181e;
-  --border-soft: #1a1a21;
-  --border: #23232b;
-  --border-strong: #31313b;
-  --text: #ececf1;
-  --text-2: #b6b6c2;
-  --muted: #8a8a98;
-  --placeholder: #62626e;
+  --chassi: #09090b;
+  --bandeja: #0c0c0f;
+  --bg: #0c0c0f;
+  --surface: #111114;
+  --surface-2: #18181c;
+  --surface-3: #202025;
+  --raised: #18181c;
+  --border-soft: #19191d;
+  --border: #222227;
+  --border-strong: #2f2f36;
+  --text: #e5e7eb;
+  --text-2: #b4b5be;
+  --muted: #92929d;
+  --placeholder: #63636d;
   --accent-2: #5b9cf5;
   --info: #5b9cf5;
   --success: #3fb97a;

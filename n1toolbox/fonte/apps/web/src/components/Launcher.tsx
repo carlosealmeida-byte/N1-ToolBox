@@ -7,10 +7,9 @@
  * ferramentas desktop (Postman), em vez de cards de indicador.
  */
 import { useEffect, useRef, useState } from "react";
-import { LuArrowRight, LuCheck, LuCornerDownLeft, LuHistory, LuMoon, LuSettings, LuSun } from "react-icons/lu";
-import { DIFERENCAS, MODOS, type Modo } from "../../../../packages/core/experiencia";
+import { LuCheck, LuCornerDownLeft, LuHistory, LuMoon, LuPlus, LuSettings, LuSun } from "react-icons/lu";
+import { MODOS, type Modo } from "../../../../packages/core/experiencia";
 import { definirModo, marcarLauncherVisto, useExperiencia } from "../data/experiencia";
-import { conexoesDe, ROTULO_ESTADO, useSaude } from "../data/saude";
 import { criarSessaoRapida, lerSessoes, pedirSessao } from "../data/sessoes-analise";
 import { statusSyncHub } from "../data/synchub";
 import { uid, useSetting } from "../data/storage";
@@ -62,7 +61,7 @@ export function EscolhaModo({ modo, onEscolher, compacta }: { modo: Modo; onEsco
         return (
           <button key={m.id} ref={(el) => { refs.current[i] = el; }} role="radio" aria-checked={on} tabIndex={on ? 0 : -1}
             className={`modo ${m.id} ${on ? "on" : ""}`} onClick={() => onEscolher(m.id)} onKeyDown={(e) => mover(e, i)}>
-            <EsquemaModo modo={m.id} />
+            {!compacta && <EsquemaModo modo={m.id} />}
             <span className="modo-txt">
               <span className="modo-nome">{m.nome}<span className="modo-marca" aria-hidden="true">{on && <LuCheck />}</span></span>
               <span className="modo-resumo">{m.resumo}</span>
@@ -80,17 +79,16 @@ export function Launcher({ go, onEntrar, tema, alternarTema }: {
 }) {
   const { modo, aoAbrir, definirLauncherAoAbrir } = useExperiencia();
   const [name] = useSetting("profile.name", "");
-  const conexoes = conexoesDe(useSaude());
   const [versao, setVersao] = useState("");
   const [numero, setNumero] = useState("");
-  const [abertas] = useState(() => lerSessoes().filter((s) => !s.concluida).slice(0, 3));
+  const [ultima] = useState(() => lerSessoes().find((s) => !s.concluida));
   const campo = useRef<HTMLInputElement>(null);
   useEffect(() => { statusSyncHub().then((s) => setVersao(s?.versaoApp ?? "")); }, []);
   useEffect(() => { campo.current?.focus(); }, []);
 
   const sair = (depois?: () => void) => { marcarLauncherVisto(); onEntrar(); depois?.(); };
-  // Entra na última tela usada (o app reabre nela); o Início fica a um clique no menu.
-  const entrar = () => sair();
+  // Entrar sempre leva ao Início, o centro de trabalho.
+  const entrar = () => sair(() => go("dashboard"));
   const iniciar = () => sair(() => pedirSessao(numero.trim() ? criarSessaoRapida(numero, "", uid) : "nova", go));
 
   useEffect(() => {
@@ -103,7 +101,6 @@ export function Launcher({ go, onEntrar, tema, alternarTema }: {
   });
 
   const primeiro = name.trim().split(/\s+/)[0];
-  const ok = conexoes.filter((c) => c.estado === "ok").length;
 
   return (
     <div className="launcher" role="dialog" aria-modal="true" aria-labelledby="la-tit">
@@ -115,26 +112,14 @@ export function Launcher({ go, onEntrar, tema, alternarTema }: {
       </header>
 
       <main className="la-centro">
-        <p className="la-eyebrow mono"><i aria-hidden="true" />Suporte N1 · Plugg.to</p>
-        <h1 id="la-tit">{saudacao()}{primeiro ? `, ${primeiro}` : ""}.<span>Como você quer trabalhar hoje?</span></h1>
-
-        <div className="la-modo">
-          <EscolhaModo modo={modo} onEscolher={definirModo} compacta />
-          <table className="la-dif" aria-label="O que muda entre os modos">
-            <thead><tr><th scope="col"><span className="sr">Aspecto</span></th>{MODOS.map((m) => <th key={m.id} scope="col" className={modo === m.id ? "on" : ""}>{m.nome}</th>)}</tr></thead>
-            <tbody>{DIFERENCAS.map((d) => (
-              <tr key={d.aspecto}><th scope="row">{d.aspecto}</th>
-                <td className={modo === "simplificado" ? "on" : ""}>{d.simplificado}</td><td className={modo === "avancado" ? "on" : ""}>{d.avancado}</td></tr>
-            ))}</tbody>
-          </table>
-          <p className="la-nota">Os dois modos têm todas as funções; muda só a organização. Dá para trocar depois em Configurações ou pela barra de status.</p>
-        </div>
+        <h1 id="la-tit">{saudacao()}{primeiro ? `, ${primeiro}` : ""}.<span>Como você quer trabalhar?</span></h1>
+        <EscolhaModo modo={modo} onEscolher={definirModo} compacta />
 
         <div className="la-comecar">
           <label className="la-campo" htmlFor="la-num">
             <span className="mono" aria-hidden="true">#</span>
             <input id="la-num" ref={campo} className="mono" value={numero} inputMode="numeric" autoComplete="off"
-              placeholder="número do chamado (opcional)" onChange={(e) => setNumero(e.target.value)}
+              placeholder="número do chamado (opcional)" aria-label="Número do chamado" onChange={(e) => setNumero(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (numero.trim()) iniciar(); else entrar(); } }} />
           </label>
           {numero.trim()
@@ -142,23 +127,19 @@ export function Launcher({ go, onEntrar, tema, alternarTema }: {
             : <button className="btn primary big" onClick={entrar}>Entrar <LuCornerDownLeft /></button>}
         </div>
         <div className="la-atalhos">
-          {abertas.map((ultima, i) => (
-            <button key={ultima.id} className="la-link" onClick={() => sair(() => pedirSessao(ultima.id, go))}>
-              <LuHistory /> <span>{i === 0 ? "Continuar" : "Retomar"} {ultima.entrada.numero ? <b className="mono">#{ultima.entrada.numero}</b> : "análise sem número"}</span>
-              <small>{ultima.entrada.assunto || ultima.entrada.descricao.split("\n")[0].slice(0, 60)}</small><LuArrowRight className="la-seta" />
+          {ultima && (
+            <button className="la-link" onClick={() => sair(() => pedirSessao(ultima.id, go))}>
+              <LuHistory /> <span>Continuar {ultima.entrada.numero ? <b className="mono">#{ultima.entrada.numero}</b> : "a última análise"}</span>
+              <small>{ultima.entrada.assunto || ultima.entrada.descricao.split("\n")[0].slice(0, 60)}</small>
             </button>
-          ))}
-          <button className="la-link" onClick={() => sair(() => pedirSessao("nova", go))}><LuArrowRight /> <span>Nova análise em branco</span></button>
+          )}
+          <button className="la-link" onClick={() => sair(() => pedirSessao("nova", go))}><LuPlus /> <span>Investigação em branco</span></button>
         </div>
       </main>
 
       <footer className="la-pe">
-        <button className="la-cx" onClick={() => sair(() => go("connections"))} title={conexoes.map((c) => `${c.nome}: ${ROTULO_ESTADO[c.estado]}`).join(" · ")}>
-          {conexoes.map((c) => <span key={c.chave} className="la-cx-item"><i className={`pt ${c.estado}`} />{c.nome}</span>)}
-          <small className="mono">{ok}/{conexoes.length}</small>
-        </button>
-        <div className="spacer" />
         <label className="check la-ao-abrir"><input type="checkbox" checked={aoAbrir} onChange={(e) => definirLauncherAoAbrir(e.target.checked)} /> Mostrar ao abrir</label>
+        <div className="spacer" />
         <span className="la-dica"><Kbd>Enter</Kbd> entra <Kbd>Esc</Kbd> fecha</span>
       </footer>
     </div>

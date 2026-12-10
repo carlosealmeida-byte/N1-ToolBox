@@ -73,6 +73,46 @@ def usar_certificados_do_windows():
         pass  # sem o pacote (rodando do código-fonte): segue com os certificados do Python
 
 
+# Barra de título do Windows no tema do app (DWM): fundo e texto iguais ao chassi da interface.
+# DWMWA_USE_IMMERSIVE_DARK_MODE (20/19) funciona no Windows 10 e 11; BORDER/CAPTION/TEXT_COLOR (34/35/36)
+# só no Windows 11 e são ignorados antes disso. Os controles, o arraste e o Aero Snap continuam nativos.
+CORES_BARRA = {  # COLORREF = 0x00BBGGRR
+    "dark": (0x000B0909, 0x00EBE7E5),   # #09090B / #E5E7EB
+    "light": (0x00EEE9E9, 0x001A1615),  # #E9E9EE / #15161A
+}
+
+
+def pintar_barra_titulo(tema="dark"):
+    """Pinta a moldura da janela no tema pedido. Só chamadas assíncronas do Windows: não trava a interface."""
+    if not sys.platform.startswith("win"):
+        return False
+    try:
+        import ctypes
+        hwnd = ctypes.windll.user32.FindWindowW(None, TITULO)
+        if not hwnd:
+            return False
+        dwm = ctypes.windll.dwmapi
+        escuro = tema != "light"
+        modo = ctypes.c_int(1 if escuro else 0)
+        for atributo in (20, 19):
+            if dwm.DwmSetWindowAttribute(hwnd, atributo, ctypes.byref(modo), ctypes.sizeof(modo)) == 0:
+                break
+        fundo, texto = CORES_BARRA["dark" if escuro else "light"]
+        for atributo, cor in ((35, fundo), (36, texto), (34, fundo)):
+            valor = ctypes.c_uint(cor)
+            dwm.DwmSetWindowAttribute(hwnd, atributo, ctypes.byref(valor), ctypes.sizeof(valor))
+        return True
+    except Exception:
+        return False
+
+
+class ApiJanela:
+    """Funções que a interface pode chamar pelo pywebview (window.pywebview.api)."""
+
+    def barra_titulo(self, tema="dark"):
+        return pintar_barra_titulo(tema)
+
+
 def main():
     if ja_aberto():
         return
@@ -85,7 +125,10 @@ def main():
     servidor = criar_servidor()
     threading.Thread(target=servidor.serve_forever, daemon=True).start()
 
-    janela = webview.create_window(TITULO, f"http://{HOST}:{PORTA}/", width=1320, height=880, min_size=(980, 640))
+    janela = webview.create_window(TITULO, f"http://{HOST}:{PORTA}/", width=1320, height=880, min_size=(980, 640),
+                                   js_api=ApiJanela(), background_color="#09090B")
+    # escura já ao aparecer (o tema escuro é o padrão); a interface ajusta se a pessoa usar o claro
+    janela.events.shown += lambda: pintar_barra_titulo("dark")
 
     servidor.canal.ao_abrir = trazer_para_frente
     try:

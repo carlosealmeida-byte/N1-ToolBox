@@ -21,6 +21,7 @@ import { registrarAnalise } from "../../data/historico-analises";
 import { analisarChamado, checklistPadrao, mesclarChecklist, progressoChecklist, type EntradaChamado, type EvidenciaChamado, type ItemChecklist, type OrigemEntrada } from "../../../../../packages/core/analise-chamado";
 import { aplicarEdicoes, camposN2DaAnalise, montarResultado, recomendarEscalonamento, type Referencias, type SecaoId } from "../../../../../packages/core/resultado-analise";
 import { ABRIR_SESSAO, CAPTURA_VISTA, CONSULTAR_AO_ABRIR, EVENTO_ABA_INVESTIGACOES, EVENTO_ABRIR_SESSAO, SESSAO_ATIVA, lerSessoes, salvarSessao, sessaoDoChamado, type SessaoAnalise } from "../../data/sessoes-analise";
+import { RecorrenciaRelacionada } from "./RecorrenciaRelacionada";
 import { Diagnostico, SemTexto } from "./Diagnostico";
 import { Identificacao, ProximasAcoes } from "./Etapas";
 import { MotorInvestigacao } from "./MotorInvestigacao";
@@ -758,7 +759,7 @@ export function Analysis({ go }: { go: (r: RouteId) => void }) {
           {sub === "identificacao" && <Identificacao a={analise} vazio={<SemTexto a={analise} />}
             d={{ numero, assunto, status: statusCaso, prioridade, conta, seller, unidadeNegocio: caso?.unidadeNegocio, origem,
               lidoEm: caso?.capturadoEm ? `${Object.keys(caso.campos).length} campos e ${caso.comentarios.length} comentários às ${new Date(caso.capturadoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : undefined }} />}
-          {sub === "diagnostico" && <Diagnostico a={analise} onAcoes={() => setSub("acoes")} />}
+          {sub === "diagnostico" && <><RecorrenciaRelacionada numero={entrada.numero} assunto={entrada.assunto} descricao={entrada.descricao} go={go} /><Diagnostico a={analise} onAcoes={() => setSub("acoes")} /></>}
           {sub === "acoes" && <ProximasAcoes a={analise} proximaAcao={trilha.proximaAcao}><ChecklistTecnico itens={checklist}
             onChange={(id, p) => setChecklist((l) => l.map((i) => (i.id === id ? { ...i, ...p } : i)))}
             onReiniciar={() => setChecklist(checklistPadrao(analise.tipo.id))} /></ProximasAcoes>}

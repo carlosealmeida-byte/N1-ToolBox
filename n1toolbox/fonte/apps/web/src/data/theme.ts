@@ -3,7 +3,10 @@ import { useSetting } from "./storage";
 
 export type ThemeMode = "light" | "dark" | "system";
 
-export const DEFAULT_ACCENT = "#8b7cf6";
+/** Verde-água N1 (identidade, dez/2026). */
+export const DEFAULT_ACCENT = "#0d9488";
+/** Violeta da Bancada (padrão até dez/2026): quem ainda estava nele passa para o verde-água uma vez. */
+const ACCENT_BANCADA = "#8b7cf6";
 /** Roxo do visual 3 (dez/2026): quem ainda estava nele passa para o violeta da Bancada uma vez. */
 const ACCENT_V3 = "#8965ff";
 /** Roxo do visual 2 (dez/2026): quem ainda estava nele passa para o roxo do visual 3 uma vez. */
@@ -12,11 +15,11 @@ const ACCENT_V2 = "#7c5cff";
 const ACCENT_ANTIGO = "#3355ff";
 
 export const ACCENT_PRESETS: { name: string; color: string }[] = [
-  { name: "Violeta N1 (padrão)", color: DEFAULT_ACCENT },
+  { name: "Verde-água N1 (padrão)", color: DEFAULT_ACCENT },
+  { name: "Violeta", color: ACCENT_BANCADA },
   { name: "Azul N1", color: "#668bff" },
   { name: "Azul", color: "#3d7bff" },
   { name: "Azul-marinho", color: "#1d4ed8" },
-  { name: "Turquesa", color: "#0d9488" },
   { name: "Verde Plugg.to", color: "#22a447" },
   { name: "Rosa", color: "#db2777" },
   { name: "Laranja", color: "#ea580c" },
@@ -36,7 +39,16 @@ export function applyTheme(mode: ThemeMode, accent: string) {
   const root = document.documentElement;
   root.dataset.theme = resolve(mode);
   root.style.setProperty("--accent", isValidHex(accent) ? accent : DEFAULT_ACCENT);
+  pintarBarraTitulo();
 }
+
+/** No app desktop (pywebview), a barra de título do Windows acompanha o tema. No navegador não faz nada. */
+type ApiJanela = { barra_titulo?: (tema: string) => Promise<boolean> };
+function pintarBarraTitulo() {
+  const api = (window as unknown as { pywebview?: { api?: ApiJanela } }).pywebview?.api;
+  void api?.barra_titulo?.(document.documentElement.dataset.theme === "light" ? "light" : "dark")?.catch?.(() => {});
+}
+if (typeof window !== "undefined") window.addEventListener("pywebviewready", pintarBarraTitulo);
 
 /**
  * Migração única para o visual novo (tema escuro grafite, destaque roxo): só troca o que ainda estava no
@@ -77,6 +89,17 @@ function migrarTemaBancada() {
 }
 migrarTemaBancada();
 
+/** Identidade verde-água: o violeta padrão da Bancada vira o verde-água; uma cor escolhida pelo analista fica. */
+function migrarTemaVerde() {
+  try {
+    const ls = window.localStorage;
+    if (ls.getItem("n1toolbox:theme.verde")) return;
+    if (ls.getItem("n1toolbox:theme.accent") === `"${ACCENT_BANCADA}"`) ls.setItem("n1toolbox:theme.accent", JSON.stringify(DEFAULT_ACCENT));
+    ls.setItem("n1toolbox:theme.verde", "1");
+  } catch { /* sem armazenamento: segue com o padrão */ }
+}
+migrarTemaVerde();
+
 /** Tema e cor de destaque, salvos neste navegador e aplicados em todo o app. */
 export function useTheme() {
   const [mode, setMode] = useSetting<ThemeMode>("theme.mode", "dark");
@@ -95,4 +118,4 @@ export function useTheme() {
 }
 
 /** Script curto para o <head>: aplica o tema antes de desenhar a tela (evita piscar branco no escuro). */
-export const PREPAINT_SCRIPT = `try{var L=localStorage;if(!L.getItem("n1toolbox:theme.v2")){var m0=L.getItem("n1toolbox:theme.mode"),a0=L.getItem("n1toolbox:theme.accent");if(!m0||m0==='"light"')L.setItem("n1toolbox:theme.mode",'"dark"');if(!a0||a0==='"#3355ff"')L.setItem("n1toolbox:theme.accent",'"${DEFAULT_ACCENT}"');L.setItem("n1toolbox:theme.v2","1")}if(!L.getItem("n1toolbox:theme.v3")){if(L.getItem("n1toolbox:theme.accent")==='"#7c5cff"')L.setItem("n1toolbox:theme.accent",'"${DEFAULT_ACCENT}"');L.setItem("n1toolbox:theme.v3","1")}if(!L.getItem("n1toolbox:theme.bancada")){if(L.getItem("n1toolbox:theme.accent")==='"#8965ff"')L.setItem("n1toolbox:theme.accent",'"${DEFAULT_ACCENT}"');L.setItem("n1toolbox:theme.bancada","1")}var m=JSON.parse(L.getItem("n1toolbox:theme.mode")||'"dark"'),a=JSON.parse(L.getItem("n1toolbox:theme.accent")||'"${DEFAULT_ACCENT}"');if(m==="system")m=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=m;if(/^#[0-9a-f]{6}$/i.test(a))document.documentElement.style.setProperty("--accent",a)}catch(e){}`;
+export const PREPAINT_SCRIPT = `try{var L=localStorage;if(!L.getItem("n1toolbox:theme.v2")){var m0=L.getItem("n1toolbox:theme.mode"),a0=L.getItem("n1toolbox:theme.accent");if(!m0||m0==='"light"')L.setItem("n1toolbox:theme.mode",'"dark"');if(!a0||a0==='"#3355ff"')L.setItem("n1toolbox:theme.accent",'"${DEFAULT_ACCENT}"');L.setItem("n1toolbox:theme.v2","1")}if(!L.getItem("n1toolbox:theme.v3")){if(L.getItem("n1toolbox:theme.accent")==='"#7c5cff"')L.setItem("n1toolbox:theme.accent",'"${DEFAULT_ACCENT}"');L.setItem("n1toolbox:theme.v3","1")}if(!L.getItem("n1toolbox:theme.bancada")){if(L.getItem("n1toolbox:theme.accent")==='"#8965ff"')L.setItem("n1toolbox:theme.accent",'"${DEFAULT_ACCENT}"');L.setItem("n1toolbox:theme.bancada","1")}if(!L.getItem("n1toolbox:theme.verde")){if(L.getItem("n1toolbox:theme.accent")==='"${ACCENT_BANCADA}"')L.setItem("n1toolbox:theme.accent",'"${DEFAULT_ACCENT}"');L.setItem("n1toolbox:theme.verde","1")}var m=JSON.parse(L.getItem("n1toolbox:theme.mode")||'"dark"'),a=JSON.parse(L.getItem("n1toolbox:theme.accent")||'"${DEFAULT_ACCENT}"');if(m==="system")m=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=m;if(/^#[0-9a-f]{6}$/i.test(a))document.documentElement.style.setProperty("--accent",a)}catch(e){}`;
